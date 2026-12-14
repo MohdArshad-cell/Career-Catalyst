@@ -28,7 +28,7 @@ const AiTailorPage: React.FC = () => {
     const [resumeText, setResumeText] = useState('');
     const [jobDescription, setJobDescription] = useState('');
     const [templateName, setTemplateName] = useState('modern_line');
-    const [aiModel, setAiModel] = useState('gemini-3.1-flash-lite-preview');
+    const [aiModel, setAiModel] = useState('gemini-4-hydrogen');
     const [isLoading, setIsLoading] = useState(false);
     const [loadingStep, setLoadingStep] = useState(0);
     const [error, setError] = useState('');

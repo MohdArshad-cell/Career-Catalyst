@@ -92,6 +92,7 @@ def execute_evaluate_chain(resume_text: str, job_description: str, model: str = 
             temperature=0.0,
             max_output_tokens=4096,
             model=model,
+            thinking_level="medium",
         )
 
         hard_skills = ai_data.get("hard_skills_evaluation", [])

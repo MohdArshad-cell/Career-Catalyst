@@ -14,13 +14,27 @@ export interface ModelOption {
 
 const MODELS: ModelOption[] = [
     {
-        id: 'gemini-3.1-flash-lite-preview',
-        name: 'Gemini 3.1 Flash-Lite Preview',
-        description: 'Cutting edge performance',
-        icon: <Zap size={14} color="#f59e0b" />,
+        id: 'gemini-4-hydrogen',
+        name: 'Gemini 4 Hydrogen',
+        description: 'Cutting-edge speed & reasoning',
+        icon: <Rocket size={14} color="#38bdf8" />,
         cost: 1,
         votes: 10,
         isTopRated: true,
+    },
+    {
+        id: 'gemini-3.1-flash-lite',
+        name: 'Gemini 3.1 Flash-Lite',
+        description: 'Ultra-fast (High free quota)',
+        icon: <Zap size={14} color="#f59e0b" />,
+        cost: 1,
+    },
+    {
+        id: 'gemini-3.5-flash-lite',
+        name: 'Gemini 3.5 Flash-Lite',
+        description: 'Fast & lightweight',
+        icon: <Zap size={14} color="#10b981" />,
+        cost: 1,
     },
     {
         id: 'gemini-3.5-flash',
@@ -36,14 +50,6 @@ const MODELS: ModelOption[] = [
         icon: <Scale size={14} color="#f59e0b" />,
         cost: 1,
         votes: 2,
-    },
-    {
-        id: 'gemini-3.1-flash-lite',
-        name: 'Gemini 3.1 Flash-Lite',
-        description: 'Ultra-fast (Stable)',
-        icon: <Zap size={14} color="#ef4444" />,
-        cost: 1,
-        votes: 4,
     },
     {
         id: 'gemini-2.5-flash-lite',

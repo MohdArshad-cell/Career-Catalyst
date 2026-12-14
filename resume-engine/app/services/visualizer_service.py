@@ -24,7 +24,7 @@ def execute_visualizer_chain(project_description: str, model: str = None) -> dic
     prompt = prompt_template.replace('{project_description}', truncated_description)
     
     # Use Structured Output to completely bypass raw JSON formatting errors
-    parsed_data = call_llm_structured(prompt, response_schema=ProjectVisualizerResponse, model=model)
+    parsed_data = call_llm_structured(prompt, response_schema=ProjectVisualizerResponse, model=model, thinking_level="medium")
     
     # Clean up mermaid code if LLM included backticks
     mermaid_keys = ["system_architecture_mermaid", "sequence_diagram_mermaid", "database_erd_mermaid"]

@@ -36,7 +36,8 @@ def execute_cover_letter_chain(resume_text: str, job_description: str, model: st
             schema=CoverLetterData,
             force_json=True,
             temperature=0.3,
-            max_output_tokens=4096
+            max_output_tokens=4096,
+            model=model,
         )
 
         # Parse the JSON response manually to bypass the SDK's schema bugs

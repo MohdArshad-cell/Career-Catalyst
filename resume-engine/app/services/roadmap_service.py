@@ -51,7 +51,7 @@ def execute_roadmap_chain(resume_text: str, target_goal: str, timeframe: str = "
         .replace('{target_goal}', target_goal) \
         .replace('{timeframe}', timeframe)
     
-    raw_json = call_llm(prompt, force_json=True, model=model)
+    raw_json = call_llm(prompt, force_json=True, model=model, thinking_level="medium")
     parsed_data = parse_ai_json(raw_json)
     
     # Validate output perfectly matches our schema

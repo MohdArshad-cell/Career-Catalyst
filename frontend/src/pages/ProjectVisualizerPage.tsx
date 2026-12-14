@@ -51,7 +51,7 @@ const ProjectVisualizerPage: React.FC = () => {
     const { showToast } = useToast();
 
     const [projectDescription, setProjectDescription] = useState('');
-    const [selectedModel, setSelectedModel] = useState('gemini-3.1-flash-lite-preview');
+    const [selectedModel, setSelectedModel] = useState('gemini-4-hydrogen');
     const [optimizedData, setOptimizedData] = useState<VisualizerData | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     

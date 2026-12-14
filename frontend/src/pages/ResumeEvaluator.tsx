@@ -86,7 +86,7 @@ const AtsEvaluatorPage: React.FC = () => {
     const [error, setError] = useState('');
     const [isDragging, setIsDragging] = useState(false);
     const [copyState, setCopyState] = useState<{ [key: number]: string }>({});
-    const [aiModel, setAiModel] = useState('gemini-3.1-flash-lite-preview');
+    const [aiModel, setAiModel] = useState('gemini-4-hydrogen');
     
     const [savedResumes, setSavedResumes] = useState<any[]>([]);
     const [selectedResumeId, setSelectedResumeId] = useState<string>('');

@@ -396,7 +396,7 @@ def execute_tailor_chain(resume_input: str, job_description: str, template_name:
             .replace('{bullet_count_constraint}', bullet_constraint) \
             .replace('{resume_text}', mutable_json_str)
 
-        raw_tailored_json = call_llm(prompt2, schema=ResumeData, model=model)
+        raw_tailored_json = call_llm(prompt2, schema=ResumeData, model=model, thinking_level="medium")
         tailored_data = json.loads(raw_tailored_json)
 
         # ── STEP 3: QUALITY GUARDS ──

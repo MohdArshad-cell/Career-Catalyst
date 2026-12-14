@@ -56,6 +56,7 @@ def execute_ats_xray_chain(resume_text: str, model: str = None) -> dict:
             response_schema=AtsXraySchema,
             temperature=0.2,
             max_output_tokens=4096,
+            model=model,
         )
 
         # Return dict matching the Pydantic schema

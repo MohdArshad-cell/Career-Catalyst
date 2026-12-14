@@ -41,7 +41,7 @@ def execute_interview_chain(job_description: str, resume_text: str = "", intervi
             .replace('{resume_text}', resume_text if resume_text else "None provided") \
             .replace('{interview_round}', interview_round)
 
-        raw_json = call_llm(prompt, force_json=True, model=model)
+        raw_json = call_llm(prompt, force_json=True, model=model, thinking_level="medium")
         result = parse_ai_json(raw_json)
         
         # Validate schema

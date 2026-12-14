@@ -7,7 +7,7 @@ import tempfile
 import subprocess
 import traceback
 import time
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 # FastAPI & Security Imports
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Request, Depends, Security, UploadFile, File, Body
@@ -41,6 +41,7 @@ from app.services.linkedin_service import execute_linkedin_chain
 from app.services.outreach_service import execute_outreach_chain
 from app.services.roadmap_service import execute_roadmap_chain
 from app.services.pdf_extractor import extract_text_from_pdf
+from app.config import LLM_MODEL_LITE
 from app.services.llm_client import call_llm, parse_ai_json, load_prompt
 
 # ==========================================
@@ -234,7 +235,7 @@ class ApplicationQuestionRequest(BaseModel):
     tailored_latex: str
     job_description: str
     question: str
-    ai_model: str = "gemini-3.1-flash-lite-preview"
+    ai_model: Optional[str] = None
 
 from typing import List
 
@@ -246,7 +247,7 @@ class ResumeOption(BaseModel):
 class SelectBestResumeRequest(BaseModel):
     resumes: List[ResumeOption]
     job_description: str
-    ai_model: str = "gemini-3.1-flash-lite-preview"
+    ai_model: Optional[str] = None
 
 
 # ==========================================
@@ -652,7 +653,7 @@ TARGET ROLE (optional): {req.target_role or 'General'}
 Return JSON: {{ "original": "...", "rewritten": "...", "improvement_notes": "..." }}"""
     
     try:
-        raw = call_llm(prompt, force_json=True)
+        raw = call_llm(prompt, model=req.ai_model or LLM_MODEL_LITE, force_json=True)
         return parse_ai_json(raw)
     except Exception as e:
         print(f"❌ [AI ERROR] Free rewrite: {e}")
@@ -731,7 +732,7 @@ Return a JSON object containing ONLY the 'best_id' (the exact string ID of the b
 Example:
 {{"best_id": "abc-123", "reason": "Resume 1 has more relevant frontend React experience."}}
 """
-        raw = call_llm(prompt, model=req.ai_model, force_json=True)
+        raw = call_llm(prompt, model=LLM_MODEL_LITE, force_json=True)
         parsed = parse_ai_json(raw)
         best_id = parsed.get("best_id")
         
@@ -860,7 +861,7 @@ async def generate_resignation_letter(req: ResignationRequest, request: Request)
         .replace('{reason}', req.reason or 'No specific reason provided')
 
     try:
-        raw = call_llm(prompt, force_json=True)
+        raw = call_llm(prompt, model=req.ai_model or LLM_MODEL_LITE, force_json=True)
         return parse_ai_json(raw)
     except Exception as e:
         print(f"❌ [AI ERROR] Free resignation letter: {e}")
@@ -984,4 +985,4 @@ async def delete_saved_resume(resume_id: str, user_auth: dict = Depends(verify_u
         return {"status": "success", "message": "Resume deleted successfully!"}
     except Exception as e:
         print(f"❌ SUPABASE DELETE RESUME ERROR: {e}")
-        raise HTTPException(status_code=500, detail="Failed to delete resume.")
+        raise HTTPException(status_code=500, detail="Failed to delete resume.")

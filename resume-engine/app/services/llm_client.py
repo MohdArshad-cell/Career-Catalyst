@@ -14,11 +14,17 @@ from google import genai
 from google.genai import types
 
 from app.config import (
-    GOOGLE_API_KEYS, LLM_MODEL, LLM_MAX_OUTPUT_TOKENS,
-    LLM_TEMPERATURE, LLM_MAX_RETRIES,
+    GOOGLE_API_KEYS, LLM_MODEL, LLM_MODEL_LITE, LLM_THINKING_LEVEL,
+    LLM_MAX_OUTPUT_TOKENS, LLM_TEMPERATURE, LLM_MAX_RETRIES,
     REDIS_HOST, REDIS_PORT, REDIS_KEY_LOCK_TTL, REDIS_KEY_PREFIX,
     PROMPTS_DIR,
 )
+
+# Map retired/shutdown model IDs (e.g. from cached frontend clients) to active GA models
+DEPRECATED_MODEL_ALIASES = {
+    "gemini-3.1-flash-lite-preview": LLM_MODEL,
+    "gemini-3.1-flash-lite": "gemini-3.1-flash-lite",
+}
 
 
 # ==========================================
@@ -96,11 +102,96 @@ def get_redis_client():
 _client_cache: dict = {}
 
 
-def _get_client(api_key: str) -> genai.Client:
-    """Get or create a cached Client for the given API key."""
-    if api_key not in _client_cache:
-        _client_cache[api_key] = genai.Client(api_key=api_key)
-    return _client_cache[api_key]
+def _get_client(api_key: str, api_version: str = None) -> genai.Client:
+    """Get or create a cached Client for the given API key and API version."""
+    cache_key = (api_key, api_version)
+    if cache_key not in _client_cache:
+        if api_version:
+            _client_cache[cache_key] = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(api_version=api_version),
+            )
+        else:
+            _client_cache[cache_key] = genai.Client(api_key=api_key)
+    return _client_cache[cache_key]
+
+
+def _resolve_model(model: str = None) -> str:
+    """Resolve model name, translating retired aliases to active GA defaults."""
+    chosen = (model or LLM_MODEL).strip()
+    return DEPRECATED_MODEL_ALIASES.get(chosen, chosen)
+
+
+def _build_gen_config(
+    base_kwargs: dict,
+    model_name: str,
+    thinking_level: str = None,
+) -> types.GenerateContentConfig:
+    """Build GenerateContentConfig tailored to the target model family."""
+    kwargs = dict(base_kwargs)
+    if model_name.startswith("gemini-4"):
+        # Gemini 4 ignores custom temperature and defaults thinking_level to "high"
+        kwargs.pop("temperature", None)
+        level = (thinking_level or LLM_THINKING_LEVEL).lower()
+        if level in ("low", "medium", "high", "xhigh") and hasattr(types, "ThinkingConfig"):
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=level)
+    return types.GenerateContentConfig(**kwargs)
+
+
+def _generate_with_retry(
+    prompt: str,
+    base_config_kwargs: dict,
+    *,
+    model: str = None,
+    thinking_level: str = None,
+    max_retries: int = None,
+    label: str = "Gemini",
+) -> str:
+    """Shared Gemini call with key rotation, v1beta routing for previews, and 404 model fallback."""
+    _max_retries = max_retries or LLM_MAX_RETRIES
+    _model = _resolve_model(model)
+
+    for attempt in range(_max_retries):
+        api_key = get_api_key()
+        api_version = "v1beta" if "preview" in _model.lower() else None
+        client = _get_client(api_key, api_version)
+        gen_config = _build_gen_config(base_config_kwargs, _model, thinking_level)
+
+        try:
+            response = client.models.generate_content(
+                model=_model,
+                contents=prompt,
+                config=gen_config,
+            )
+            return response.text
+        except Exception as e:
+            error_msg = str(e).lower()
+            if any(err in error_msg for err in ["429", "quota", "403", "permission_denied"]):
+                print(f"⚠️ Key rejected or rate limited (attempt {attempt + 1}/{_max_retries}). Locking key & rotating...")
+                lock_api_key(api_key)
+                backoff = min(0.5 * (2 ** attempt), 8)
+                time.sleep(backoff)
+                continue
+
+            if "404" in error_msg or "not_found" in error_msg:
+                if _model != LLM_MODEL:
+                    print(f"⚠️ Model '{_model}' returned 404. Falling back to '{LLM_MODEL}'...")
+                    _model = LLM_MODEL
+                    continue
+                if _model != LLM_MODEL_LITE:
+                    print(f"⚠️ Model '{_model}' returned 404. Falling back to '{LLM_MODEL_LITE}'...")
+                    _model = LLM_MODEL_LITE
+                    continue
+                raise RuntimeError(f"{label} model '{_model}' not found: {str(e)}") from e
+
+            print(f"❌ {label} API Error (attempt {attempt + 1}): {str(e)}")
+            if attempt == _max_retries - 1:
+                raise RuntimeError(
+                    f"{label} failed permanently after {_max_retries} attempts: {str(e)}"
+                ) from e
+            time.sleep(min(1.0 * (2 ** attempt), 8))
+
+    raise RuntimeError(f"API Rate Limit: All {_max_retries} attempts exhausted.")
 
 
 def call_llm(
@@ -112,6 +203,7 @@ def call_llm(
     max_output_tokens: int = None,
     max_retries: int = None,
     model: str = None,
+    thinking_level: str = None,
 ) -> str:
     """
     Call the Gemini API with automatic key rotation, retry, and rate-limit handling.
@@ -124,14 +216,13 @@ def call_llm(
         max_output_tokens: Override default max tokens.
         max_retries: Override default retry count.
         model: Override default LLM model.
+        thinking_level: Override default Gemini 4 thinking_level ("low", "medium", "high", "xhigh").
     
     Returns:
         Raw response text from the LLM.
     """
     _temperature = temperature if temperature is not None else LLM_TEMPERATURE
     _max_tokens = max_output_tokens or LLM_MAX_OUTPUT_TOKENS
-    _max_retries = max_retries or LLM_MAX_RETRIES
-    _model = model or LLM_MODEL
 
     config_kwargs = {
         "max_output_tokens": _max_tokens,
@@ -149,37 +240,14 @@ def call_llm(
             + schema_json
         )
 
-    gen_config = types.GenerateContentConfig(**config_kwargs)
-
-    for attempt in range(_max_retries):
-        api_key = get_api_key()
-        client = _get_client(api_key)
-
-        try:
-            response = client.models.generate_content(
-                model=_model,
-                contents=prompt,
-                config=gen_config
-            )
-            return response.text
-        except Exception as e:
-            error_msg = str(e).lower()
-            if any(err in error_msg for err in ["429", "quota", "403", "permission_denied"]):
-                print(f"⚠️ Key rejected or rate limited (attempt {attempt + 1}/{_max_retries}). Locking key & rotating...")
-                lock_api_key(api_key)
-                # Exponential backoff: 0.5s, 1s, 2s, 4s...
-                backoff = min(0.5 * (2 ** attempt), 8)
-                time.sleep(backoff)
-                continue
-
-            print(f"❌ Gemini API Error (attempt {attempt + 1}): {str(e)}")
-            if attempt == _max_retries - 1:
-                raise RuntimeError(
-                    f"Gemini failed permanently after {_max_retries} attempts: {str(e)}"
-                ) from e
-            time.sleep(min(1.0 * (2 ** attempt), 8))
-
-    raise RuntimeError(f"API Rate Limit: All {_max_retries} attempts exhausted.")
+    return _generate_with_retry(
+        prompt,
+        config_kwargs,
+        model=model,
+        thinking_level=thinking_level,
+        max_retries=max_retries,
+        label="Gemini",
+    )
 
 
 def call_llm_structured(
@@ -190,52 +258,28 @@ def call_llm_structured(
     max_output_tokens: int = None,
     max_retries: int = None,
     model: str = None,
+    thinking_level: str = None,
 ) -> dict:
     """
     Call the Gemini API with native structured output (response_schema).
     Returns parsed dict directly. Used by evaluate_service.
     """
-    _max_tokens = max_output_tokens or LLM_MAX_OUTPUT_TOKENS
-    _max_retries = max_retries or LLM_MAX_RETRIES
-    _model = model or LLM_MODEL
-
     config_kwargs = {
         "temperature": temperature,
         "response_mime_type": "application/json",
     }
     if response_schema:
         config_kwargs["response_schema"] = response_schema
-        
-    gen_config = types.GenerateContentConfig(**config_kwargs)
 
-    for attempt in range(_max_retries):
-        api_key = get_api_key()
-        client = _get_client(api_key)
-
-        try:
-            response = client.models.generate_content(
-                model=_model,
-                contents=prompt,
-                config=gen_config
-            )
-            return json.loads(response.text)
-        except Exception as e:
-            error_msg = str(e).lower()
-            if any(err in error_msg for err in ["429", "quota", "403", "permission_denied"]):
-                print(f"⚠️ Key rejected or rate limited (attempt {attempt + 1}/{_max_retries}). Locking key & rotating...")
-                lock_api_key(api_key)
-                backoff = min(0.5 * (2 ** attempt), 8)
-                time.sleep(backoff)
-                continue
-
-            print(f"❌ Gemini Structured API Error (attempt {attempt + 1}): {str(e)}")
-            if attempt == _max_retries - 1:
-                raise RuntimeError(
-                    f"Structured API failed after {_max_retries} attempts: {str(e)}"
-                ) from e
-            time.sleep(min(1.0 * (2 ** attempt), 8))
-
-    raise RuntimeError(f"Structured API: All {_max_retries} attempts exhausted.")
+    raw_text = _generate_with_retry(
+        prompt,
+        config_kwargs,
+        model=model,
+        thinking_level=thinking_level,
+        max_retries=max_retries,
+        label="Structured",
+    )
+    return json.loads(raw_text)
 
 
 # ==========================================
