@@ -40,7 +40,7 @@
   \vspace{-1pt}\item
     \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
       \textbf{#1} & #2 \\
-      \textit{\small#3} & \textit{\small #4} \\
+      {\small\textit{#3}} & {\small\textit{#4}} \\
     \end{tabular*}\vspace{-7pt}
 }
 \newcommand{\resumeProjectHeading}[2]{
@@ -66,17 +66,27 @@
 \begin{document}
 
 %----------HEADING----------
-\BLOCK{ if resume_data.personal_info.fullName }
+\BLOCK{ if resume_data.personal_info and resume_data.personal_info.fullName }
 \begin{center}
-    {\Huge \textbf{\VAR{ resume_data.personal_info.fullName | escape_tex }}} \\ \vspace{2pt}
+    {\Huge \textbf{\VAR{ resume_data.personal_info.fullName | escape_tex }}}
+    \BLOCK{ if resume_data.personal_info.phone or resume_data.personal_info.email or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github or resume_data.personal_info.portfolio_url }
+    \\ \vspace{2pt}
     \small
     \BLOCK{ if resume_data.personal_info.phone }\VAR{ resume_data.personal_info.phone | escape_tex }\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.email }\BLOCK{ if resume_data.personal_info.phone } $|$ \BLOCK{ endif }\href{mailto:\VAR{ resume_data.personal_info.email }}{\underline{\VAR{ resume_data.personal_info.email | escape_tex }}}\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.address }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone } $|$ \BLOCK{ endif }\VAR{ resume_data.personal_info.address | escape_tex }\BLOCK{ endif }
-    \BLOCK{ if resume_data.personal_info.linkedin }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address } $|$ \BLOCK{ endif }\href{https://\VAR{resume_data.personal_info.linkedin}}{\faLinkedinSquare\ \underline{LinkedIn}}\BLOCK{ endif }
-    \BLOCK{ if resume_data.personal_info.github }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin } $|$ \BLOCK{ endif }\href{https://\VAR{resume_data.personal_info.github}}{\faGithub\ \underline{GitHub}}\BLOCK{ endif }
-    \BLOCK{ if resume_data.personal_info.portfolio_url }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.portfolio_url}}{\faGlobe\ \underline{Portfolio}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.linkedin }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.linkedin | safe_url}}{\faLinkedinSquare\ \underline{LinkedIn}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.github }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.github | safe_url}}{\faGithub\ \underline{GitHub}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.portfolio_url }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.portfolio_url | safe_url}}{\faGlobe\ \underline{Portfolio}}\BLOCK{ endif }
+    \BLOCK{ endif }
 \end{center}
+\BLOCK{ endif }
+
+%-----------SUMMARY-----------
+\BLOCK{ if resume_data.summary }
+\section*{Summary}
+{\small \VAR{ resume_data.summary | escape_tex }}
+\vspace{2pt}
 \BLOCK{ endif }
 
 %-----------EDUCATION-----------
@@ -87,7 +97,7 @@
         \BLOCK{ if edu.institution }
         \resumeSubheading
           {\VAR{ edu.institution | escape_tex }}
-          {\VAR{ edu.startYear | escape_tex } -- \VAR{ edu.endYear | escape_tex }}
+          {\VAR{ edu.startYear | escape_tex }\BLOCK{ if edu.startYear and edu.endYear } -- \BLOCK{ endif }\VAR{ edu.endYear | escape_tex }}
           {\VAR{ edu.degree | escape_tex }}
           {\BLOCK{ if edu.grade }GPA: \VAR{ edu.grade | escape_tex }\BLOCK{ endif }}
         \BLOCK{ if edu.coursework }
@@ -108,7 +118,7 @@
       \BLOCK{ if job.company }
       \resumeSubheading
         {\VAR{ job.role | escape_tex }}{\VAR{ job.location | escape_tex }}
-        {\VAR{ job.company | escape_tex }}{\VAR{ job.startDate | escape_tex } -- \VAR{ job.endDate | escape_tex }}
+        {\VAR{ job.company | escape_tex }}{\VAR{ job.startDate | escape_tex }\BLOCK{ if job.startDate and job.endDate } -- \BLOCK{ endif }\VAR{ job.endDate | escape_tex }}
         \BLOCK{ if job.descriptionPoints }
         \resumeItemListStart
             \BLOCK{ for point in job.descriptionPoints }
@@ -128,7 +138,7 @@
     \BLOCK{ for proj in resume_data.projects }
       \BLOCK{ if proj.name }
       \resumeProjectHeading
-          {\textbf{\VAR{ proj.name | escape_tex }} $|$ \emph{\VAR{ proj.tech_stack | escape_tex }}}{\VAR{ proj.startDate | escape_tex } -- \VAR{ proj.endDate | escape_tex }}
+          {\textbf{\VAR{ proj.name | escape_tex }}\BLOCK{ if proj.tech_stack } $|$ \emph{\VAR{ proj.tech_stack | escape_tex }}\BLOCK{ endif }}{\VAR{ proj.startDate | escape_tex }\BLOCK{ if proj.startDate and proj.endDate } -- \BLOCK{ endif }\VAR{ proj.endDate | escape_tex }}
           \BLOCK{ if proj.descriptionPoints }
           \resumeItemListStart
             \BLOCK{ for point in proj.descriptionPoints }
@@ -144,11 +154,13 @@
 %-----------CUSTOM SECTIONS-----------
 \BLOCK{ if resume_data.custom_sections and resume_data.custom_sections|length > 0 }
   \BLOCK{ for section in resume_data.custom_sections }
-    \section{\VAR{section.heading | escape_tex}}
+    \BLOCK{ if section.heading and section['items'] and section['items']|length > 0 }
+    \section*{\VAR{section.heading | escape_tex}}
       \resumeSubHeadingListStart
         \BLOCK{ for item in section['items'] }
+          \BLOCK{ if item.title }
           \resumeProjectHeading
-            {\textbf{\VAR{item.title | escape_tex}} \BLOCK{ if item.subtitle }$|$ \emph{\VAR{item.subtitle | escape_tex}}\BLOCK{ endif }}{\VAR{item.date | escape_tex}}
+            {\textbf{\VAR{item.title | escape_tex}}\BLOCK{ if item.subtitle } $|$ \emph{\VAR{item.subtitle | escape_tex}}\BLOCK{ endif }}{\VAR{item.date | escape_tex}}
             \BLOCK{ if item.descriptionPoints and item.descriptionPoints|length > 0 }
               \resumeItemListStart
                 \BLOCK{ for point in item.descriptionPoints }
@@ -156,10 +168,13 @@
                 \BLOCK{ endfor }
               \resumeItemListEnd
             \BLOCK{ endif }
+          \BLOCK{ endif }
         \BLOCK{ endfor }
       \resumeSubHeadingListEnd
+    \BLOCK{ endif }
   \BLOCK{ endfor }
 \BLOCK{ endif }
+
 %-----------TECHNICAL SKILLS-----------
 \BLOCK{ if resume_data.skills and resume_data.skills|selectattr('name')|list|length > 0 }
 \section*{Technical Skills}

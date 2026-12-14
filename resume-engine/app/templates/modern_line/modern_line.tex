@@ -45,18 +45,26 @@
 \begin{document}
 
 %----------HEADING----------
-\BLOCK{ if resume_data.personal_info.fullName }
+\BLOCK{ if resume_data.personal_info and resume_data.personal_info.fullName }
 \begin{center}
     {\Huge \bfseries \VAR{ resume_data.personal_info.fullName | escape_tex }}
+    \BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github or resume_data.personal_info.portfolio_url }
     \vspace{4pt} \\
     \small
     \BLOCK{ if resume_data.personal_info.email }\href{mailto:\VAR{ resume_data.personal_info.email }}{\underline{\VAR{ resume_data.personal_info.email | escape_tex }}}\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.phone }\BLOCK{ if resume_data.personal_info.email } $|$ \BLOCK{ endif }\VAR{ resume_data.personal_info.phone | escape_tex }\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.address }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone } $|$ \BLOCK{ endif }\VAR{ resume_data.personal_info.address | escape_tex }\BLOCK{ endif }
-    \BLOCK{ if resume_data.personal_info.linkedin }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address } $|$ \BLOCK{ endif }\href{https://\VAR{resume_data.personal_info.linkedin}}{\underline{LinkedIn}}\BLOCK{ endif }
-    \BLOCK{ if resume_data.personal_info.github }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin } $|$ \BLOCK{ endif }\href{https://\VAR{resume_data.personal_info.github}}{\underline{GitHub}}\BLOCK{ endif }
-    \BLOCK{ if resume_data.personal_info.portfolio_url }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.portfolio_url}}{\underline{Portfolio}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.linkedin }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.linkedin | safe_url}}{\underline{LinkedIn}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.github }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.github | safe_url}}{\underline{GitHub}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.portfolio_url }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.portfolio_url | safe_url}}{\underline{Portfolio}}\BLOCK{ endif }
+    \BLOCK{ endif }
 \end{center}
+\BLOCK{ endif }
+
+%-----------SUMMARY-----------
+\BLOCK{ if resume_data.summary }
+\section*{Summary}
+{\small \VAR{ resume_data.summary | escape_tex }}
 \BLOCK{ endif }
 
 %-----------EDUCATION-----------
@@ -67,7 +75,7 @@
         \BLOCK{ if edu.institution }
         \item
         \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
-            \textbf{\VAR{ edu.degree | escape_tex }} & \VAR{ edu.startYear | escape_tex } -- \VAR{ edu.endYear | escape_tex } \\
+            \textbf{\VAR{ edu.degree | escape_tex }} & \VAR{ edu.startYear | escape_tex }\BLOCK{ if edu.startYear and edu.endYear } -- \BLOCK{ endif }\VAR{ edu.endYear | escape_tex } \\
             \textit{\small \VAR{ edu.institution | escape_tex }} & \BLOCK{ if edu.grade }\textit{\small \VAR{ edu.grade | escape_tex }}\BLOCK{ endif }
         \end{tabular*}
         \BLOCK{ if edu.coursework }
@@ -88,7 +96,7 @@
         \BLOCK{ if job.company }
         \item
         \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
-            \textbf{\VAR{ job.role | escape_tex }} & \VAR{ job.startDate | escape_tex } -- \VAR{ job.endDate | escape_tex } \\
+            \textbf{\VAR{ job.role | escape_tex }} & \VAR{ job.startDate | escape_tex }\BLOCK{ if job.startDate and job.endDate } -- \BLOCK{ endif }\VAR{ job.endDate | escape_tex } \\
             \textit{\small \VAR{ job.company | escape_tex }} & \textit{\small \VAR{ job.location | escape_tex }}
         \end{tabular*}
         \BLOCK{ if job.descriptionPoints }
@@ -111,8 +119,8 @@
       \BLOCK{ if proj.name }
       \item
       \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
-        \textbf{\VAR{ proj.name | escape_tex }} & \VAR{ proj.startDate | escape_tex } -- \VAR{ proj.endDate | escape_tex } \\
-        \textit{\small Tech Stack: \VAR{ proj.tech_stack | escape_tex }} & \\
+        \textbf{\VAR{ proj.name | escape_tex }} & \VAR{ proj.startDate | escape_tex }\BLOCK{ if proj.startDate and proj.endDate } -- \BLOCK{ endif }\VAR{ proj.endDate | escape_tex } \\
+        \BLOCK{ if proj.tech_stack }\textit{\small Tech Stack: \VAR{ proj.tech_stack | escape_tex }} & \\ \BLOCK{ endif }
       \end{tabular*}
       \BLOCK{ if proj.descriptionPoints }
       \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={-}]
@@ -124,6 +132,33 @@
       \BLOCK{ endif }
     \BLOCK{ endfor }
 \end{itemize}
+\BLOCK{ endif }
+
+%-----------CUSTOM SECTIONS-----------
+\BLOCK{ if resume_data.custom_sections and resume_data.custom_sections|length > 0 }
+  \BLOCK{ for section in resume_data.custom_sections }
+    \BLOCK{ if section.heading and section['items'] and section['items']|length > 0 }
+    \section*{\VAR{ section.heading | escape_tex }}
+    \begin{itemize}[leftmargin=0pt, itemsep=4pt, label={}]
+      \BLOCK{ for item in section['items'] }
+        \BLOCK{ if item.title }
+        \item
+        \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
+            \textbf{\VAR{ item.title | escape_tex }} & \VAR{ item.date | escape_tex } \\
+            \BLOCK{ if item.subtitle }\textit{\small \VAR{ item.subtitle | escape_tex }} & \\ \BLOCK{ endif }
+        \end{tabular*}
+        \BLOCK{ if item.descriptionPoints and item.descriptionPoints|length > 0 }
+        \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={-}]
+          \BLOCK{ for point in item.descriptionPoints }
+            \item\small \VAR{ point | safe_tex }
+          \BLOCK{ endfor }
+        \end{itemize}
+        \BLOCK{ endif }
+        \BLOCK{ endif }
+      \BLOCK{ endfor }
+    \end{itemize}
+    \BLOCK{ endif }
+  \BLOCK{ endfor }
 \BLOCK{ endif }
 
 %-----------SKILLS & OTHERS-----------
@@ -156,11 +191,10 @@
 \begin{itemize}[leftmargin=0pt, itemsep=1pt, label={}]
     \BLOCK{ for cert in resume_data.certifications }
         \BLOCK{ if cert.name }
-        \item \small \textbf{\VAR{ cert.name | escape_tex }} (\VAR{ cert.issuer | escape_tex }, \VAR{ cert.date | escape_tex })
+        \item \small \textbf{\VAR{ cert.name | escape_tex }}\BLOCK{ if cert.issuer or cert.date } (\VAR{ cert.issuer | escape_tex }\BLOCK{ if cert.issuer and cert.date }, \BLOCK{ endif }\VAR{ cert.date | escape_tex })\BLOCK{ endif }
         \BLOCK{ endif }
     \BLOCK{ endfor }
 \end{itemize}
 \BLOCK{ endif }
-
 
 \end{document}

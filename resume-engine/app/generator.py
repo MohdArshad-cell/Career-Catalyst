@@ -95,8 +95,22 @@ def _escape_chars(text: str) -> str:
 safe_latex = escape_latex
 
 
+def safe_url(url) -> str:
+    """Normalize a web URL for LaTeX \\href{} without duplicating https://."""
+    if not isinstance(url, str):
+        return ''
+    url = url.strip()
+    if not url or url.lower() in ['none', 'n/a', 'null']:
+        return ''
+    if not re.match(r'^https?://', url, flags=re.IGNORECASE):
+        url = f'https://{url}'
+    return url.replace('%', r'\%').replace('#', r'\#')
+
+
 class ResumeGenerator:
-    def __init__(self, template_dir="app/templates"):
+    def __init__(self, template_dir=None):
+        if template_dir is None:
+            template_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
         self.template_dir = template_dir
         self.env = Environment(
             loader=FileSystemLoader(self.template_dir),
@@ -111,6 +125,7 @@ class ResumeGenerator:
         )
         self.env.filters['escape_tex'] = escape_latex
         self.env.filters['safe_tex'] = safe_latex
+        self.env.filters['safe_url'] = safe_url
 
         self.temp_dir = os.path.join(tempfile.gettempdir(), "resume_generator")
         os.makedirs(self.temp_dir, exist_ok=True)
