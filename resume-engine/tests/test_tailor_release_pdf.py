@@ -32,3 +32,18 @@ def test_compiler_failures_are_bounded_and_private(monkeypatch, failure, code):
         generator.ResumeGenerator()._compile_preview("sensitive", False)
     assert str(exc.value) == code
     assert len(directories) == 1 and not directories[0].exists()
+
+
+def test_null_optional_fields_do_not_print_in_pdf():
+    import pymupdf
+    from app.services.tailor.export_checks import check_pdf
+
+    data = {"personal_info":{"fullName":"Sample Candidate"},
+            "education":[{"degree":"Bachelor of Science","institution":"Example Institute",
+                          "startYear":None, "endYear":"2020","location":None}],
+            "experience":[{"role":"Engineer","company":"Example","location":None,
+                           "startDate":"2021","endDate":"2024","descriptionPoints":["Built tools."]}]}
+    _, pdf = generator.ResumeGenerator().render_preview("elegant",data)
+    with pymupdf.open(stream=pdf,filetype="pdf") as doc:
+        assert "None" not in doc[0].get_text()
+    assert not check_pdf(pdf,data)[2]

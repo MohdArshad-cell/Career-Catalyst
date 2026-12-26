@@ -180,7 +180,7 @@ class ResumeGenerator:
             url = value if re.match(r"^https?://", value, re.I) else f"https://{value}"
             return quote(url, safe=":/?=@+.-").replace("%", r"\%")
 
-        environment = self.env.overlay()
+        environment = self.env.overlay(finalize=lambda value: '' if value is None else value)
         environment.filters = {**self.env.filters, "escape_tex": plain, "safe_tex": plain,
                                "safe_url": url_target, "email_target": plain}
         template = environment.get_template(f"{template_name}/{template_name}.tex")
