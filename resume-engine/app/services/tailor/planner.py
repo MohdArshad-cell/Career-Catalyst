@@ -3,7 +3,7 @@ from copy import deepcopy
 from math import ceil
 import re
 
-from .matching import PRIORITY
+from .matching import PRIORITY, match_requirement
 
 SUPPORTED = {"explicit", "equivalent"}
 
@@ -51,9 +51,13 @@ def rewrite_candidates(matches, facts, input_budget, output_budget, employment_m
         if match.status in SUPPORTED and match.source_id in by_id:
             scores[match.source_id] = scores.get(match.source_id, 0) + PRIORITY[match.requirement.priority]
 
+        elif (match.status == "partial" and match.source_id in by_id and match.phrase is None
+              and match.requirement.category == "responsibility"):
+            # Context may select an original bullet. It cannot authorize a new claim.
+            scores.setdefault(match.source_id, 1)
+
     # A skills section or an earlier job may have won the first evidence tie.
     # Retrieve additional eligible bullets only for already supported requirements.
-    from .matching import match_requirement
     for match in matches:
         if match.status not in SUPPORTED or match.requirement.category == "seniority":
             continue

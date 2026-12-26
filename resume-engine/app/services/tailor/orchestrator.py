@@ -11,7 +11,7 @@ from .rewrite import generate_patch, prepare_patch
 from .validation import merge_verified, verify_patch
 
 
-def prepare_rewrite(resume, facts, report, template="modern_line", mode="preserve", original_pages=None):
+def prepare_rewrite(resume, facts, report, template="modern_line", mode="preserve", original_pages=None, *, max_input=4000):
     contact = resume.get("personal_info") or {}
     redactions = [*contact.values(), *(job.get("company") for job in resume.get("experience") or [])]
     redactions.extend((contact.get("fullName") or contact.get("name") or "").split())
@@ -24,7 +24,7 @@ def prepare_rewrite(resume, facts, report, template="modern_line", mode="preserv
             ongoing = (job.get("endDate") or "").casefold() in {"present", "current"}
             roles[fact.parent_id] = (job.get("role") or "") + (" (current)" if ongoing else " (past)")
     space = layout_budget(resume, template, mode, original_pages)
-    return prepare_patch(report, facts, redactions, layout=space, roles=roles)
+    return prepare_patch(report, facts, redactions, layout=space, roles=roles, max_input=max_input)
 
 
 def apply_edits(resume, facts, edits, report):

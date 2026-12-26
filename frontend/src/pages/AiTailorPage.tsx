@@ -19,6 +19,7 @@ interface EvidenceLine {
     source_id?: string;
     phrase?: string;
     source_text?: string;
+    verified_months?: number;
 }
 interface LocalResult {
     mode: 'local' | 'review_required' | 'ai_verified';
@@ -691,13 +692,14 @@ const AiTailorPage: React.FC = () => {
                             <p>{result.report.preferred_supported} of {result.report.preferred_total} preferred qualifications supported by the profile</p>
                         )}
                         {result.report?.visible_after != null && result.report.visible_before != null && (
-                            <p>Required qualifications visible in the source {result.report.visible_before} ? In the exported PDF {result.report.visible_after}</p>
+                            <p>Required qualifications visible in the source {result.report.visible_before} · In the exported PDF {result.report.visible_after}</p>
                         )}
                         {result.report && (result.report.requirements.length > 0 ?
-                            <ul>{result.report.requirements.map(({ requirement, status, source_id, phrase, source_text }) => (
+                            <ul>{result.report.requirements.map(({ requirement, status, source_id, phrase, source_text, verified_months }) => (
                                 <li key={requirement.id}>
-                                    <strong>{requirement.term}</strong> ({requirement.priority}) ? {status}
-                                    {phrase && source_id && <span> ? ?{phrase}? ({source_id})</span>}
+                                    <strong>{requirement.term}</strong> ({requirement.priority}) · {status}
+                                    {phrase && source_id && <span> · <q>{phrase}</q> ({source_id})</span>}
+                                    {verified_months != null && <div>{verified_months} verified months in scope</div>}
                                     <div>{requirement.excerpt}</div>
                                     {source_text && <blockquote>{source_text}</blockquote>}
                                 </li>

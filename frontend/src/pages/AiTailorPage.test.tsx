@@ -57,3 +57,29 @@ test('v2 sends the selected resume ID and renders the local evidence report', as
     expect(payload).not.toHaveProperty('resume_text');
     expect(payload).not.toHaveProperty('ai_model');
 });
+
+test('V2 forwards the selected layout and surfaces scoped duration and restored edits', async () => {
+    (axios.get as jest.Mock).mockImplementation(async (url: string) => ({
+        data: url.endsWith('/capabilities') ? { v2_enabled: true } : { resumes: [] },
+    }));
+    const post = axios.post as jest.Mock;
+    post.mockClear();
+    post.mockResolvedValueOnce({ data: {
+        mode: 'local', warnings: [], changes: [], restored: { first: 'Review required. Original retained.' },
+        report: { required_total: 1, supported_by_profile: 0, requirements: [{
+            requirement: { id: 'req.0', term: 'Java', priority: 'required', excerpt: '3 years of Java' },
+            status: 'uncertain', verified_months: 12,
+        }] },
+    } });
+    render(<AiTailorPage />);
+    const layout = await screen.findByRole('combobox', { name: /Layout/ });
+    fireEvent.change(layout, { target: { value: 'extended_cv' } });
+    fireEvent.change(screen.getByPlaceholderText(/Paste your resume text/), { target: { value: 'Example User' } });
+    fireEvent.change(screen.getByPlaceholderText(/Paste the target JD/), { target: { value: '3 years of Java' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tailor My Resume/ }));
+    expect(await screen.findByText('12 verified months in scope')).toBeInTheDocument();
+    expect(screen.getByText(/Original retained/)).toBeInTheDocument();
+    expect(post.mock.calls[0][1]).toMatchObject({ layout_mode: 'extended_cv', local_only: true });
+    fireEvent.change(layout, { target: { value: 'one_page' } });
+    expect(screen.queryByText(/Original retained/)).toBeNull();
+});

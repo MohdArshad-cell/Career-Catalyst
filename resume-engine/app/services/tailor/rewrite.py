@@ -26,7 +26,8 @@ For projects emphasize the problem, architecture, decisions and proven outcomes.
 Use JD terms only if equivalent. Omit unchanged or uncertain edits. Cite each bullet in evidence_ids.
 Optional summary: 40-75 words within budget. Open with specific verified work. No generic traits.
 Synthesize related facts with independent clauses. Cite all ids and sentence_evidence in sentence order.
-One role per sentence. Never infer tenure, seniority, leadership, skills, scale or outcomes."""
+One role per sentence. Open with exact source title + " who " + verified action if appropriate.
+Never infer tenure, seniority, leadership, skills, scale or outcomes."""
 PERSONAL = re.compile(r"[\w.+-]+@[\w.-]+\.\w+|(?:https?://|www\.|linkedin\.com/|github\.com/)\S+|(?<!\w)\+?\d[\d ().-]{6,}\d")
 
 
@@ -41,6 +42,9 @@ class Patch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     bullets: list[ProposedEdit] = Field(default_factory=list, max_length=32)
     summary: SummaryEdit | None = None
+
+
+SCHEMA_COST = len(json.dumps(Patch.model_json_schema(), ensure_ascii=False).encode("utf-8"))
 
 
 @dataclass(frozen=True)
@@ -60,7 +64,7 @@ def prepare_patch(report, facts, redact_terms, max_input=4000, max_output=1500, 
         redacted = PERSONAL.sub("[redacted]", text)
         return pattern.sub("[redacted]", redacted) if pattern else redacted
 
-    schema_cost = len(json.dumps(Patch.model_json_schema(), ensure_ascii=False).encode("utf-8"))
+    schema_cost = SCHEMA_COST
     request_overhead = schema_cost + len(INSTRUCTIONS) + 300
     style = guidance(report)
     roles = roles or {}
@@ -71,6 +75,9 @@ def prepare_patch(report, facts, redact_terms, max_input=4000, max_output=1500, 
         contents = json.dumps({
             "requirements": list(dict.fromkeys(redact(match.requirement.term)[:100] for match in report.requirements
                                                if match.status in {"explicit", "equivalent"}))[:8],
+            "tasks": list(dict.fromkeys(redact(m.requirement.excerpt)[:140] for m in report.requirements
+                                        if m.requirement.category == "responsibility" and m.source_id in selected_ids
+                                        and m.status in {"explicit", "equivalent", "partial"}))[:3],
             "style": style,
             "space": layout or {},
             "roles": {key: redact(value) for key, value in roles.items()

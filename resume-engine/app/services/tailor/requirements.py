@@ -26,8 +26,14 @@ REQUIRED = re.compile(r"\b(required|must(?: have)?|essential|minimum|mandatory|n
 PREFERRED = re.compile(r"\b(preferred|desirable|nice to have|a plus|bonus|ideal(?:ly)?)\b", re.I)
 NEGATED = re.compile(r"\b(?:not\s+(?:required|necessary|needed|preferred)|no\s+(?:prior\s+)?experience\s+(?:required|necessary))\b", re.I)
 ELIGIBILITY = re.compile(r"\b(work auth[oa]rization|sponsorship|clearance|licen[cs](?:e|ed|ure)|citizenship|on[- ]site|relocat\w*)\b", re.I)
-SENIORITY = re.compile(r"\b(?P<low>\d{1,2})(?:\s*(?:-|–|to)\s*(?P<high>\d{1,2}))?\+?\s+years?\b", re.I)
-EDUCATION = re.compile(r"\b(?:degree|bachelor[?']?s?|master[?']?s?|phd|diploma)\b", re.I)
+YEAR_WORDS = {word: i for i, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+YEAR_NUMBER = r"(?:\d{1,2}|" + "|".join(YEAR_WORDS) + ")"
+SENIORITY = re.compile(rf"\b(?P<low>{YEAR_NUMBER})(?:\s*(?:-|–|to)\s*(?P<high>{YEAR_NUMBER}))?\+?\s+years?\b", re.I)
+NEXT_DURATION = re.compile(rf"(?:,\s*|\s+and\s+)(?={YEAR_NUMBER}\+?\s+years?\b)", re.I)
+EDUCATION = re.compile(r"\b(?:degree|bachelor[’']?s?|master[’']?s?|phd|diploma)\b", re.I)
+
+
 CERTIFICATION = re.compile(r"\b(?:certified|certification|credential)\b", re.I)
 RESPONSIBILITY = re.compile(r"^(?:[-*\u2022]\s+)?(?:build|design|lead|manage|conduct|develop|deliver|maintain|coordinate|support|investigate|analyze|optimize)\b", re.I)
 SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9•*-])|[;\r\n]+")
@@ -79,10 +85,15 @@ def _terms(text, priority):
     return selected
 
 
+def to_months(value):
+    return (int(value) if value.isdigit() else YEAR_WORDS[value.casefold()]) * 12
+
+
 def duration_terms(clause, duration):
     """Separate technology and domain requirements from the associated duration."""
     scope = re.sub(r"^(?:(?:of|in|with|relevant|professional|experience|working|using|hands-on)\s+)+",
                    "", clause[duration.end():].strip(), flags=re.I)
+    scope = re.sub(r"\bexperience (?:in|with)\s+", "and ", scope, flags=re.I)
     scope = re.sub(r"\b(?:experience|is|are|required|preferred|mandatory|essential)\b.*$", "", scope,
                    flags=re.I).strip(" .:-")
     if not scope or scope.casefold() in {"professional", "relevant", "work", "industry"}:
@@ -111,13 +122,15 @@ def extract_requirements(jd):
             responsibilities = excerpt.rstrip(":").casefold() == "responsibilities"
             continue
         # Split mixed-priority clauses while retaining a qualifier on a whole list.
-        clauses = [excerpt]
+        clauses = NEXT_DURATION.split(excerpt) if len(SENIORITY.findall(excerpt)) > 1 else [excerpt]
         if REQUIRED.search(excerpt) and PREFERRED.search(excerpt):
             clauses = re.split(r",\s*(?=[^,]+?\b(?:preferred|required|a plus)\b)", excerpt)
         for clause in clauses:
             if NEGATED.search(clause) and not ELIGIBILITY.search(clause):
                 continue
             preferred, required = PREFERRED.search(clause), REQUIRED.search(clause)
+            if len(clauses) > 1 and not (preferred or required):
+                preferred, required = PREFERRED.search(excerpt), REQUIRED.search(excerpt)
             priority = "preferred" if preferred else "required" if required else section
             category = "responsibility" if responsibilities or RESPONSIBILITY.search(clause) else "qualification"
             hits = _terms(clause, priority)
@@ -155,8 +168,8 @@ def extract_requirements(jd):
                         id=old.id if old else f"req.{len(requirements)}",
                         term=" or ".join(options), alternatives=options, excerpt=excerpt,
                         priority=priority, context=clause, category="seniority" if is_duration else category,
-                        minimum_months=int(duration["low"]) * 12 if is_duration else None,
-                        maximum_months=int(duration["high"]) * 12 if is_duration and duration["high"] else None,
+                        minimum_months=to_months(duration["low"]) if is_duration else None,
+                        maximum_months=to_months(duration["high"]) if is_duration and duration["high"] else None,
                         duration_scope=scope if is_duration else [],
                     )
     return list(requirements.values())

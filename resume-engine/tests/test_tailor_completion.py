@@ -79,6 +79,8 @@ def test_staging_configuration_requires_explicit_controls(monkeypatch):
         "TAILOR_USER_RPD": "10",
     }
     configured = staging.pilot_settings(settings)
+    for invalid in ("disabled", "", "yes", "false", "unknown"):
+        assert staging.pilot_settings({**settings, "TAILOR_APPROVED_DATA_POLICY": invalid}) is None
     assert configured is not None
     assert configured.project_limits.rpm == 8
     assert configured.project_limits.daily_tokens == 240000
@@ -95,7 +97,8 @@ def test_staging_controls_checkpoint_before_debit_and_template_replay(monkeypatc
     source = "Maya Rao\nmaya@example.com\nExperience\nEngineer | Example Inc | 2020 - 2024\n- Developed REST APIs using Spring Boot."
     request = LocalRequest(resume_text=source, job_description="Spring Boot required.", processing_consent=True)
     budget = staging.Limits(8, 16000, 80, 10000, 100000)
-    settings = staging.PilotSettings("synthetic", "synthetic", "synthetic", budget, budget, (10000, 40000))
+    settings = staging.PilotSettings("synthetic", "synthetic", "synthetic", budget, budget, (10000, 40000),
+                                     policy="approved-client-processing")
     redis = fakeredis.FakeRedis()
     monkeypatch.setattr(staging, "pilot_settings", lambda env: settings)
     monkeypatch.setattr(staging, "get_redis_client", lambda: redis)

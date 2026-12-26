@@ -15,6 +15,8 @@ METRIC = re.compile(
     r"(?:\s*(?P<unit>percentage points?|percent\b|%|milliseconds?|ms\b|seconds?|minutes?|hours?|"
     r"days?|weeks?|months?|years?|users?|requests?|customers?|kg\b|km\b))?", re.I
 )
+
+
 def metrics(text):
     """A strict signature preserves signs, units, amounts and their order."""
     return tuple((
@@ -116,7 +118,7 @@ def clauses(text):
     return [part.strip() for part in BOUNDARY.split(text.strip()) if part.strip()]
 
 
-def verdict(sources, candidate, *, summary=False):
+def verdict(sources, candidate):
     if UNSAFE.search(candidate) or not candidate.strip() or any(UNSAFE.search(s) for s in sources):
         return "rejected"
     originals = [part for source in sources for part in clauses(source)]
@@ -186,18 +188,24 @@ def verify_patch(patch: Patch, facts, allowed_ids):
         sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", summary.text.strip())
         citations = summary.sentence_evidence or [[key] for key in summary.evidence_ids]
         status = "rejected"
-        if (40 <= len(summary.text.split()) <= 75 and not UNSAFE.search(summary.text)
+        if (40 <= len(summary.text.split()) <= 75 and len(set(summary.evidence_ids)) == len(summary.evidence_ids) and not UNSAFE.search(summary.text)
                 and len(sentences) == len(citations) and len(set(sentences)) == len(sentences)
-                and set(summary.evidence_ids) == {key for group in citations for key in group}
+                and Counter(summary.evidence_ids) == Counter(key for group in citations for key in group)
                 and not re.search(r"(?i)\b(results-driven|highly motivated|passionate professional|"
                                   r"dynamic and dedicated|detail-oriented professional)\b", summary.text)):
             status = "verified"
-            for sentence, ids in zip(sentences, citations):
+            titles = {fact.resume_path.rsplit("/", 1)[0]: fact.text_value or fact.text
+                      for fact in facts if fact.kind == "role" and fact.resume_path}
+            for number, (sentence, ids) in enumerate(zip(sentences, citations)):
                 evidence = sources(ids)
                 if not evidence or len({lookup[key].parent_id for key in ids}) != 1:
                     status = "rejected"
                     break
-                status = verdict(evidence, sentence, summary=True)
+                path = (lookup[ids[0]].resume_path or "").partition("/descriptionPoints/")[0]
+                title = titles.get(path)
+                if number == 0 and title and sentence.casefold().startswith(title.casefold() + " who "):
+                    sentence = sentence[len(title) + 5:]
+                status = verdict(evidence, sentence)
                 if status != "verified":
                     break
         record("summary", summary.text, status)

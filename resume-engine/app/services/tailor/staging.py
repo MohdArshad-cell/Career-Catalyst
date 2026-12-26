@@ -44,7 +44,7 @@ class PilotSettings:
     project_limits: Limits
     user_limits: Limits
     prices: tuple[int, int]
-    policy: str = "approved-client-processing"
+    policy: str
 
 
 def pilot_settings(environ):
@@ -120,10 +120,6 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
 
     if profile["warnings"]:
         return local("review_required")
-    prepared = prepare_rewrite(profile["resume"], facts, report, request.template_name,
-                               request.layout_mode, profile.get("page_count") or request.original_pages)
-    if prepared is None:
-        return local("no_eligible_edits")
     redis = get_redis_client()
     if redis is None:
         return local("quota_unavailable")
@@ -177,6 +173,12 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                 return {**result, **metadata, "charged_credits": 3, "cached": True}
             return {**result, "charged_credits": 0, "cached": True}
 
+        prepared = prepare_rewrite(profile["resume"], facts, report, request.template_name,
+                                   request.layout_mode, profile.get("page_count") or request.original_pages,
+                                   max_input=min(settings.project_limits.input_tpm, settings.user_limits.input_tpm, 6000))
+        if prepared is None:
+            transition(database, owner, job, "fail")
+            return local("no_eligible_edits")
         if transition(database, owner, job, "hold") != "held":
             transition(database, owner, job, "fail")
             return local("credit_hold_unavailable")

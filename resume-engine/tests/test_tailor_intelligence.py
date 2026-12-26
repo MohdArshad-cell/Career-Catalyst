@@ -141,3 +141,18 @@ def test_overflow_is_bounded_and_unbillable(monkeypatch):
     result = orchestrator.render_verified_preview({}, None, "classic", [], {}, "one_page")
     assert result["status"] == "layout_review" and calls == [False, True]
     assert "pdf_base64" not in result
+
+
+def test_split_multiple_durations_and_noun_phrase():
+    from app.services.tailor.requirements import extract_requirements
+    from app.services.tailor.matching import match_requirements
+    items = extract_requirements("Five years in banking and 2 years of management required.")
+    durations = [item for item in items if item.category == "seniority"]
+    assert [item.minimum_months for item in durations] == [60, 24]
+    assert [item.duration_scope for item in durations] == [[["banking"]], [["management"]]]
+    assert all(item.priority == "required" for item in items)
+    facts = [SourceFact(id="f", kind="skill", source_path="", text="peer review")]
+    assert match_requirements(extract_requirements("Peer review required."), facts)[0].status == "explicit"
+
+    methods = match_requirements(extract_requirements("Experimental design, peer review and MATLAB required."), facts)
+    assert next(m.status for m in methods if m.requirement.term == "peer review") == "explicit"

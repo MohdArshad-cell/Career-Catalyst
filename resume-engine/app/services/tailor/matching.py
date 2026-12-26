@@ -81,6 +81,11 @@ def match_requirement(requirement, facts):
             or requirement.category == "seniority" or NEGATED.search(clause)):
         return best.model_copy(update={"status": "uncertain"})
     task = ACTION.search(clause)
+    # A verb inside a noun phrase such as "peer review" is not a separate task.
+    if task and any(hit.start() <= task.start() < hit.end()
+                    for term in TERM_PATTERNS if task.group().casefold() in term.casefold()
+                    for hit in term_pattern(term).finditer(clause)):
+        task = None
     for fact in facts:
         if fact.kind not in EVIDENCE or (requirement.category in {"education", "certification"} and fact.kind != "credential"):
             continue
@@ -103,12 +108,17 @@ def match_requirement(requirement, facts):
                     if STRENGTH[status] > STRENGTH[best.status]:
                         best = Match(requirement=requirement, status=status,
                                      source_id=fact.id, phrase=phrase.group(), source_text=source)
-    if best.status == "absent" and task and not any(term in TERM_PATTERNS for term in requirement.alternatives):
+    if (best.status == "absent" and (task or requirement.category == "responsibility")
+            and not any(term in TERM_PATTERNS for term in requirement.alternatives)):
+        candidates = []
         for fact in facts:
             source = fact.text_value or fact.text
             if (fact.kind in PRACTICE and not any(cue.lastgroup != "explicit" for cue in EVIDENCE_CUE.finditer(source))
                     and contextual_candidate(clause, source)):
-                return Match(requirement=requirement, status="partial", source_id=fact.id, source_text=source)
+                candidates.append((similarity(clause, source), fact.id, source))
+        if candidates:
+            _, source_id, text = max(candidates, key=lambda item: item[0])
+            return Match(requirement=requirement, status="partial", source_id=source_id, source_text=text)
     return best
 
 
