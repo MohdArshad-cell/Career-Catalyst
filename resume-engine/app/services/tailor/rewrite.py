@@ -8,12 +8,14 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from redis.exceptions import RedisError
 import json
+from math import ceil
 import re
 
 from google.genai.errors import APIError
 from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import telemetry
 from .contracts import Identifier, ProposedEdit
 from .planner import rewrite_candidates
 from .quota import ProviderBudget
@@ -93,10 +95,13 @@ def retry_delay(error):
 
 
 def generate_patch(client, model, prepared, quota: ProviderBudget, owner, timeout_ms=8000,
-                   spend_micros=0):
+                   spend_micros=0, prices=None, before_dispatch=None):
     if prepared is None:
         return "no_changes", None
-    verdict, reservation = quota.admit(owner, prepared.estimated_input, spend_micros)
+    if prices is not None:
+        input_price, output_price = prices
+        spend_micros = ceil((input_price * prepared.estimated_input + output_price * prepared.max_output) / 1_000_000)
+    verdict, reservation = quota.admit(owner, prepared.estimated_input, spend_micros, output_tokens=prepared.max_output)
     if reservation is None:
         return verdict, None
 
@@ -110,6 +115,9 @@ def generate_patch(client, model, prepared, quota: ProviderBudget, owner, timeou
             retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
+    if before_dispatch is not None and not before_dispatch():
+        return "dispatch_unavailable", None
+    telemetry.count("logical_calls")
     try:
         response = client.models.generate_content(model=model, contents=prepared.contents, config=config)
     except APIError as error:
@@ -129,7 +137,15 @@ def generate_patch(client, model, prepared, quota: ProviderBudget, owner, timeou
     tokens = getattr(usage, "prompt_token_count", None)
     if tokens:
         try:
-            quota.reconcile(reservation, tokens, spend_micros)
+            actual_spend = spend_micros
+            output = getattr(usage, "candidates_token_count", None)
+            thinking = getattr(usage, "thoughts_token_count", None) or 0
+            telemetry.count("input_tokens", tokens)
+            telemetry.count("output_tokens", output or 0)
+            telemetry.count("thinking_tokens", thinking)
+            if prices is not None and output is not None:
+                actual_spend = ceil((input_price * tokens + output_price * (output + thinking)) / 1_000_000)
+            quota.reconcile(reservation, tokens, actual_spend, output_tokens=output, thinking_tokens=thinking)
         except RedisError:
             return "quota_unavailable", None
 

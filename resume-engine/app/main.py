@@ -49,7 +49,7 @@ from app.config import (
 from app.services.tailor.ingest import MAX_BYTES, import_file
 from app.services.tailor.import_worker import extract_document
 from app.services.tailor.contracts import LocalRequest
-from app.services.tailor.local import run_local_tailor
+from app.services.tailor.staging import pilot_settings, run_tailoring_request
 from app.services.tailor.profile import ProfileConflict, ProfileNotFound
 from starlette.concurrency import run_in_threadpool
 from app.services.llm_client import call_llm, parse_ai_json, load_prompt
@@ -447,7 +447,21 @@ async def import_tailor_resume(file: UploadFile = File(...), user_auth: dict = D
 @app.get("/api/tailor/capabilities")
 def tailor_capabilities():
     return {"v2_enabled": TAILOR_V2_ENABLED,
+            "ai_pilot_available": TAILOR_V2_ENABLED and pilot_settings(os.environ) is not None,
             "extended_formats": TAILOR_V2_ENABLED and TAILOR_EXTENDED_IMPORTS_ENABLED}
+
+
+@app.get("/api/tailor/status")
+def tailor_status(request_key: str, user_auth: dict = Depends(verify_user_only)):
+    if not TAILOR_V2_ENABLED or pilot_settings(os.environ) is None:
+        raise HTTPException(status_code=404, detail="Tailor status is unavailable.")
+    if not 1 <= len(request_key) <= 200:
+        raise HTTPException(status_code=422, detail="Invalid request key.")
+    state = supabase.rpc("tailor_request_status", {
+        "p_owner": user_auth["user_id"], "p_request_key": request_key,
+    }).execute().data
+    return {"state": state or "analyzing"}
+
 
 
 def tailor_auth(payload: dict = Body(...), credentials: HTTPAuthorizationCredentials = Security(security)):
@@ -481,7 +495,13 @@ def tailor(background_tasks: BackgroundTasks, payload: dict = Body(...),
         if request.export_format == "docx" and not TAILOR_EXTENDED_IMPORTS_ENABLED:
             raise HTTPException(status_code=422, detail="DOCX export is unavailable in this deployment.")
         try:
-            return run_local_tailor(request, supabase, user_auth["user_id"])
+            if any(str(payload.get(key)).lower() in {"true", "1", "yes", "on", "t", "y"}
+                   for key in ("local_only", "localOnly")):
+                request.local_only = True
+            if request.processing_consent and not request.local_only and pilot_settings(os.environ) is not None:
+                with telemetry.baseline("tailor_pilot"):
+                    return run_tailoring_request(request, supabase, user_auth["user_id"], idempotency_key)
+            return run_tailoring_request(request, supabase, user_auth["user_id"], idempotency_key)
         except ProfileNotFound as error:
             raise HTTPException(status_code=404, detail="Saved resume unavailable.") from error
         except ProfileConflict as error:

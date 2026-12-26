@@ -14,6 +14,22 @@ def normalize(text):
     return " ".join(text.replace("\u00ad", "").split())
 
 
+STANDARD_HEADINGS = {
+    "summary", "professional summary", "experience", "professional experience", "work experience",
+    "projects", "technical projects", "skills", "technical skills", "education", "certifications",
+    "achievements", "achievements & awards", "awards",
+}
+
+
+def section_text(text, names, headings):
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if normalize(line) in names), None)
+    if start is None:
+        return ""
+    stop = next((i for i in range(start + 1, len(lines)) if normalize(lines[i]) in headings), len(lines))
+    return normalize("\n".join(lines[start + 1:stop]))
+
+
 def check_pdf(pdf, resume):
     issues = []
     with pymupdf.open(stream=pdf, filetype="pdf") as document:
@@ -27,7 +43,11 @@ def check_pdf(pdf, resume):
                    for block in text_objects["blocks"] if block["type"] == 0
                    for line in block["lines"] for span in line["spans"] if span["text"].strip()):
                 issues.append(f"Page {page.number + 1}: Check text near the page boundary.")
-    visible = normalize(" ".join(segments))
+    raw = "\n".join(segments)
+    visible = normalize(raw)
+    headings = STANDARD_HEADINGS | {normalize(section["heading"]) for section in resume.get("custom_sections") or []}
+    experience = section_text(raw, {"experience", "work experience", "professional experience"}, headings)
+    project_text = section_text(raw, {"projects", "technical projects"}, headings)
     if not visible:
         issues.append("No readable text was found in the exported PDF.")
 
@@ -41,17 +61,15 @@ def check_pdf(pdf, resume):
     for field in ("fullName", "email", "phone", "address"):
         check(contact.get(field), "Contact " + field)
 
-    position = visible.find("experience")
-    if resume.get("experience") and position < 0:
-        position = 0
+    position = 0
     # Find the complete ordered employer/title sequence before checking the bullets
     # and dates in each entry. This guards against metrics moving between employers.
     entries = []
     for number, job in enumerate(resume.get("experience") or [], start=1):
         company = normalize(job.get("company") or "")
         role = normalize(job.get("role") or "")
-        start = visible.find(company, position) if company else -1
-        title = visible.find(role, start + len(company)) if role and start >= 0 else -1
+        start = experience.find(company, position) if company else -1
+        title = experience.find(role, start + len(company)) if role and start >= 0 else -1
         if start < 0 or title < 0:
             issues.append(f"Experience entry {number}: Employer or title could not be recovered in order.")
             continue
@@ -59,8 +77,8 @@ def check_pdf(pdf, resume):
         entries.append((number, job, start))
 
     for index, (number, job, start) in enumerate(entries):
-        end = entries[index + 1][2] if index + 1 < len(entries) else len(visible)
-        entry_text = visible[start:end]
+        end = entries[index + 1][2] if index + 1 < len(entries) else len(experience)
+        entry_text = experience[start:end]
         for field in ("startDate", "endDate", "location"):
             check(job.get(field), f"Experience entry {number} {field}", entry_text)
         for bullet, count in Counter(normalize(item) for item in job.get("descriptionPoints") or []).items():
@@ -68,8 +86,27 @@ def check_pdf(pdf, resume):
                 issues.append(f"Experience entry {number}: An approved bullet is missing or changed.")
                 break
 
+    project_position = 0
+    located_projects = []
+    for index, project in enumerate(resume.get("projects") or [], start=1):
+        name = normalize(project.get("name") or "")
+        start = project_text.find(name, project_position) if name else -1
+        if start < 0:
+            issues.append(f"Project {index}: The approved project title is missing or out of order.")
+            continue
+        located_projects.append((index, project, start))
+        project_position = start + len(name)
+    for offset, (index, project, start) in enumerate(located_projects):
+        end = located_projects[offset + 1][2] if offset + 1 < len(located_projects) else len(project_text)
+        region = project_text[start:end]
+        for field in ("tech_stack", "startDate", "endDate"):
+            check(project.get(field), f"Project {index} {field}", region)
+        for text, count in Counter(normalize(item) for item in project.get("descriptionPoints") or []).items():
+            if region.count(text) < count:
+                issues.append(f"Project {index}: An approved bullet is missing or changed.")
+                break
+
     for section, fields in (
-        ("projects", ("name", "tech_stack", "startDate", "endDate")),
         ("skills", ("name", "value")),
         ("achievements", ("description",)),
         ("education", ("degree", "institution", "endYear", "startYear", "year", "grade", "coursework")),
@@ -89,3 +126,25 @@ def check_pdf(pdf, resume):
             for text in item.get("descriptionPoints") or []:
                 check(text, "Custom section bullet")
     return pages, visible, list(dict.fromkeys(issues))
+
+
+def layout_advisories(pdf, resume):
+    """Flag probable layout issues without cutting or rewriting candidate content."""
+    warnings = []
+    contact = resume.get("personal_info") or {}
+    if not contact.get("email") and not contact.get("phone"):
+        warnings.append("No email address or phone number was supplied.")
+    with pymupdf.open(stream=pdf, filetype="pdf") as document:
+        for page in document:
+            blocks = [block for block in page.get_text("blocks") if block[6] == 0 and block[4].strip()]
+            if not blocks:
+                warnings.append(f"Page {page.number + 1} has no searchable text.")
+                continue
+            bottoms = [block[3] for block in blocks]
+            tops = [block[1] for block in blocks]
+            if len(document) > 1 and max(bottoms) - min(tops) < page.rect.height * 0.23:
+                warnings.append(f"Page {page.number + 1} has substantial unused space.")
+            last_line = next((line.strip() for line in reversed(page.get_text().splitlines()) if line.strip()), "")
+            if normalize(last_line) in STANDARD_HEADINGS:
+                warnings.append(f"Page {page.number + 1} may end with an isolated section heading.")
+    return warnings

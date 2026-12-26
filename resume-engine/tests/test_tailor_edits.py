@@ -103,3 +103,17 @@ def test_failed_export_does_not_return_a_billable_result(monkeypatch):
     assert "pdf_base64" not in result
     assert "verified_edits" not in result
     assert len(calls) == 1
+
+
+def test_timeout_does_not_dispatch_a_second_request():
+    _, prepared, _ = make_patch()
+    requests = []
+    def timeout(request):
+        requests.append(request)
+        raise httpx.ReadTimeout("synthetic timeout", request=request)
+    transport = httpx.MockTransport(timeout)
+    quota = ProviderBudget(fakeredis.FakeRedis(), "test", Limits(8, 16000, 80), Limits(2, 8000, 10))
+    with genai.Client(api_key="fake-test-key", http_options=types.HttpOptions(
+            client_args={"transport": transport})) as client:
+        assert generate_patch(client, "synthetic-model", prepared, quota, "owner") == ("provider_failed", None)
+    assert len(requests) == 1

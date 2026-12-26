@@ -33,6 +33,7 @@ test('profile revisions and credit transactions in disposable PostgreSQL', {
         await migrate('001_resume_profiles.sql');
         await migrate('002_tailor_jobs_and_credits.sql');
         await migrate('003_tailor_result_expiry.sql');
+        await migrate('004_tailor_rewrite_checkpoint.sql');
         await db.query("INSERT INTO user_resumes VALUES ($1,$2,'original')", [resume, owner]);
         await db.query('INSERT INTO token_ledger VALUES ($1,3,null,null,null)', [owner]);
 
@@ -70,6 +71,13 @@ test('profile revisions and credit transactions in disposable PostgreSQL', {
         assert.equal(await transition(held, 'verified_ready'), 'unverified');
         const verified = { mode: 'ai_verified', report: { pdf_text_check: 'passed' },
             pdf_base64: 'fixture', latex_code: 'fixture', verified_edits: [{ id: 'fixture.1' }] };
+        const checkpoint = (await db.query('SELECT checkpoint_tailor_edits($1,$2,$3,$4) AS saved',
+            [owner, held.job_id, held.lease_token, JSON.stringify(verified.verified_edits)])).rows[0];
+        assert.equal(checkpoint.saved, true);
+        const resumeRender = (await db.query('SELECT tailor_render_checkpoint($1,$2) AS result',
+            [owner, held.job_id])).rows[0].result;
+        assert.equal(resumeRender.state, 'dispatched');
+        assert.deepEqual(resumeRender.edits, verified.verified_edits);
         assert.equal(await transition(held, 'verified_ready', owner, verified), 'ready');
         assert.equal(await transition(held, 'verified_ready'), 'ready');
         assert.equal((await db.query('SELECT count(*)::int AS events FROM tailor_billing_events')).rows[0].events, 1);

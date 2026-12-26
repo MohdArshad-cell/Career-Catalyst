@@ -21,8 +21,20 @@ interface EvidenceLine {
     source_text?: string;
 }
 interface LocalResult {
-    mode: 'local' | 'review_required';
-    report?: { required_total: number; supported_by_profile: number; requirements: EvidenceLine[] };
+    mode: 'local' | 'review_required' | 'ai_verified';
+    charged_credits?: number;
+    fallback_reason?: string;
+    verified_edits?: { id: string; original: string; text: string }[];
+    report?: {
+        required_total: number;
+        supported_by_profile: number;
+        requirements: EvidenceLine[];
+        preferred_total?: number;
+        preferred_supported?: number;
+        visible_before?: number | null;
+        visible_after?: number | null;
+        formatting_warnings?: string[];
+    };
     warnings: string[];
     changes: string[];
     profile_version?: number;
@@ -37,14 +49,20 @@ const AiTailorPage: React.FC = () => {
     const [jobDescription, setJobDescription] = useState('');
     const [templateName, setTemplateName] = useState('modern_line');
     const [aiModel, setAiModel] = useState('gemini-4-hydrogen');
+    const [aiAvailable, setAiAvailable] = useState(false);
+    const [aiConsent, setAiConsent] = useState(false);
     const [v2, setV2] = useState<boolean | null>(null);
     const [versions, setVersions] = useState<Record<string, number>>({});
     const [extendedFormats, setExtendedFormats] = useState(false);
     const [approvedRequest, setApprovedRequest] = useState<Record<string, unknown> | null>(null);
     const [isExportingDocx, setIsExportingDocx] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const [reviewEdits, setReviewEdits] = useState<NonNullable<LocalResult['verified_edits']>>([]);
+    const [restoredEdits, setRestoredEdits] = useState<string[]>([]);
+    const [updatingReview, setUpdatingReview] = useState(false);
     const [result, setResult] = useState<LocalResult | null>(null);
     const [fileWarnings, setFileWarnings] = useState<string[]>([]);
+    const [pendingStatus, setPendingStatus] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     
@@ -102,11 +120,12 @@ const AiTailorPage: React.FC = () => {
                 }
                 const capabilities = await axios.get(API_BASE_URL + '/api/tailor/capabilities')
                     .catch((err) => {
-                        if (err.response?.status === 404) return { data: { v2_enabled: false, extended_formats: false } };
+                        if (err.response?.status === 404) return { data: { v2_enabled: false, extended_formats: false, ai_pilot_available: false } };
                         throw err;
                     });
                 const local = capabilities.data.v2_enabled === true;
                 setV2(local);
+                setAiAvailable(local && capabilities.data.ai_pilot_available === true);
                 if (local) setTemplateName("one_column");
                 setExtendedFormats(capabilities.data.extended_formats === true);
                 const res = await axios.get(`${API_BASE_URL}/api/profile/resume`, {
@@ -128,6 +147,17 @@ const AiTailorPage: React.FC = () => {
         };
         fetchMasterResumes();
     }, []);
+
+    React.useEffect(() => {
+        setResult(null);
+        setAutoSelectFeedback(null);
+        setApprovedRequest(null);
+        setReviewEdits([]);
+        setRestoredEdits([]);
+        setLatexCode('');
+        setPdfData(null);
+        setFollowUpAnswer('');
+    }, [selectedResumeId, resumeText, jobDescription, templateName]);
 
     const handleResumeSelection = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const id = e.target.value;
@@ -189,6 +219,8 @@ const AiTailorPage: React.FC = () => {
         setError('');
         setResult(null);
         setApprovedRequest(null);
+        setReviewEdits([]);
+        setRestoredEdits([]);
         setLatexCode('');
         setPdfData(null);
         setAutoSelectFeedback(null);
@@ -248,18 +280,47 @@ const AiTailorPage: React.FC = () => {
                 ...(v2 && selectedResumeId ? { resume_id: selectedResumeId, profile_version: versions[selectedResumeId] } : { resume_text: finalResumeText }),
                 job_description: jobDescription,
                 template_name: templateName,
-                ...(v2 ? { local_only: true } : { ai_model: aiModel })
+                ...(v2 ? { local_only: !aiConsent, processing_consent: aiConsent } : { ai_model: aiModel })
             };
             
             // ✅ API CALL WITH HEADERS
-            const response = await axios.post(`${API_BASE_URL}/api/ai/tailor`, payload, {
-                headers
-            });
-            
-            
+            const requestKey = v2 && aiConsent ? globalThis.crypto?.randomUUID?.() : undefined;
+            let timer: ReturnType<typeof setInterval> | undefined;
+            let done = false;
+            if (requestKey) {
+                timer = setInterval(async () => {
+                    try {
+                        const status = await axios.get(API_BASE_URL + '/api/tailor/status', {
+                            headers, params: { request_key: requestKey },
+                        });
+                        const labels: Record<string, string> = {
+                            analyzing: 'Analyzing resume evidence...',
+                            claimed: 'Checking the rewrite request...',
+                            held: 'Checking available quota...',
+                            dispatched: 'Generating and verifying edits...',
+                            rendering: 'Rendering the verified resume...',
+                        };
+                        if (!done && labels[status.data.state]) setPendingStatus(labels[status.data.state]);
+                    } catch {
+                        // The main request still controls completion.
+                    }
+                }, 1000);
+            }
+            let response;
+            try {
+                response = await axios.post(API_BASE_URL + '/api/ai/tailor', payload, {
+                    headers: { ...headers, ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) },
+                });
+            } finally {
+                done = true;
+                if (timer) clearInterval(timer);
+                setPendingStatus(null);
+            }
+
             if (v2 && response.data?.mode) {
                 setResult(response.data);
-                if (response.data.mode === 'local') {
+                setReviewEdits(response.data.verified_edits || []);
+                if (response.data.mode === 'local' || response.data.mode === 'ai_verified') {
                     setApprovedRequest({
                         ...payload,
                         ...(response.data.profile_version ? { profile_version: response.data.profile_version } : {}),
@@ -380,6 +441,29 @@ const AiTailorPage: React.FC = () => {
         return () => URL.revokeObjectURL(url);
     }, [pdfData]);
 
+    const toggleVerifiedEdit = async (id: string) => {
+        if (!approvedRequest || updatingReview) return;
+        const restored = restoredEdits.includes(id) ? restoredEdits.filter(item => item !== id) : [...restoredEdits, id];
+        setUpdatingReview(true);
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) throw new Error('Log in to review this resume.');
+            const response = await axios.post(API_BASE_URL + '/api/ai/tailor', {
+                ...approvedRequest, review_only: true, restore_edit_ids: restored,
+            }, { headers: { Authorization: 'Bearer ' + session.access_token } });
+            if (!response.data.pdf_base64 || response.data.mode !== 'ai_verified') {
+                throw new Error('The verified rewrite is unavailable for review.');
+            }
+            setRestoredEdits(restored);
+            setPdfData(response.data.pdf_base64);
+            setLatexCode(response.data.latex_code || '');
+        } catch (err: any) {
+            showToast(err.response?.data?.detail || err.message || 'Could not render the reviewed resume.', 'error');
+        } finally {
+            setUpdatingReview(false);
+        }
+    };
+
     const handleDownloadDocx = async () => {
         if (!approvedRequest) return;
         setIsExportingDocx(true);
@@ -387,7 +471,8 @@ const AiTailorPage: React.FC = () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) throw new Error('Log in to export this resume.');
             const response = await axios.post(API_BASE_URL + '/api/ai/tailor',
-                { ...approvedRequest, export_format: 'docx' },
+                { ...approvedRequest, export_format: 'docx',
+                    ...(result?.mode === 'ai_verified' ? { review_only: true, restore_edit_ids: restoredEdits } : {}) },
                 { headers: { Authorization: 'Bearer ' + session.access_token } });
             if (!response.data.docx_base64) throw new Error('The DOCX export needs review.');
             const bytes = Uint8Array.from(atob(response.data.docx_base64), character => character.charCodeAt(0));
@@ -542,6 +627,15 @@ const AiTailorPage: React.FC = () => {
                     </div>
                 </div>
 
+                {aiAvailable && (
+                    <label>
+                        <input type="checkbox" checked={aiConsent} disabled={isLoading}
+                            onChange={(event) => setAiConsent(event.target.checked)} />
+                        Send selected resume evidence and job requirements to Gemini for tailoring.
+                        Verified AI exports cost 3 credits. Local optimization is free.
+                    </label>
+                )}
+
                 <div className="action-row" style={{ margin: '3rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
                     <button 
                         className="btn-premium pulse-glow massive-btn" 
@@ -572,10 +666,16 @@ const AiTailorPage: React.FC = () => {
                 )}
                 {result && (
                     <section className="panel glass-panel" aria-label="Evidence report">
-                        <h2>{result.mode === 'local' ? 'Local optimization' : 'Review required'}</h2>
+                        <h2>{result.mode === 'ai_verified' ? 'Verified AI rewrite' : result.mode === 'local' ? 'Local optimization' : 'Review required'}</h2>
                         {result.profile_version && <p>Profile revision {result.profile_version}</p>}
                         {result.report && result.report.required_total > 0 && (
                             <p>{result.report.supported_by_profile} of {result.report.required_total} required qualifications supported by the profile</p>
+                        )}
+                        {!!result.report?.preferred_total && (
+                            <p>{result.report.preferred_supported} of {result.report.preferred_total} preferred qualifications supported by the profile</p>
+                        )}
+                        {result.report?.visible_after != null && result.report.visible_before != null && (
+                            <p>Required qualifications visible in the source {result.report.visible_before} ? In the exported PDF {result.report.visible_after}</p>
                         )}
                         {result.report && (result.report.requirements.length > 0 ?
                             <ul>{result.report.requirements.map(({ requirement, status, source_id, phrase, source_text }) => (
@@ -586,13 +686,25 @@ const AiTailorPage: React.FC = () => {
                                     {source_text && <blockquote>{source_text}</blockquote>}
                                 </li>
                             ))}</ul> : <p>Insufficient JD detail.</p>)}
-                        {result.changes.map((change, i) => <p key={i}>{change}</p>)}
-                        {result.warnings.map((warning, i) => {
+                        {result.changes?.map((change, i) => <p key={i}>{change}</p>)}
+                        {result.warnings?.map((warning, i) => {
                             const field = result.review_fields?.find(item =>
                                 warning.startsWith(item.id + ':') || warning.startsWith(item.source_path + ':'));
                             return <p key={i}>{warning} {field && <q>{field.text}</q>}</p>;
                         })}
-                        <p>No app credits charged.</p>
+                        {result.report?.formatting_warnings?.map(warning => <p key={warning}>{warning}</p>)}
+                        {result.fallback_reason && <p>The AI rewrite was unavailable. Review the local result below.</p>}
+                        {reviewEdits.map(edit => (
+                            <details key={edit.id}>
+                                <summary>Compare rewritten text</summary>
+                                <p>Original {edit.original || 'No summary'}</p>
+                                <p>Rewrite {edit.text}</p>
+                                <button type="button" disabled={updatingReview} onClick={() => toggleVerifiedEdit(edit.id)}>
+                                    {restoredEdits.includes(edit.id) ? 'Use rewrite' : 'Restore original'}
+                                </button>
+                            </details>
+                        ))}
+                        <p>{result.charged_credits ? result.charged_credits + ' app credits charged.' : 'No app credits charged.'}</p>
                         {extendedFormats && approvedRequest && (
                             <button className="btn-outline" onClick={handleDownloadDocx} disabled={isExportingDocx}>
                                 {isExportingDocx ? 'Preparing DOCX?' : 'Download DOCX'}
@@ -604,7 +716,7 @@ const AiTailorPage: React.FC = () => {
                 {(isLoading || latexCode || pdfData) && (
                     <div className="output-section">
                         {isLoading ? (
-                            <p role="status">Preparing your resume...</p>
+                            <p role="status">{pendingStatus || "Preparing your resume..."}</p>
                         ) : (
                             <div className="results-wrapper">
                                 <div className="tailor-output-grid">
@@ -634,7 +746,7 @@ const AiTailorPage: React.FC = () => {
                                         </div>
                                         <textarea 
                                             value={latexCode} 
-                                            onChange={(e) => { setLatexCode(e.target.value); setResult(null); setApprovedRequest(null); }}
+                                            onChange={(e) => { setLatexCode(e.target.value); setResult(null); setApprovedRequest(null); setReviewEdits([]); setRestoredEdits([]); }}
                                             className="code-viewer-premium"
                                             spellCheck={false}
                                         />

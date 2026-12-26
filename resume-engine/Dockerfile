@@ -55,6 +55,9 @@ RUN mkdir -p /home/appuser/.cache && \
 
 USER appuser
 
+# Exercise the same cache and permissions used by request workers.
+RUN python -c "from app.generator import ResumeGenerator; g=ResumeGenerator(); names=('base_template','classic','elegant','modern_line','one_column','professional'); data={'personal_info':{'fullName':'Synthetic Candidate','email':'fixture@example.com'},'summary':'Synthetic fixture'}; [g.render_preview(name,data) for name in names]"
+
 # 9. Command to run your application
 CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"
 

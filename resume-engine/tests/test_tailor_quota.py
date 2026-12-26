@@ -57,3 +57,16 @@ def test_pacific_date_and_dst_boundary():
     assert pacific_day(datetime(2026, 3, 8, 8, tzinfo=timezone.utc)) == ("2026-03-08", 23 * 3600_000)
     assert pacific_day(datetime(2026, 11, 1, 7, tzinfo=timezone.utc)) == ("2026-11-01", 25 * 3600_000)
     assert pacific_day(datetime(2026, 11, 1, 6, 59, tzinfo=timezone.utc)) == ("2026-10-31", 60_000)
+
+
+def test_daily_token_budget_reconciles_input_output_and_thinking():
+    redis = fakeredis.FakeRedis()
+    quota = ProviderBudget(redis, "project", Limits(8, 16000, 80, daily_tokens=2000), Limits(8, 16000, 80))
+    verdict, reservation = quota.admit("owner", 1200, output_tokens=800)
+    assert verdict == "admitted"
+    assert quota.admit("owner", 1)[0] == "daily_tokens"
+    quota.reconcile(reservation, 1200, 0, output_tokens=300, thinking_tokens=200)
+    assert quota.admit("owner", 299)[0] == "admitted"
+    key = reservation.keys[2]
+    assert redis.hget(key, "actual_output") == b"300"
+    assert redis.hget(key, "actual_thinking") == b"200"

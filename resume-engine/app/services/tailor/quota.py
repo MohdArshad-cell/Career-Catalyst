@@ -12,11 +12,15 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 ADMIT = """
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-local member, input, spend, day_ttl = ARGV[1], tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4]
+local member, input, spend, day_ttl, output = ARGV[1], tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4], tonumber(ARGV[5])
 for i = 1, #KEYS, 3 do
-  local slot = math.floor((i - 1) / 3) * 4 + 5
+  local slot = math.floor((i - 1) / 3) * 5 + 6
   local rpm, tpm, rpd, max_spend = tonumber(ARGV[slot]), tonumber(ARGV[slot+1]),
                                   tonumber(ARGV[slot+2]), tonumber(ARGV[slot+3])
+  local daily = tonumber(ARGV[slot+4])
+  if daily >= 0 and tonumber(redis.call('HGET', KEYS[i+2], 'tokens') or 0) + input + output > daily then
+    return 'daily_tokens'
+  end
   if redis.call('EXISTS', KEYS[i]) == 1 then return 'cooldown' end
   redis.call('ZREMRANGEBYSCORE', KEYS[i+1], '-inf', now - 60000)
   local attempts = redis.call('ZRANGE', KEYS[i+1], 0, -1)
@@ -36,6 +40,7 @@ for i = 1, #KEYS, 3 do
   redis.call('PEXPIRE', KEYS[i+1], 61000)
   redis.call('HINCRBY', KEYS[i+2], 'requests', 1)
   redis.call('HINCRBY', KEYS[i+2], 'spend', spend)
+  redis.call('HINCRBY', KEYS[i+2], 'tokens', input + output)
   redis.call('PEXPIRE', KEYS[i+2], day_ttl)
 end
 return 'admitted'
@@ -51,6 +56,9 @@ for i = 1, #KEYS, 2 do
   if redis.call('EXISTS', KEYS[i+1]) == 1 and
      redis.call('HSETNX', KEYS[i+1], ARGV[4], 1) == 1 then
     redis.call('HINCRBY', KEYS[i+1], 'spend', ARGV[3])
+    redis.call('HINCRBY', KEYS[i+1], 'tokens', ARGV[5])
+    redis.call('HINCRBY', KEYS[i+1], 'actual_output', ARGV[6])
+    redis.call('HINCRBY', KEYS[i+1], 'actual_thinking', ARGV[7])
   end
 end
 """
@@ -62,9 +70,12 @@ class Limits:
     input_tpm: int
     rpd: int
     spend_micros: int | None = None
+    daily_tokens: int | None = None
 
     def args(self):
-        return self.rpm, self.input_tpm, self.rpd, self.spend_micros if self.spend_micros is not None else -1
+        return (self.rpm, self.input_tpm, self.rpd,
+                self.spend_micros if self.spend_micros is not None else -1,
+                self.daily_tokens if self.daily_tokens is not None else -1)
 
 
 @dataclass(frozen=True)
@@ -73,6 +84,7 @@ class Reservation:
     keys: tuple[str, ...]
     input_tokens: int
     spend_micros: int
+    output_tokens: int
 
 
 def pacific_day(now):
@@ -90,8 +102,8 @@ class ProviderBudget:
         self.shared = [("project", project_limits), *pools]
         self.user_limits = user_limits
 
-    def admit(self, owner, input_tokens, spend_micros=0, now=None):
-        if self.redis is None or input_tokens <= 0 or spend_micros < 0:
+    def admit(self, owner, input_tokens, spend_micros=0, now=None, *, output_tokens=0):
+        if self.redis is None or input_tokens <= 0 or spend_micros < 0 or output_tokens < 0:
             return "unavailable", None
         day, ttl = pacific_day(now or datetime.now(timezone.utc))
         user_key = sha256(owner.encode()).hexdigest()
@@ -106,23 +118,26 @@ class ProviderBudget:
             limits.extend(limit.args())
         try:
             verdict = self.redis.eval(ADMIT, len(keys), *keys, reservation, input_tokens,
-                                     spend_micros, ttl, *limits)
+                                     spend_micros, ttl, output_tokens, *limits)
         except RedisError:
             return "unavailable", None
         if isinstance(verdict, bytes):
             verdict = verdict.decode("ascii")
-        return verdict, (Reservation(reservation, tuple(keys), input_tokens, spend_micros)
+        return verdict, (Reservation(reservation, tuple(keys), input_tokens, spend_micros, output_tokens)
                          if verdict == "admitted" else None)
 
-    def reconcile(self, reservation, input_tokens, spend_micros):
+    def reconcile(self, reservation, input_tokens, spend_micros, *, output_tokens=None, thinking_tokens=0):
         if input_tokens <= 0 or spend_micros < 0:
             return
         keys = [key for index, key in enumerate(reservation.keys) if index % 3 != 0]
+        total_output = reservation.output_tokens if output_tokens is None else output_tokens + thinking_tokens
+        token_delta = input_tokens + total_output - reservation.input_tokens - reservation.output_tokens
         # Keep underestimated usage and never reduce billing on an ambiguous transport failure.
         self.redis.eval(RECONCILE, len(keys), *keys,
                         f"{reservation.identifier}:{reservation.input_tokens}",
                         f"{reservation.identifier}:{input_tokens}",
-                        spend_micros - reservation.spend_micros, reservation.identifier)
+                        spend_micros - reservation.spend_micros, reservation.identifier,
+                        token_delta, output_tokens or 0, thinking_tokens)
 
     def suspend(self, seconds):
         seconds = min(max(1, seconds), 86400)

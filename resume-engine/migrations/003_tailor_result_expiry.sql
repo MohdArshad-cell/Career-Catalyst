@@ -28,7 +28,10 @@ BEGIN
     IF p_idempotency_key IS NOT NULL THEN
         SELECT * INTO request FROM public.tailor_idempotency
         WHERE owner_id = p_owner AND request_key = p_idempotency_key;
-        IF FOUND AND request.payload_digest <> p_payload_digest THEN
+        IF FOUND AND (request.payload_digest <> p_payload_digest OR NOT EXISTS (
+            SELECT 1 FROM public.tailor_jobs WHERE id = request.job_id AND owner_id = p_owner
+                AND content_key = p_content_key
+        )) THEN
             RETURN jsonb_build_object('status', 'conflict');
         END IF;
     END IF;

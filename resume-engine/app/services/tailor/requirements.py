@@ -24,9 +24,12 @@ TERM_PATTERNS = {term: [(name, term_pattern(name)) for name in (term, *aliases)]
                  for term, aliases in TERMS.items()}
 REQUIRED = re.compile(r"\b(required|must(?: have)?|essential|minimum|mandatory|need(?:ed)?)\b", re.I)
 PREFERRED = re.compile(r"\b(preferred|desirable|nice to have|a plus|bonus|ideal(?:ly)?)\b", re.I)
-NEGATED = re.compile(r"\b(no\s+(?:prior\s+)?|without\s+|not\s+required|not\s+necessary|not\s+needed|not\s+preferred)", re.I)
+NEGATED = re.compile(r"\b(?:not\s+(?:required|necessary|needed|preferred)|no\s+(?:prior\s+)?experience\s+(?:required|necessary))\b", re.I)
 ELIGIBILITY = re.compile(r"\b(work auth[oa]rization|sponsorship|clearance|licen[cs](?:e|ed|ure)|citizenship|on[- ]site|relocat\w*)\b", re.I)
 SENIORITY = re.compile(r"\b\d+\+?\s+years?\b", re.I)
+EDUCATION = re.compile(r"\b(?:degree|bachelor[?']?s?|master[?']?s?|phd|diploma)\b", re.I)
+CERTIFICATION = re.compile(r"\b(?:certified|certification|credential)\b", re.I)
+RESPONSIBILITY = re.compile(r"^(?:[-*\u2022]\s+)?(?:build|design|lead|manage|conduct|develop|deliver|maintain|coordinate|support|investigate|analyze|optimize)\b", re.I)
 SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9•*-])|[;\r\n]+")
 HEADINGS = {
     "requirements": "required", "required": "required", "preferred": "preferred", "required qualifications": "required",
@@ -79,25 +82,35 @@ def _terms(text, priority):
 def extract_requirements(jd):
     requirements = {}
     section = "unclear"
+    responsibilities = False
     for sentence in SPLIT.split(jd):
         excerpt = sentence.strip()
         if not excerpt or excerpt.casefold().startswith(("job title:", "position:", "role:")):
             continue
         if excerpt.rstrip(":").casefold() in HEADINGS:
             section = HEADINGS[excerpt.rstrip(":").casefold()]
+            responsibilities = excerpt.rstrip(":").casefold() == "responsibilities"
             continue
-        # Qualifiers may differ on either side of a comma within a sentence.
-        for clause in re.split(r",\s*(?=[^,]+?\b(?:preferred|required|a plus)\b)", excerpt):
-            if NEGATED.search(clause):
+        # Split mixed-priority clauses while retaining a qualifier on a whole list.
+        clauses = [excerpt]
+        if REQUIRED.search(excerpt) and PREFERRED.search(excerpt):
+            clauses = re.split(r",\s*(?=[^,]+?\b(?:preferred|required|a plus)\b)", excerpt)
+        for clause in clauses:
+            if NEGATED.search(clause) and not ELIGIBILITY.search(clause):
                 continue
             preferred, required = PREFERRED.search(clause), REQUIRED.search(clause)
             priority = "preferred" if preferred else "required" if required else section
+            category = "responsibility" if responsibilities or RESPONSIBILITY.search(clause) else "qualification"
             hits = _terms(clause, priority)
             if ELIGIBILITY.search(clause):
                 groups = [[clause]]
-                priority = "eligibility"
+                priority = category = "eligibility"
             elif SENIORITY.search(clause):
+                category = "seniority"
                 groups = [[clause]]
+            elif EDUCATION.search(clause) or CERTIFICATION.search(clause):
+                category = "education" if EDUCATION.search(clause) else "certification"
+                groups = [[QUALIFIER.sub("", clause).strip(" .:-") or clause]]
             else:
                 groups = []
                 end = 0
@@ -107,7 +120,7 @@ def extract_requirements(jd):
                     else:
                         groups.append([term])
                     end = stop
-                if not groups and (priority != "unclear" or re.match(r"(?i)^(build|design|lead|manage|conduct|develop|deliver|maintain|coordinate|support)", clause)):
+                if not groups and (priority != "unclear" or re.match(r"(?i)^(build|design|lead|manage|conduct|develop|deliver|maintain|coordinate|support)\b", clause)):
                     groups = [[QUALIFIER.sub("", clause).strip(" .:-") or clause]]
             for group in groups:
                 options = list(dict.fromkeys(group))
@@ -117,7 +130,7 @@ def extract_requirements(jd):
                     requirements[key] = Requirement(
                         id=old.id if old else f"req.{len(requirements)}",
                         term=" or ".join(options), alternatives=options, excerpt=excerpt,
-                        priority=priority, context=clause,
+                        priority=priority, context=clause, category=category,
                     )
     return list(requirements.values())
 

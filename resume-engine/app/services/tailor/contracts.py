@@ -14,6 +14,9 @@ class LocalRequest(BaseModel):
     selection_mode: Literal["explicit", "auto"] = "explicit"
     layout_mode: Literal["preserve", "one_page", "two_page"] = "preserve"
     local_only: bool = False
+    processing_consent: bool = Field(False, strict=True)
+    review_only: bool = False
+    restore_edit_ids: list[str] = Field(default_factory=list, max_length=33)
     export_format: Literal["pdf", "docx"] = "pdf"
     candidate_scope: list[UUID] | None = Field(None, min_length=2, max_length=12)
     job_description: str = Field(min_length=1, max_length=40_000)
@@ -22,6 +25,8 @@ class LocalRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_source(self):
+        if self.restore_edit_ids and not self.review_only:
+            raise ValueError("Restoring edits requires an existing verified rewrite.")
         if not self.job_description.strip():
             raise ValueError("Enter a job description.")
         sources = (bool((self.resume_text or "").strip()), self.resume_id is not None,
@@ -61,6 +66,7 @@ class Requirement(BaseModel):
     excerpt: str
     alternatives: list[str] = Field(default_factory=list)
     context: str | None = None
+    category: Literal["qualification", "responsibility", "seniority", "education", "certification", "eligibility"] = "qualification"
     priority: Literal["required", "preferred", "unclear", "eligibility"]
 
 
@@ -92,8 +98,11 @@ class EvidenceReport(BaseModel):
     domains: list[str] = Field(default_factory=list)
     required_total: int
     supported_by_profile: int
+    preferred_total: int = 0
+    preferred_supported: int = 0
     visible_before: int | None = None
     visible_after: int | None = None
+    formatting_warnings: list[str] = Field(default_factory=list)
     pdf_text_check: Literal["pending", "passed", "review_required"] = "pending"
 
 
@@ -109,4 +118,5 @@ class TailorResult(BaseModel):
     resume_id: str | None = None
     profile_version: int | None = None
     selection_reason: str | None = None
+    fallback_reason: str | None = None
     changes: list[str] = Field(default_factory=list)

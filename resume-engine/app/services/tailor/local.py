@@ -7,7 +7,7 @@ from app.generator import ResumeGenerator
 from .contracts import EvidenceReport, SourceFact, TailorResult
 from .dates import known_employment_months
 from .ingest import import_text
-from .export_checks import check_pdf, normalize
+from .export_checks import check_pdf, layout_advisories, normalize
 from .matching import match_requirements, rank
 from .planner import prioritize, SUPPORTED
 from .profile import get_profile
@@ -20,7 +20,7 @@ def score_content(requirements, text, kind):
     return rank(match_requirements(requirements, [fact]))
 
 
-def run_local_tailor(request, database, owner):
+def analyze_tailor(request, database, owner):
     requirements = extract_requirements(request.job_description)
     selection_reason = None
     if request.selection_mode == "auto":
@@ -34,18 +34,29 @@ def run_local_tailor(request, database, owner):
     matches = match_requirements(requirements, facts)
     required = [match for match in matches if match.requirement.priority == "required"]
     supported = [match for match in required if match.status in SUPPORTED]
+    preferred = [match for match in matches if match.requirement.priority == "preferred"]
     title, domains = describe(request.job_description, requirements)
     report = EvidenceReport(
         requirements=matches, required_total=len(required), job_title=title, domains=domains,
         supported_by_profile=len(supported),
+        preferred_total=len(preferred),
+        preferred_supported=sum(match.status in SUPPORTED for match in preferred),
         known_employment_months=known_employment_months((profile.get("resume") or {}).get("experience") or []),
     )
+    return requirements, profile, facts, report, selection_reason
+
+
+def run_local_tailor(request, database, owner, *, analysis=None):
+    requirements, profile, facts, report, selection_reason = analysis or analyze_tailor(request, database, owner)
+    supported = [match for match in report.requirements
+                 if match.requirement.priority == "required" and match.status in SUPPORTED]
     common = {"report": report, "resume_id": profile.get("resume_id"),
               "profile_version": profile.get("revision"), "selection_reason": selection_reason}
     if profile["warnings"]:
         return TailorResult(mode="review_required", warnings=profile["warnings"],
                             review_fields=facts, **common)
 
+    report.visible_before = len(supported)
     content, changes = prioritize(profile["resume"], partial(score_content, requirements))
     if request.export_format == "docx":
         from .docx_export import render_docx
@@ -79,5 +90,6 @@ def run_local_tailor(request, database, owner):
         return TailorResult(mode="review_required", latex_code=latex, warnings=issues, **common)
     report.visible_after = sum(normalize(fact.text_value or fact.text) in rendered for fact in evidence)
     report.pdf_text_check = "passed"
+    report.formatting_warnings = layout_advisories(pdf, content)
     return TailorResult(mode="local", latex_code=latex,
                         pdf_base64=base64.b64encode(pdf).decode("ascii"), changes=changes, **common)
