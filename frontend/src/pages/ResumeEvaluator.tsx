@@ -31,10 +31,10 @@ interface RoastDetail {
 }
 
 interface DimensionScores {
-    keyword_match: number;
-    metrics: number;
-    brevity: number;
-    action_verbs: number;
+    keyword_match: number | null;
+    metrics: number | null;
+    brevity: number | null;
+    action_verbs: number | null;
 }
 
 interface DangerZone {
@@ -61,7 +61,7 @@ interface JdQuality {
 }
 
 interface EvaluationData {
-    score: number;
+    score: number | null;
     dimension_scores: DimensionScores;
     red_flags: string[];
     missing_keywords: string[];
@@ -247,7 +247,7 @@ const AtsEvaluatorPage: React.FC = () => {
                         <Flame size={16} /> Enterprise ATS Engine
                     </div>
                     <h1 className="tool-header-title">Resume Evaluator</h1>
-                    <p className="tool-header-subtitle">No sugarcoating. Find out exactly how a modern semantic ATS ranks you.</p>
+                    <p className="tool-header-subtitle">Review the evidence and writing factors used in this evaluation.</p>
                     <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'center', zIndex: 10 }}>
                         <ModelSelector selectedModel={aiModel} onModelChange={setAiModel} />
                     </div>
@@ -367,8 +367,8 @@ const AtsEvaluatorPage: React.FC = () => {
 
                                     {/* ATS SCORE PANEL */}
                                     <div className="panel glass-card-premium-premium" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
-                                        <h2 className="panel-title">ATS Score</h2>
-                                        <div style={{
+                                        <h2 className="panel-title">Resume Evaluation</h2>
+                                        {evaluationResult.score === null ? <p>Insufficient qualification evidence to calculate a score.</p> : <div style={{
                                             width: '140px', height: '140px', borderRadius: '50%',
                                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                                             border: `8px solid ${getScoreColor(evaluationResult.score)}`,
@@ -378,7 +378,7 @@ const AtsEvaluatorPage: React.FC = () => {
                                             transition: 'stroke-dashoffset 1s ease-in-out'
                                         }}>
                                             {evaluationResult.score}%
-                                        </div>
+                                        </div>}
                                         <button
                                             onClick={() => navigate('/ai-tailor')}
                                             className="btn-premium pulse-glow"
@@ -398,7 +398,7 @@ const AtsEvaluatorPage: React.FC = () => {
                                                     { subject: 'Metrics', A: evaluationResult.dimension_scores.metrics, fullMark: 100 },
                                                     { subject: 'Brevity', A: evaluationResult.dimension_scores.brevity, fullMark: 100 },
                                                     { subject: 'Action Verbs', A: evaluationResult.dimension_scores.action_verbs, fullMark: 100 },
-                                                ]}>
+                                                ].filter(item => item.A !== null)}>
                                                     <PolarGrid stroke="rgba(255,255,255,0.2)" />
                                                     <PolarAngleAxis dataKey="subject" tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} />
                                                     <Radar name="Resume" dataKey="A" stroke="#00e5ff" fill="#00e5ff" fillOpacity={0.4} />

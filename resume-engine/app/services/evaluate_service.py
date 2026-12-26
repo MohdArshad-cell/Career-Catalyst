@@ -61,14 +61,14 @@ class AIResumeExtractionSchema(BaseModel):
 # ==========================================
 # 2. CORE EXECUTION CHAIN
 # ==========================================
-def _hash_eval(resume: str, jd: str) -> str:
-    combined = f"{resume[:500]}||{jd[:500]}"
+def _hash_eval(resume: str, jd: str, model: str | None = None) -> str:
+    combined = json.dumps(["eval-v2", resume, jd, model], ensure_ascii=False)
     return hashlib.sha256(combined.encode()).hexdigest()
 
 def execute_evaluate_chain(resume_text: str, job_description: str, model: str = None) -> dict:
     try:
         print("--- 🧠 ATS Evaluator: Checking Cache ---")
-        eval_hash = _hash_eval(resume_text, job_description)
+        eval_hash = _hash_eval(resume_text, job_description, model)
         redis_client = get_redis_client()
         
         if redis_client:
@@ -102,40 +102,28 @@ def execute_evaluate_chain(resume_text: str, job_description: str, model: str = 
         missing_hard = [skill.get("skill_name", "Unknown") for skill in hard_skills if not skill.get("is_found", False)]
         missing_soft = [skill.get("skill_name", "Unknown") for skill in soft_skills if not skill.get("is_found", False)]
 
-        # Calculate True Match Score Mathematically
-        hard_total = len(hard_skills)
-        soft_total = len(soft_skills)
+        # Renormalize across available evidence. Empty categories have no denominator.
+        coverage = [
+            (len(skills) - len(missing), len(skills), weight)
+            for skills, missing, weight in ((hard_skills, missing_hard, 3), (soft_skills, missing_soft, 1))
+            if skills
+        ]
+        keyword_score = (100 * sum(matched / total * weight for matched, total, weight in coverage)
+                         / sum(weight for _, _, weight in coverage)) if coverage else None
 
-        hard_score = ((hard_total - len(missing_hard)) / hard_total * 100) if hard_total > 0 else 100
-        soft_score = ((soft_total - len(missing_soft)) / soft_total * 100) if soft_total > 0 else 100
-
-        # Weighted calculation (75% Hard / 25% Soft)
-        keyword_match_score = int(round((hard_score * 0.75) + (soft_score * 0.25)))
-
-        # Extract other dimension scores
-        metrics_score = ai_data.get("metrics_score", 50)
-        brevity_score = ai_data.get("brevity_score", 50)
-        action_verbs_score = ai_data.get("action_verbs_score", 50)
-
-        # Final ATS Score Calculation (Weighted)
-        # Keywords: 60%, Metrics: 15%, Brevity: 10%, Action Verbs: 15%
-        final_score = int(round(
-            (keyword_match_score * 0.60) +
-            (metrics_score * 0.15) +
-            (brevity_score * 0.10) +
-            (action_verbs_score * 0.15)
-        ))
-
-        print(f"--- ✅ Evaluation Complete. Semantic ATS Score: {final_score}% ---")
-
+        dimensions = {"keyword_match": keyword_score}
+        for name in ("metrics", "brevity", "action_verbs"):
+            score = ai_data.get(f"{name}_score")
+            dimensions[name] = min(100, max(0, score)) if isinstance(score, int) else None
+        weights = {"keyword_match": 60, "metrics": 15, "brevity": 10, "action_verbs": 15}
+        scored = {name: value for name, value in dimensions.items() if value is not None}
+        final_score = (round(sum(value * weights[name] for name, value in scored.items())
+                             / sum(weights[name] for name in scored))
+                       if keyword_score is not None else None)
         result = {
             "score": final_score,
-            "dimension_scores": {
-                "keyword_match": keyword_match_score,
-                "metrics": metrics_score,
-                "brevity": brevity_score,
-                "action_verbs": action_verbs_score
-            },
+            "dimension_scores": {name: round(value) if value is not None else None
+                                 for name, value in dimensions.items()},
             "red_flags": ai_data.get("red_flags", []),
             "missing_keywords": missing_hard + missing_soft,
             "constructive_roasts": ai_data.get("constructive_roasts", []),
