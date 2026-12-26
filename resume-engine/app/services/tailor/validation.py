@@ -5,12 +5,41 @@ import re
 
 from .rewrite import Patch
 
-TOKEN = re.compile(r"\$?\d+(?:[.,]\d+)*%?|[.\w]+[+#]*", re.UNICODE)
-RISK = re.compile(r"\b(?:caus\w+|increas\w+|decreas\w+|reduc\w+|lead\b|led\b|assist\w+|"
-                  r"own\w+|manag\w+|production|pilot|baseline|with|without|by|to|from|against)\b", re.I)
-# Small, grammar-preserving edits. Broader paraphrases require manual review.
-APPROVED_PHRASES = {"was responsible for maintaining": "maintained",
-                    "in order to": "to", "on a monthly basis": "monthly"}
+TOKEN = re.compile(r"[.\w]+[+#]*|[^\w\s]", re.UNICODE)
+METRIC = re.compile(
+    r"(?<!\w)(?P<sign>[+\-\u2212])?\s*(?P<currency>[$???]|USD\s+|EUR\s+|GBP\s+|INR\s+)?"
+    r"\s*(?P<value>\d+(?:,\d{3})*(?:\.\d+)?)"
+    r"(?:\s*(?P<scale>thousand|million|billion|[kmb](?!\w)))?"
+    r"(?:\s*(?P<unit>percentage points?|percent\b|%|milliseconds?|ms\b|seconds?|minutes?|hours?|"
+    r"days?|weeks?|months?|years?|users?|requests?|customers?|kg\b|km\b))?", re.I
+)
+ACTION_EQUIVALENTS = {
+    "developed": "built", "created": "built", "constructed": "built",
+    "deployed": "deployed", "maintained": "maintained", "documented": "documented",
+}
+TAIL_CONNECTORS = {("by", "using"): ("using",), ("with", "the", "use", "of"): ("using",)}
+
+
+def metrics(text):
+    """A strict signature preserves signs, units, amounts and their order."""
+    return tuple((
+        (item["sign"] or "").replace("\u2212", "-"), (item["currency"] or "").strip().casefold(),
+        item["value"].replace(",", ""), (item["scale"] or "").casefold(),
+        (item["unit"] or "").casefold(),
+    ) for item in METRIC.finditer(text))
+
+
+def claim_tokens(text):
+    tokens = TOKEN.findall(text)
+    if tokens and tokens[0] in ACTION_EQUIVALENTS:
+        tokens[0] = ACTION_EQUIVALENTS[tokens[0]]
+    for index in range(1, len(tokens)):
+        for phrase, equivalent in TAIL_CONNECTORS.items():
+            if tuple(tokens[index:index + len(phrase)]) == phrase:
+                tokens[index:index + len(phrase)] = equivalent
+    return tokens
+
+
 COLLABORATIVE_REDUCTION = re.compile(
     r"worked with (?P<team>.+?) to reduce (?P<outcome>.+?) by (?P<metric>\d+(?:\.\d+)?%) using (?P<tool>.+?)\.?$",
     re.I,
@@ -26,7 +55,7 @@ def approved_text(original, edit):
         return False
     text = canonical(original)
     candidate = canonical(edit)
-    if candidate == text:
+    if candidate == text or metrics(text) != metrics(candidate):
         return False
     # Check an explicitly supported transformation with field order and ownership kept.
     collaborative = COLLABORATIVE_REDUCTION.fullmatch(text)
@@ -34,12 +63,7 @@ def approved_text(original, edit):
         group = collaborative.groupdict()
         if candidate == ("reduced {outcome} by {metric} with {team} using {tool}".format(**group)):
             return True
-    for old, new in APPROVED_PHRASES.items():
-        text = re.sub(r"\b" + re.escape(old) + r"\b", new, text)
-    if candidate == text:
-        return True
-    # For punctuation or formatting-only edits, the token and relation order must match.
-    return TOKEN.findall(text) == TOKEN.findall(candidate) and RISK.findall(text) == RISK.findall(candidate)
+    return claim_tokens(text) == claim_tokens(candidate)
 
 
 def verify_patch(patch: Patch, facts, allowed_ids):
@@ -63,7 +87,7 @@ def verify_patch(patch: Patch, facts, allowed_ids):
         source_ids = summary.evidence_ids
         items = [lookup.get(identifier) for identifier in source_ids]
         sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", summary.text.strip())
-        if (35 <= len(summary.text.split()) <= 65 and len(sentences) == len(items)
+        if (40 <= len(summary.text.split()) <= 75 and len(sentences) == len(items)
                 and len(set(source_ids)) == len(source_ids)
                 and all(fact is not None and fact.id in allowed_ids and fact.kind == "bullet"
                         and (canonical(fact.text_value or fact.text) == canonical(sentence)

@@ -2,15 +2,27 @@
 import re
 
 from .contracts import Match
-from .requirements import ELIGIBILITY, NEGATED, SENIORITY, TERM_PATTERNS
+from .requirements import ELIGIBILITY, NEGATED, SENIORITY, TERM_PATTERNS, term_pattern
 
 PRACTICE = {"bullet", "practice", "custom"}
 EVIDENCE = PRACTICE | {"skill", "summary", "credential"}
 ACTION = re.compile(r"\b(?:build|develop|design|implement|optimi[sz]e|migrat\w+|deploy|manage|review|maintain|automate)\b", re.I)
-NEGATIVE_EVIDENCE = re.compile(
-    r"\b(?:not|never|without|no experience|plan(?:s|ned|ning)? to|want(?:s|ed)? to|"
-    r"learning|interested in|familiar with|exposure to|coursework|tutorial|evaluated)\b", re.I
+SCOPE_BREAK = re.compile(r"[;!?]|\.\s+|\b(?:but|however|while|and\s+(?:built|used|developed))\b", re.I)
+EVIDENCE_CUE = re.compile(
+    r"(?P<negative>\b(?:no (?:prior )?experience with|never used|did not use|without)\b)"
+    r"|(?P<partial>\b(?:currently learning|learning to use|familiar with|exposure to|training in|interested in)\b)"
+    r"|(?P<uncertain>\b(?:evaluated|considered|trialed)\b)"
+    r"|(?P<explicit>\b(?:built|developed|implemented|deployed|operated|maintained|used)\b)", re.I
 )
+
+
+def phrase_context(source, position):
+    boundary = list(SCOPE_BREAK.finditer(source, 0, position))
+    start = boundary[-1].start() if boundary else 0
+    cues = list(EVIDENCE_CUE.finditer(source, start, position))
+    return cues[-1].lastgroup if cues else None
+
+
 STRENGTH = {"explicit": 4, "equivalent": 3, "partial": 2, "uncertain": 1, "absent": 0}
 PRIORITY = {"required": 3, "preferred": 2, "unclear": 1, "eligibility": 0}
 
@@ -31,26 +43,23 @@ def match_requirement(requirement, facts):
             continue
         source = fact.text_value or fact.text
         for term in requirement.alternatives:
-            for index, (_, pattern) in enumerate(TERM_PATTERNS.get(term, [])):
-                phrase = pattern.search(source)
-                if not phrase:
-                    continue
-                status = "equivalent" if index else "explicit"
-                if NEGATIVE_EVIDENCE.search(source):
-                    status = "uncertain"
-                elif task:
-                    stem = task.group().lower()[:4]
-                    if stem == "buil":
-                        action_matches = re.search(r"\b(?:build\w*|built)\b", source, re.I)
-                    else:
-                        action_matches = re.search(r"\b" + re.escape(stem) + r"\w*\b", source, re.I)
-                    if fact.kind not in PRACTICE or not action_matches:
-                        status = "partial"
-                if STRENGTH[status] > STRENGTH[best.status]:
-                    best = Match(requirement=requirement, status=status,
-                                 source_id=fact.id, phrase=phrase.group(), source_text=source)
-    if best.status == "absent" and not any(term in TERM_PATTERNS for term in requirement.alternatives):
-        best.status = "uncertain"
+            for index, (_, pattern) in enumerate(TERM_PATTERNS.get(term) or [(term, term_pattern(term))]):
+                for phrase in pattern.finditer(source):
+                    context = phrase_context(source, phrase.start())
+                    status = "equivalent" if index else "explicit"
+                    if context == "negative":
+                        continue
+                    if context in {"partial", "uncertain"}:
+                        status = context
+                    elif task:
+                        stem = task.group().lower()[:4]
+                        action_found = re.search(r"\b(?:build\w*|built)\b" if stem == "buil" else
+                                                 r"\b" + re.escape(stem) + r"\w*\b", source, re.I)
+                        if fact.kind not in PRACTICE or not action_found:
+                            status = "partial"
+                    if STRENGTH[status] > STRENGTH[best.status]:
+                        best = Match(requirement=requirement, status=status,
+                                     source_id=fact.id, phrase=phrase.group(), source_text=source)
     return best
 
 

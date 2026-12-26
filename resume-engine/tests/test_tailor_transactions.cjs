@@ -32,6 +32,7 @@ test('profile revisions and credit transactions in disposable PostgreSQL', {
         `);
         await migrate('001_resume_profiles.sql');
         await migrate('002_tailor_jobs_and_credits.sql');
+        await migrate('003_tailor_result_expiry.sql');
         await db.query("INSERT INTO user_resumes VALUES ($1,$2,'original')", [resume, owner]);
         await db.query('INSERT INTO token_ledger VALUES ($1,3,null,null,null)', [owner]);
 
@@ -73,6 +74,16 @@ test('profile revisions and credit transactions in disposable PostgreSQL', {
         assert.equal(await transition(held, 'verified_ready'), 'ready');
         assert.equal((await db.query('SELECT count(*)::int AS events FROM tailor_billing_events')).rows[0].events, 1);
         assert.equal((await db.query('SELECT tokens_balance FROM token_ledger')).rows[0].tokens_balance, 0);
+        await db.exec("UPDATE tailor_jobs SET result_expires_at = now() - interval '1 minute' WHERE state = 'ready'");
+        await db.query('SELECT reconcile_tailor_jobs()');
+        const expired = (await db.query("SELECT state, verified_result FROM tailor_jobs WHERE id = $1", [held.job_id])).rows[0];
+        assert.deepEqual(expired, { state: 'expired', verified_result: null });
+        const restored = (await db.query('SELECT get_tailor_approved_edits($1,$2) AS edits', [owner, held.job_id])).rows[0].edits;
+        assert.deepEqual(restored, verified.verified_edits);
+        const unauthorized = (await db.query('SELECT get_tailor_approved_edits($1,$2) AS edits', [other, held.job_id])).rows[0].edits;
+        assert.equal(unauthorized, null);
+        assert.equal(await transition(held, 'verified_ready', owner, verified), 'unavailable');
+        assert.equal((await db.query('SELECT count(*)::int AS events FROM tailor_billing_events')).rows[0].events, 1);
     } finally {
         await db.close();
     }

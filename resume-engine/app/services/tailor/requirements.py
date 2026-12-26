@@ -1,17 +1,19 @@
 """Conservative English JD extraction with reviewed aliases and source excerpts."""
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from .contracts import Requirement
 
-DICTIONARY_VERSION = "1"
+DICTIONARY_VERSION = "2"
 DOMAINS = json.loads(
     Path(__file__).with_name(f"industry_terms_v{DICTIONARY_VERSION}.json").read_text(encoding="utf-8")
 )
 TERMS = {term: aliases for group in DOMAINS.values() for term, aliases in group.items()}
 
 
+@lru_cache(maxsize=1024)
 def term_pattern(term):
     # A period ends a sentence unless followed by text in the same token.
     return re.compile(r"(?<![\w+#])(?<!\w\.)" + re.escape(term)
@@ -27,18 +29,46 @@ ELIGIBILITY = re.compile(r"\b(work auth[oa]rization|sponsorship|clearance|licen[
 SENIORITY = re.compile(r"\b\d+\+?\s+years?\b", re.I)
 SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9•*-])|[;\r\n]+")
 HEADINGS = {
-    "requirements": "required", "required qualifications": "required",
+    "requirements": "required", "required": "required", "preferred": "preferred", "required qualifications": "required",
     "minimum qualifications": "required", "must have": "required",
     "preferred qualifications": "preferred", "nice to have": "preferred",
     "responsibilities": "unclear", "about the role": "unclear",
 }
 
 
-def _terms(text):
+LIST_PREFIX = re.compile(
+    r"^\s*[-*\u2022]?\s*(?:required(?: qualifications| skills)?|preferred(?: qualifications| skills)?|"
+    r"skills|experience with|proficiency in|must have)\s*:\s*", re.I
+)
+LIST_DELIMITER = re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+", re.I)
+QUALIFIER = re.compile(r"\s+(?:is |are )?(?:required|preferred|a plus|essential|mandatory)\b.*$", re.I)
+TECHNICAL_TOKEN = re.compile(r"(?<![\w+#])(?:[A-Z][A-Z0-9]{1,12}|[A-Z][a-z]+[A-Z]\w*|\w+\.[a-zA-Z]{2,})(?![\w+#])")
+
+
+def _terms(text, priority):
+    prefix = LIST_PREFIX.match(text)
+    offset = prefix.end() if prefix else 0
+    body = text[offset:]
     candidates = []
     for term, aliases in TERM_PATTERNS.items():
         for _, pattern in aliases:
             candidates.extend((hit.start(), hit.end(), term) for hit in pattern.finditer(text))
+    separators = list(LIST_DELIMITER.finditer(body))
+    if prefix or (priority in {"required", "preferred"} and separators):
+        start = 0
+        for separator in [*separators, None]:
+            stop = separator.start() if separator else len(body)
+            value = QUALIFIER.sub("", body[start:stop]).strip(" .:-")
+            left, right = offset + start, offset + stop
+            if (value and len(value.split()) <= 5 and not re.search(r"\bor\b", value, re.I)
+                    and not any(begin < right and end > left for begin, end, _ in candidates)):
+                candidates.append((left, right, value))
+            if separator:
+                start = separator.end()
+    for hit in TECHNICAL_TOKEN.finditer(body):
+        left, right = offset + hit.start(), offset + hit.end()
+        if not any(begin < right and end > left for begin, end, _ in candidates):
+            candidates.append((left, right, hit.group()))
     selected = []
     for candidate in sorted(candidates, key=lambda item: (item[0], item[0] - item[1])):
         if not selected or selected[-1][1] <= candidate[0]:
@@ -62,7 +92,7 @@ def extract_requirements(jd):
                 continue
             preferred, required = PREFERRED.search(clause), REQUIRED.search(clause)
             priority = "preferred" if preferred else "required" if required else section
-            hits = _terms(clause)
+            hits = _terms(clause, priority)
             if ELIGIBILITY.search(clause):
                 groups = [[clause]]
                 priority = "eligibility"
@@ -77,8 +107,8 @@ def extract_requirements(jd):
                     else:
                         groups.append([term])
                     end = stop
-                if not groups and priority != "unclear":
-                    groups = [[clause]]
+                if not groups and (priority != "unclear" or re.match(r"(?i)^(build|design|lead|manage|conduct|develop|deliver|maintain|coordinate|support)", clause)):
+                    groups = [[QUALIFIER.sub("", clause).strip(" .:-") or clause]]
             for group in groups:
                 options = list(dict.fromkeys(group))
                 key = (priority == "eligibility", tuple(sorted(option.casefold() for option in options)))

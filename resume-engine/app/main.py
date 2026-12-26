@@ -450,9 +450,19 @@ def tailor_capabilities():
             "extended_formats": TAILOR_V2_ENABLED and TAILOR_EXTENDED_IMPORTS_ENABLED}
 
 
-def tailor_auth(credentials: HTTPAuthorizationCredentials = Security(security)):
+def tailor_auth(payload: dict = Body(...), credentials: HTTPAuthorizationCredentials = Security(security)):
     if TAILOR_V2_ENABLED:
         return verify_user_only(credentials)
+    from pydantic import TypeAdapter
+    for key in ("local_only", "localOnly"):
+        if key in payload:
+            try:
+                local = TypeAdapter(bool).validate_python(payload[key])
+            except ValidationError as error:
+                raise HTTPException(status_code=422, detail="Local-only must be a boolean.") from error
+            if local:
+                verify_user_only(credentials)
+                raise HTTPException(status_code=503, detail="Local tailoring is unavailable. No AI processing was started.")
     return verify_user_and_tokens(credentials)
 
 
