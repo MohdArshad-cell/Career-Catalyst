@@ -169,3 +169,12 @@ def test_tool_first_requires_an_existing_completed_action():
     assert not approved_text("Automated testing using Python.", "Used Python to automate deployments.")
     assert not approved_text("Automated testing using Python.", "Used Go to automate testing.")
     assert not approved_text("Used Python to automate testing.", "Automated testing using Python.")
+
+def test_explicit_jd_acronym_is_not_lost():
+    from app.services.tailor.writing import optimize_skills
+    from app.services.tailor.requirements import extract_requirements
+    from app.services.tailor.matching import match_requirements
+    facts = [SourceFact(id="s", kind="skill", source_path="", text="PCB, AutoCAD")]
+    matches = match_requirements(extract_requirements("PCB required."),facts)
+    rows = optimize_skills([{"name":"Tools","value":"AutoCAD, PCB, printed circuit boards"}],matches)
+    assert rows == [{"name":"Tools","value":"PCB, AutoCAD"}]

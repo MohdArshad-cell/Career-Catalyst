@@ -28,6 +28,16 @@ def optimize_skills(rows, matches):
     """Normalize only entire, unqualified skill labels. Preserve free-form qualifiers."""
     required = {m.requirement.term for m in matches if m.requirement.priority == "required"
                 and m.status in {"explicit", "equivalent"}}
+    # Deduplicate by canonical term, display an evidenced alias used in the JD.
+    labels = {}
+    for match in matches:
+        term = match.requirement.term
+        if term in required:
+            for name, pattern in TERM_PATTERNS.get(term, []):
+                if pattern.search(match.requirement.excerpt) and any(
+                        pattern.fullmatch(s.strip()) for row in rows for s in (row.get("value") or "").split(",")):
+                    labels[term] = name
+                    break
     categories = {
         "Languages": {"Python", "Java", "C", "C#", "C++", "JavaScript", "R", "SQL"},
         "Databases": {"PostgreSQL", "MySQL", "Redis"},
@@ -53,5 +63,5 @@ def optimize_skills(rows, matches):
             if key not in seen:
                 grouped.setdefault(group, []).append(term)
                 seen.add(key)
-    return [{"name": name, "value": ", ".join(sorted(terms, key=lambda term: term not in required))}
+    return [{"name": name, "value": ", ".join(labels.get(t,t) for t in sorted(terms, key=lambda term: term not in required))}
             for name, terms in sorted(grouped.items(), key=lambda row: not required.intersection(row[1]))] or rows
