@@ -34,6 +34,7 @@ test('profile revisions and credit transactions in disposable PostgreSQL', {
         await migrate('002_tailor_jobs_and_credits.sql');
         await migrate('003_tailor_result_expiry.sql');
         await migrate('004_tailor_rewrite_checkpoint.sql');
+        await migrate('005_tailor_recovery.sql');
         await db.query("INSERT INTO user_resumes VALUES ($1,$2,'original')", [resume, owner]);
         await db.query('INSERT INTO token_ledger VALUES ($1,3,null,null,null)', [owner]);
 

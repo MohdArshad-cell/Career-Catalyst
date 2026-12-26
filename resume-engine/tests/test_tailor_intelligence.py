@@ -156,3 +156,10 @@ def test_split_multiple_durations_and_noun_phrase():
 
     methods = match_requirements(extract_requirements("Experimental design, peer review and MATLAB required."), facts)
     assert next(m.status for m in methods if m.requirement.term == "peer review") == "explicit"
+
+def test_contribution_scope():
+    source = "Worked on REST APIs using Spring Boot."
+    assert approved_text(source, "Contributed to REST API development using Spring Boot.")
+    for bad in ("Led REST API development using Spring Boot.", "Built REST APIs using Spring Boot.",
+                "Contributed to REST API development using Kafka.", "Managed REST API development."):
+        assert not approved_text(source, bad)

@@ -40,6 +40,7 @@ VERBS.update({word: word for word in (
     "configured wrote launched evaluated trained resolved investigated published prepared "
     "develop build design maintain manage lead test support optimize reduce improve implement"
 ).split()})
+VERBS["contributed"] = "contributed"
 VERB = "(?:" + "|".join(VERBS) + ")"
 BOUNDARY = re.compile(r"(?:;\s*|(?<=\.)\s+|,?\s+and\s+(?=" + VERB + r"\b))", re.I)
 UNSAFE = re.compile(r"[\r\n\\{}<>]|\*\*|\[redacted\]", re.I)
@@ -93,12 +94,19 @@ def claim(text):
     front = re.match(r"^(?:using|with|via) ([^,]+), (.+)$", text)
     if front:
         text = front[2] + " using " + front[1]
+    # Participation is distinct from delivering or owning the work.
+    participation = re.match(r"^(?:worked on|contributed to) (.+)$", text)
+    if participation:
+        text = "contributed " + participation[1]
     verb, _, rest = text.partition(" ")
     if verb not in VERBS or not rest:
         return None
     # Separate causal clauses before interpreting tools or collaboration.
     body, *outcomes = re.split(r",? (resulting in|leading to|thereby|so that|which|enabling|reducing|increasing) ", rest)
     parts = re.split(r" (by using|using|with|via) ", body)
+    if verb == "contributed":
+        parts[0] = re.sub(r"^((?:rest )?apis|software|applications|services|websites) development$",
+                          r"\1", parts[0])
     tools = []
     for connector, value in zip(parts[1::2], parts[2::2]):
         if not value:

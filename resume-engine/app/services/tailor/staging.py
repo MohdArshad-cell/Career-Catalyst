@@ -132,6 +132,8 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
         return local("approved_edits_unavailable")
     if job["status"] == "conflict":
         return local("idempotency_conflict")
+    if job["status"] == "failed":
+        return local(job.get("failure_reason") or "interrupted_or_unknown")
     job_id = job["job_id"]
     metadata = {"resume_id": profile.get("resume_id"), "profile_version": profile.get("revision")}
     with reservation_lock(redis, job_id) as acquired:
@@ -145,7 +147,7 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                 return {**cached, **metadata, "charged_credits": 0, "cached": True}
             checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
             if not checkpoint:
-                return local("request_unavailable")
+                return local("expired" if job["status"] == "expired" else "request_unavailable")
             if request.review_only and checkpoint["state"] == "dispatched":
                 return local("request_in_progress")
             excluded = set(request.restore_edit_ids)
@@ -177,11 +179,12 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                                    request.layout_mode, profile.get("page_count") or request.original_pages,
                                    max_input=min(settings.project_limits.input_tpm, settings.user_limits.input_tpm, 6000))
         if prepared is None:
-            transition(database, owner, job, "fail")
+            transition(database, owner, job, "fail", {"reason": "no_edits"})
             return local("no_eligible_edits")
-        if transition(database, owner, job, "hold") != "held":
+        hold = transition(database, owner, job, "hold")
+        if hold != "held":
             transition(database, owner, job, "fail")
-            return local("credit_hold_unavailable")
+            return local("insufficient" if hold == "insufficient" else "credit_hold_unavailable")
         options = types.HttpOptions(client_args={"event_hooks": {"request": [telemetry.on_request]}})
         with genai.Client(api_key=settings.key, http_options=options) as client:
             result = rewrite_preview(
@@ -194,7 +197,10 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
             )
         if result["status"] != "verified":
             if result["status"] not in {"export_failed", "layout_review"}:
-                transition(database, owner, job, "fail")
+                reason = ("validation" if result["status"] in {"invalid_patch", "no_verified_edits"}
+                          else "quota" if result["status"] in {"rpm", "tpm", "rpd", "spend", "daily_tokens",
+                                                              "cooldown", "quota_unavailable"} else "provider")
+                transition(database, owner, job, "fail", {"reason": reason})
             return local(result["status"], result)
         if transition(database, owner, job, "verified_ready", {**result, "export_key": export_key}) != "ready":
             return local("charge_unavailable")

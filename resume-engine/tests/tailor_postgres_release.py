@@ -24,9 +24,9 @@ def verify():
         return docker("exec", "-i", container, "psql", "-XqAt", "-U", "postgres",
                       "-v", "ON_ERROR_STOP=1", data=statement)
 
-    def claim(key):
+    def claim(key, attempt=None):
         return json.loads(sql(f"SELECT claim_tailor_job('{OWNER}', repeat('{key}',64), "
-                              f"'{key}', repeat('{key}',64))"))
+                              f"'{attempt or key}', repeat('{key}',64))"))
 
     def transition(job, action, result=None):
         return sql(f"SELECT transition_tailor_job('{OWNER}', '{job['job_id']}', "
@@ -50,7 +50,7 @@ def verify():
                CREATE TABLE user_resumes(id uuid PRIMARY KEY, user_id uuid, resume_text text);
                CREATE TABLE token_ledger(user_id uuid PRIMARY KEY, tokens_balance int,
                    transaction_type text, action text, amount int);""")
-        for migration in sorted(MIGRATIONS.glob("00[1-4]_*.sql")):
+        for migration in sorted(MIGRATIONS.glob("00[1-5]_*.sql")):
             sql(migration.read_text(encoding="utf-8"))
         sql(f"INSERT INTO token_ledger VALUES ('{OWNER}', 3, NULL, NULL, NULL)")
         with ThreadPoolExecutor(max_workers=8) as pool:
@@ -70,6 +70,21 @@ def verify():
             assert outcomes == ["ready"] * 8
             assert sql("SELECT count(*) FROM tailor_billing_events") == "1"
             assert sql("SELECT tokens_balance FROM token_ledger") == "0"
+            retry = claim("c")
+            assert transition(retry, "hold") == "insufficient"
+            assert transition(retry, "fail") == "failed"
+            sql("UPDATE token_ledger SET tokens_balance=6")
+            assert claim("c")["status"] == "failed"
+            attempts = list(pool.map(lambda n: claim("c", f"retry-{n}"), range(8)))
+            fresh, = [item for item in attempts if item["status"] == "claimed"]
+            assert transition(retry, "hold") == "unavailable"
+            assert transition(fresh, "hold") == "held"
+            assert transition(fresh, "fail", {"reason":"quota"}) == "failed"
+            resumed = claim("c", "after-quota")
+            assert transition(resumed, "hold") == "held"
+            assert transition(resumed, "dispatch") == "dispatched"
+            assert transition(resumed, "fail", {"reason":"provider"}) == "failed"
+            assert claim("c", "after-dispatch")["status"] == "failed"
         print("PASS: 20 claims, 2 competing holds, 8 finalizations, exactly one debit")
     finally:
         docker("stop", "--timeout", "3", container)
