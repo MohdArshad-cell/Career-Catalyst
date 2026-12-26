@@ -12,7 +12,7 @@ from .text_profile import parse_text
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "4"
+PARSER_VERSION = "5"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$??]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
@@ -51,6 +51,8 @@ def _json_facts(parsed, source):
                 kind = "contact"
             elif section == "skills" and parts[-1] == "value":
                 kind = "skill"
+            elif section == "experience" and parts[-1] == "role":
+                kind = "role"
             elif section == "summary":
                 kind = "summary"
             elif "descriptionPoints" in parts:

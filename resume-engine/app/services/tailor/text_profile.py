@@ -70,6 +70,8 @@ def parse_text(lines):
                            "startDate": dates["start"], "endDate": dates["end"], "descriptionPoints": []}
                 resume.setdefault("experience", []).append(current)
                 fact.kind = "role"
+                fact.resume_path = f"/experience/{len(resume[section]) - 1}/role"
+                fact.text_value = parts[0]
                 fact.dates = [dates["start"], dates["end"]]
             elif current is not None and BULLET.match(line):
                 fact.kind = "bullet"
@@ -101,10 +103,12 @@ def parse_text(lines):
                 )
                 current["descriptionPoints"].append(content)
         elif section == "education" and len(parts) == 3 and all(parts):
+            fact.kind = "credential"
             resume.setdefault("education", []).append(
                 {"degree": parts[0], "institution": parts[1], "endYear": parts[2]}
             )
         elif section == "certifications":
+            fact.kind = "credential"
             resume.setdefault("certifications", []).append({"name": content})
         elif section == "custom":
             custom["items"].append({"title": content, "descriptionPoints": []})

@@ -55,3 +55,31 @@ def test_multisource_summary_and_parent_scope():
     facts[1].parent_id = "role"
     patch.summary.text = patch.summary.text.replace("35%", "45%")
     assert "summary" not in verify_patch(patch, facts, ids)[0]
+
+
+def test_scoped_duration_and_context():
+    from app.services.tailor.ingest import import_text
+    from app.services.tailor.matching import match_requirements
+    from app.services.tailor.requirements import extract_requirements
+
+    profile = import_text("""Sam Example
+Experience
+Java Developer | Studio | Jan 2020 - Dec 2022
+- Built Java applications using Spring Boot.
+- Improved PostgreSQL query response times through indexing and execution plan analysis.
+Java Engineer | Second | Jan 2022 - Dec 2023
+- Reviewed Java applications.
+Certifications
+PMP certification""")
+    def match(jd):
+        return match_requirements(extract_requirements(jd), profile["facts"], profile["resume"]["experience"])
+    mixed = match("Must have 3 years of Java and Spring Boot experience.")
+    assert [item.status for item in mixed] == ["explicit", "explicit", "uncertain"]
+    assert mixed[-1].requirement.duration_scope == [["Java"], ["Spring Boot"]]
+    assert mixed[-1].verified_months == 0
+    ranged = match("Preferred: 3-5 years of Java or Kotlin experience.")[-1]
+    assert ranged.requirement.maximum_months == 60 and ranged.requirement.priority == "preferred"
+    assert ranged.status == "explicit" and ranged.verified_months == 48
+    assert match("Mandatory PMP certification.")[0].status == "explicit"
+    task = match("Optimize database performance and reduce query execution time.")[0]
+    assert task.status == "partial" and "indexing" in task.source_text

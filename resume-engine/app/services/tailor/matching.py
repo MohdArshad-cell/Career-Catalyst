@@ -3,7 +3,9 @@ import re
 from rapidfuzz.fuzz import token_set_ratio
 
 from .contracts import Match
-from .requirements import ELIGIBILITY, NEGATED, SENIORITY, TERM_PATTERNS, term_pattern
+from .dates import known_employment_months
+from .semantics import similarity, vector
+from .requirements import ELIGIBILITY, NEGATED, TERM_PATTERNS, term_pattern
 
 PRACTICE = {"bullet", "practice", "custom"}
 EVIDENCE = PRACTICE | {"skill", "summary", "credential"}
@@ -37,20 +39,46 @@ def contextual_candidate(clause, source):
     """Retrieve related evidence for review without asserting an equivalent claim."""
     query = set(TASK_WORDS.findall(clause.casefold())) - STOP_WORDS
     evidence = set(TASK_WORDS.findall(source.casefold())) - STOP_WORDS
+    if len(vector(clause) & vector(source)) >= 3 and similarity(clause, source) >= .42:
+        return True
     if len(query) < 4 or len(query & evidence) < 3:
         return False
     return token_set_ratio(" ".join(sorted(query)), " ".join(sorted(evidence))) >= 82
 
 
-def match_requirements(requirements, facts):
-    return [match_requirement(requirement, facts) for requirement in requirements]
+def duration_match(requirement, facts, experience):
+    intervals = []
+    first = None
+    for index, job in enumerate(experience):
+        # A mention in a bullet does not establish use for the entire employment interval.
+        title = job.get("role") or ""
+        if not all(any(pattern.search(title) for term in group
+                       for _, pattern in TERM_PATTERNS.get(term) or [(term, term_pattern(term))])
+                   for group in requirement.duration_scope):
+            continue
+        role = next((fact for fact in facts if fact.resume_path == f"/experience/{index}/role"), None)
+        if not role:
+            continue
+        if known_employment_months([job]):
+            first = first or role
+            intervals.append(job)
+    months = known_employment_months(intervals)
+    enough = months >= requirement.minimum_months and months > 0
+    return Match(requirement=requirement, status="explicit" if enough else "uncertain",
+                 source_id=first.id if first else None, verified_months=months,
+                 source_text=first.text if first else None)
+
+
+def match_requirements(requirements, facts, experience=None):
+    return [duration_match(req, facts, experience or []) if req.minimum_months is not None
+            else match_requirement(req, facts) for req in requirements]
 
 
 def match_requirement(requirement, facts):
     best = Match(requirement=requirement, status="absent")
     clause = requirement.context or requirement.excerpt
     if (requirement.priority == "eligibility" or ELIGIBILITY.search(clause)
-            or SENIORITY.search(clause) or NEGATED.search(clause)):
+            or requirement.category == "seniority" or NEGATED.search(clause)):
         return best.model_copy(update={"status": "uncertain"})
     task = ACTION.search(clause)
     for fact in facts:
@@ -78,7 +106,8 @@ def match_requirement(requirement, facts):
     if best.status == "absent" and task and not any(term in TERM_PATTERNS for term in requirement.alternatives):
         for fact in facts:
             source = fact.text_value or fact.text
-            if fact.kind in PRACTICE and not EVIDENCE_CUE.search(source) and contextual_candidate(clause, source):
+            if (fact.kind in PRACTICE and not any(cue.lastgroup != "explicit" for cue in EVIDENCE_CUE.finditer(source))
+                    and contextual_candidate(clause, source)):
                 return Match(requirement=requirement, status="partial", source_id=fact.id, source_text=source)
     return best
 

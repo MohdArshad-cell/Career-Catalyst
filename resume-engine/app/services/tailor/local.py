@@ -31,7 +31,7 @@ def analyze_tailor(request, database, owner):
         profile = import_text(request.resume_text)
 
     facts = [SourceFact.model_validate(fact) for fact in profile["facts"]]
-    matches = match_requirements(requirements, facts)
+    matches = match_requirements(requirements, facts, profile["resume"].get("experience"))
     required = [match for match in matches if match.requirement.priority == "required"]
     supported = [match for match in required if match.status in SUPPORTED]
     preferred = [match for match in matches if match.requirement.priority == "preferred"]

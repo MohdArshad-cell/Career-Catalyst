@@ -20,7 +20,7 @@ def select_profile(database, owner, scope, requirements):
         raise ValueError("Choose a saved resume. Candidate identity or profile evidence needs confirmation.")
     scores = [(rank(match_requirements(requirements, [
         SourceFact.model_validate(fact) for fact in profile["facts"]
-    ])), profile) for profile in profiles]
+    ], profile["resume"].get("experience"))), profile) for profile in profiles]
     high_score = max(score for score, _ in scores)
     winners = [profile for score, profile in scores if score == high_score]
     if len(winners) != 1:

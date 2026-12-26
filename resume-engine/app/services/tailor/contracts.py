@@ -12,7 +12,7 @@ class LocalRequest(BaseModel):
     resume_id: UUID | None = None
     profile_version: int | None = Field(None, ge=1)
     selection_mode: Literal["explicit", "auto"] = "explicit"
-    layout_mode: Literal["preserve", "one_page", "two_page"] = "preserve"
+    layout_mode: Literal["preserve", "one_page", "two_page", "extended_cv"] = "preserve"
     local_only: bool = False
     processing_consent: bool = Field(False, strict=True)
     review_only: bool = False
@@ -66,6 +66,9 @@ class Requirement(BaseModel):
     excerpt: str
     alternatives: list[str] = Field(default_factory=list)
     context: str | None = None
+    minimum_months: int | None = None
+    maximum_months: int | None = None
+    duration_scope: list[list[str]] = Field(default_factory=list)
     category: Literal["qualification", "responsibility", "seniority", "education", "certification", "eligibility"] = "qualification"
     priority: Literal["required", "preferred", "unclear", "eligibility"]
 
@@ -89,6 +92,7 @@ class Match(BaseModel):
     source_id: Identifier | None = None
     phrase: str | None = None
     source_text: str | None = None
+    verified_months: int | None = None
 
 
 class EvidenceReport(BaseModel):
