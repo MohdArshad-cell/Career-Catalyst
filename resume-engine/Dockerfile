@@ -39,6 +39,10 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 
+# XeTeX uses this font for currency glyphs missing from the default TeX fonts.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && fc-cache -f && rm -rf /var/lib/apt/lists/*
+
 # 6. Copy your application code
 COPY ./app ./app
 

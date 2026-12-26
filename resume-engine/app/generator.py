@@ -6,6 +6,7 @@ import uuid
 import re
 import tempfile
 import shutil
+import sys
 from pathlib import Path
 from threading import BoundedSemaphore
 from urllib.parse import quote
@@ -122,6 +123,14 @@ class PreviewError(RuntimeError):
         super().__init__(code)
 
 
+def preview_symbols():
+    # Tectonic's default TeX fonts lack the rupee sign. Use a fixed platform
+    # font for currency only, keeping all candidate text outside TeX commands.
+    font = "Arial" if sys.platform in {"win32", "darwin"} else "DejaVu Sans"
+    return {ord(symbol): r'{\font\currencysymbol="' + font + r'" at 10pt\currencysymbol\char"'
+            + f"{ord(symbol):04X}" + "}" for symbol in "\u20b9\u20ac\u00a3"}
+
+
 def compiler_timeout():
     try:
         return max(3, min(20, int(os.getenv("TAILOR_COMPILER_TIMEOUT_SECONDS", "10"))))
@@ -158,10 +167,12 @@ class ResumeGenerator:
 
     def render_preview(self, template_name: str, data: dict, *, compact=False, prewarm=False):
         """Compile structured text with bounded, offline Tectonic execution."""
+        escapes = {**_LATEX_ESCAPE_TABLE, **preview_symbols()}
+
         def plain(text):
             if not isinstance(text, str):
                 return text
-            return r"\textbackslash{}".join(piece.translate(_LATEX_ESCAPE_TABLE) for piece in text.split("\\"))
+            return r"\textbackslash{}".join(piece.translate(escapes) for piece in text.split("\\"))
 
         def url_target(value):
             if not value:
@@ -249,7 +260,6 @@ class ResumeGenerator:
             # Detect corrupted package cache (timeout or truncated file)
             if "File ended while scanning use of" in err_output or "downloading" in err_output.lower():
                 print("⚠️ Detected Tectonic cache corruption. Wiping cache and retrying...")
-                import shutil
                 cache_dirs = [
                     os.path.expanduser("~/.cache/Tectonic"),
                     os.path.expanduser("~/Library/Caches/Tectonic"),

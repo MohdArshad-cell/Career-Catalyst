@@ -31,7 +31,8 @@ def fixture(size, template):
         "personal_info": {"fullName": "Ren\u00e9e Garc\u00eda", "email": "candidate@example.org",
                           "phone": "+91 98765 43210" if size != 2 else "+1 202 555 0142",
                           "github": "https://github.com/example"},
-        "summary": "Platform engineer focused on reliable reporting systems and payment reconciliation.",
+        "summary": "Platform engineer focused on reliable reporting systems and payment reconciliation. "
+                   "Reviewed \u20b91,200, \u00a350 and \u20ac300 in fees.",
         "experience": entries,
         "projects": [{"name": name, "descriptionPoints": [text]} for name, text in (
             ("Audit Viewer", "Built a searchable audit trail for monthly reporting using Python."),
@@ -58,4 +59,7 @@ def probe(template, size=1, prewarm=False):
 if __name__ == "__main__":
     for name in CAPACITY:
         for size in ([1, 2, 3] if "--release" in sys.argv else [1]):
-            print(name, size, probe(name, size, "--prewarm" in sys.argv))
+            pages = probe(name, size, "--prewarm" in sys.argv)
+            print(name, size, pages, flush=True)
+            if size != pages:
+                raise RuntimeError(f"{name} expected {size} pages and rendered {pages}")
