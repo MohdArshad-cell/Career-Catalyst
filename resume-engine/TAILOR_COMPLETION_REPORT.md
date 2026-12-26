@@ -1,5 +1,7 @@
 # Resume Tailor V2 completion branch
 
+This report records the earlier db159fa baseline. See the [V2 quality report](TAILOR_V2_QUALITY_REPORT.md) for the current verification results, configuration, limitations and file inventory.
+
 The original Markdown plan remains the release specification. The completion branch delivers local quality improvements and a consent-gated staging pilot. It was developed and tested without live Gemini calls and without changing hosted Supabase or production configuration.
 
 ## Architecture and fixes
