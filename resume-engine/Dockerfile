@@ -43,7 +43,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY ./app ./app
 
 # Prewarm the exact template packages, then verify each template works offline.
-RUN python -c "from app.generator import ResumeGenerator; g = ResumeGenerator(); data = {'personal_info': {'fullName': 'Template Test', 'email': 'fixture@example.com'}, 'summary': 'Synthetic fixture'}; names = ('base_template', 'classic', 'elegant', 'modern_line', 'one_column', 'professional'); [g.render_preview(name, data, prewarm=True) for name in names]; [g.render_preview(name, data) for name in names]"
+RUN tectonic --version && python -m app.services.tailor.pdf_health --prewarm
 
 # 7. Create a non-root user for security
 RUN useradd -m appuser && chown -R appuser:appuser /app
@@ -56,7 +56,7 @@ RUN mkdir -p /home/appuser/.cache && \
 USER appuser
 
 # Exercise the same cache and permissions used by request workers.
-RUN python -c "from app.generator import ResumeGenerator; g=ResumeGenerator(); names=('base_template','classic','elegant','modern_line','one_column','professional'); data={'personal_info':{'fullName':'Synthetic Candidate','email':'fixture@example.com'},'summary':'Synthetic fixture'}; [g.render_preview(name,data) for name in names]"
+RUN --network=none python -m app.services.tailor.pdf_health
 
 # 9. Command to run your application
 CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"

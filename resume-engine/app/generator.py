@@ -5,6 +5,7 @@ import subprocess
 import uuid
 import re
 import tempfile
+import shutil
 from pathlib import Path
 from threading import BoundedSemaphore
 from urllib.parse import quote
@@ -114,6 +115,20 @@ def safe_url(url) -> str:
 PREVIEW_COMPILERS = BoundedSemaphore(2)
 
 
+class PreviewError(RuntimeError):
+    """A safe diagnostic code, without compiler output or candidate content."""
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def compiler_timeout():
+    try:
+        return max(3, min(20, int(os.getenv("TAILOR_COMPILER_TIMEOUT_SECONDS", "10"))))
+    except ValueError:
+        return 10
+
+
 class ResumeGenerator:
     def __init__(self, template_dir=None):
         if template_dir is None:
@@ -165,13 +180,15 @@ class ResumeGenerator:
                 + "\n" + r"\setlist{itemsep=0pt,topsep=2pt}", 1
             )
         if not PREVIEW_COMPILERS.acquire(timeout=2):
-            raise RuntimeError("The PDF compiler is busy.")
+            raise PreviewError("compiler_busy")
         try:
             return self._compile_preview(source, prewarm)
         finally:
             PREVIEW_COMPILERS.release()
 
     def _compile_preview(self, source, prewarm):
+        if not shutil.which(self.compiler_cmd):
+            raise PreviewError("compiler_unavailable")
         with tempfile.TemporaryDirectory(prefix="tailor-preview-") as directory:
             path = Path(directory)
             (path / "resume.tex").write_text(source, encoding="utf-8")
@@ -179,9 +196,25 @@ class ResumeGenerator:
             command = [self.compiler_cmd, "--untrusted"]
             if not prewarm:
                 command.append("--only-cached")
-            subprocess.run([*command, "resume.tex"], check=True, capture_output=True,
-                           cwd=path, timeout=120 if prewarm else 10)
-            return source, (path / "resume.pdf").read_bytes()
+            try:
+                completed = telemetry.timed("compile", subprocess.run, [*command, "resume.tex"],
+                                            check=True, capture_output=True, cwd=path,
+                                            timeout=120 if prewarm else compiler_timeout())
+            except subprocess.TimeoutExpired:
+                raise PreviewError("compiler_timeout") from None
+            except subprocess.CalledProcessError as error:
+                diagnostic = (error.stderr or b"").lower()
+                if b"font" in diagnostic:
+                    raise PreviewError("font_unavailable") from None
+                if any(key in diagnostic for key in (b"cached", b"bundle", b"checksum", b"not found")):
+                    raise PreviewError("cache_incomplete") from None
+                raise PreviewError("compilation_failed") from None
+            if b"missing character:" in completed.stderr.lower():
+                raise PreviewError("missing_glyph")
+            output = path / "resume.pdf"
+            if not output.exists() or not (pdf := output.read_bytes()).startswith(b"%PDF-"):
+                raise PreviewError("invalid_pdf")
+            return source, pdf
 
     def generate(self, template_name: str, data: dict):
         session_id = str(uuid.uuid4())

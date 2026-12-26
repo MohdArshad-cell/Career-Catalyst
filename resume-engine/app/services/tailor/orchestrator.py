@@ -2,7 +2,7 @@
 import base64
 import subprocess
 
-from app.generator import ResumeGenerator
+from app.generator import PreviewError, ResumeGenerator
 from .contracts import VerifiedEdit
 from .layout import PAGE_LIMIT, budget as layout_budget
 from .writing import optimize_skills
@@ -74,6 +74,8 @@ def render_verified_preview(approved, report, template, edits, restored, layout_
             if pages > limit:
                 return {"status": "layout_review", "restored": restored, "warnings": [
                     f"Approved content needs {pages} pages. Choose Preserve length or Extended CV."]}
+    except PreviewError as error:
+        return {"status": "export_failed", "restored": restored, "warnings": [f"PDF unavailable ({error.code})."]}
     except (OSError, subprocess.SubprocessError, ValueError, RuntimeError):
         return {"status": "export_failed", "restored": restored}
     if issues:

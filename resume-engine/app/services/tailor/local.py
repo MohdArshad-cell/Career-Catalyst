@@ -3,7 +3,7 @@ import base64
 import subprocess
 from functools import partial
 
-from app.generator import ResumeGenerator
+from app.generator import PreviewError, ResumeGenerator
 from .contracts import EvidenceReport, SourceFact, TailorResult
 from .dates import known_employment_months
 from .ingest import import_text
@@ -81,6 +81,8 @@ def run_local_tailor(request, database, owner, *, analysis=None):
         if page_limit and pages > page_limit:
             latex, pdf = generator.render_preview(request.template_name, content, compact=True)
             pages, rendered, issues = check_pdf(pdf, content)
+    except PreviewError as error:
+        return TailorResult(mode="review_required", warnings=[f"PDF unavailable ({error.code})."], **common)
     except (OSError, subprocess.SubprocessError, ValueError, RuntimeError):
         return TailorResult(mode="review_required",
                             warnings=["The preview could not be rendered. Check the template and source."],
