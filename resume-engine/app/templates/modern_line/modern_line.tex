@@ -51,7 +51,7 @@
     \BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address or resume_data.personal_info.linkedin or resume_data.personal_info.github or resume_data.personal_info.portfolio_url }
     \vspace{4pt} \\
     \small
-    \BLOCK{ if resume_data.personal_info.email }\href{mailto:\VAR{ resume_data.personal_info.email }}{\underline{\VAR{ resume_data.personal_info.email | escape_tex }}}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.email }\href{mailto:\VAR{ resume_data.personal_info.email | email_target }}{\underline{\VAR{ resume_data.personal_info.email | escape_tex }}}\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.phone }\BLOCK{ if resume_data.personal_info.email } $|$ \BLOCK{ endif }\VAR{ resume_data.personal_info.phone | escape_tex }\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.address }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone } $|$ \BLOCK{ endif }\VAR{ resume_data.personal_info.address | escape_tex }\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.linkedin }\BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone or resume_data.personal_info.address } $|$ \BLOCK{ endif }\href{\VAR{resume_data.personal_info.linkedin | safe_url}}{\underline{LinkedIn}}\BLOCK{ endif }

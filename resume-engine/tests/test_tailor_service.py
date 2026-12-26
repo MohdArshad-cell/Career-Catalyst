@@ -67,17 +67,9 @@ def test_verify_metrics_drops_hallucinated_numbers():
 
 
 def test_calculate_yoe():
-    # Junior: < 2 years
-    exp_junior = [{"startDate": "Jan 2025", "endDate": "Present"}]
-    assert "Ambitious, growth-oriented" in calculate_yoe(exp_junior)
-
-    # Mid: 3-7 years
-    exp_mid = [{"startDate": "2018", "endDate": "2022"}]
-    assert "Results-driven professional" in calculate_yoe(exp_mid)
-
-    # Senior: 8+ years
-    exp_senior = [{"startDate": "2010", "endDate": "2020"}, {"startDate": "2020", "endDate": "Present"}]
-    assert "Strategic, high-level leader" in calculate_yoe(exp_senior)
+    assert calculate_yoe([{"startDate": "Jan 2024", "endDate": "Jan 2025"}]).startswith("junior/entry-level")
+    assert calculate_yoe([{"startDate": "2018", "endDate": "2022"}]).startswith("mid-level")
+    assert calculate_yoe([{"startDate": "2010", "endDate": "2020"}]).startswith("senior/executive-level")
 
 
 def test_find_missing_keywords_fuzzy():

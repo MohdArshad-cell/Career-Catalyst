@@ -10,6 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import redis
+from app.services.tailor import telemetry
 from google import genai
 from google.genai import types
 
@@ -106,13 +107,14 @@ def _get_client(api_key: str, api_version: str = None) -> genai.Client:
     """Get or create a cached Client for the given API key and API version."""
     cache_key = (api_key, api_version)
     if cache_key not in _client_cache:
+        options = {"client_args": {"event_hooks": {"request": [telemetry.on_request]}}}
         if api_version:
             _client_cache[cache_key] = genai.Client(
                 api_key=api_key,
-                http_options=types.HttpOptions(api_version=api_version),
+                http_options=types.HttpOptions(api_version=api_version, **options),
             )
         else:
-            _client_cache[cache_key] = genai.Client(api_key=api_key)
+            _client_cache[cache_key] = genai.Client(api_key=api_key, http_options=types.HttpOptions(**options))
     return _client_cache[cache_key]
 
 
@@ -148,6 +150,7 @@ def _generate_with_retry(
     label: str = "Gemini",
 ) -> str:
     """Shared Gemini call with key rotation, v1beta routing for previews, and 404 model fallback."""
+    telemetry.count("logical_calls")
     _max_retries = max_retries or LLM_MAX_RETRIES
     _model = _resolve_model(model)
 
@@ -163,6 +166,9 @@ def _generate_with_retry(
                 contents=prompt,
                 config=gen_config,
             )
+            usage = getattr(response, "usage_metadata", None)
+            telemetry.count("input_tokens", getattr(usage, "prompt_token_count", 0) or 0)
+            telemetry.count("output_tokens", getattr(usage, "candidates_token_count", 0) or 0)
             return response.text
         except Exception as e:
             error_msg = str(e).lower()
@@ -184,7 +190,7 @@ def _generate_with_retry(
                     continue
                 raise RuntimeError(f"{label} model '{_model}' not found: {str(e)}") from e
 
-            print(f"❌ {label} API Error (attempt {attempt + 1}): {str(e)}")
+            print(f"❌ {label} API Error (attempt {attempt + 1}): {type(e).__name__}")
             if attempt == _max_retries - 1:
                 raise RuntimeError(
                     f"{label} failed permanently after {_max_retries} attempts: {str(e)}"

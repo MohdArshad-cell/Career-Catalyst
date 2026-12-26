@@ -1,5 +1,5 @@
 # 1. Use the modern, slim Python base image
-FROM python:3.11-slim
+FROM python:3.11-slim AS app-runtime
 
 # 2. Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -42,6 +42,9 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # 6. Copy your application code
 COPY ./app ./app
 
+# Prewarm the exact template packages, then verify each template works offline.
+RUN python -c "from app.generator import ResumeGenerator; g = ResumeGenerator(); data = {'personal_info': {'fullName': 'Template Test', 'email': 'fixture@example.com'}, 'summary': 'Synthetic fixture'}; names = ('base_template', 'classic', 'elegant', 'modern_line', 'one_column', 'professional'); [g.render_preview(name, data, prewarm=True) for name in names]; [g.render_preview(name, data) for name in names]"
+
 # 7. Create a non-root user for security
 RUN useradd -m appuser && chown -R appuser:appuser /app
 
@@ -52,8 +55,17 @@ RUN mkdir -p /home/appuser/.cache && \
 
 USER appuser
 
-# 8. Expose the port your app runs on
-EXPOSE 10000
-
 # 9. Command to run your application
 CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"
+
+# Optional image for the isolated OCR subprocess. The default build stays unchanged.
+FROM app-runtime AS ocr-worker
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+USER appuser
+
+FROM app-runtime AS production
+
+# 8. Expose the port your app runs on
+EXPOSE 10000

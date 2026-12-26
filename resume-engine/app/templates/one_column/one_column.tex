@@ -43,7 +43,7 @@
     \BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.email or resume_data.personal_info.phone }
     \\ \small
-    \BLOCK{ if resume_data.personal_info.email }\href{mailto:\VAR{ resume_data.personal_info.email }}{\VAR{ resume_data.personal_info.email | escape_tex }}\BLOCK{ endif }
+    \BLOCK{ if resume_data.personal_info.email }\href{mailto:\VAR{ resume_data.personal_info.email | email_target }}{\VAR{ resume_data.personal_info.email | escape_tex }}\BLOCK{ endif }
     \BLOCK{ if resume_data.personal_info.phone }\BLOCK{ if resume_data.personal_info.email } $|$ \BLOCK{ endif }\VAR{ resume_data.personal_info.phone | escape_tex }\BLOCK{ endif }
     \BLOCK{ endif }
     % --- LINKS ADDED ON A NEW LINE ---

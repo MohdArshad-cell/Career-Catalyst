@@ -10,11 +10,11 @@ import time
 from typing import Dict, Any, Optional
 
 # FastAPI & Security Imports
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Request, Depends, Security, UploadFile, File, Body
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Request, Depends, Security, UploadFile, File, Body, Header
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 import jwt
 from jwt import PyJWKClient
@@ -32,6 +32,7 @@ from .models import (
     GenerationRequest, TailorRequest, EvaluateRequest, CoverLetterRequest, InterviewRequest, LinkedInRequest, OutreachRequest, RoadmapRequest, BulletRewriteRequest, ResignationRequest, AtsXrayRequest, ProjectVisualizerRequest, SaveResumeRequest
 )
 from .generator import ResumeGenerator
+from app.services.tailor import telemetry
 from app.services.tailor_service import execute_tailor_chain
 from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
@@ -41,7 +42,16 @@ from app.services.linkedin_service import execute_linkedin_chain
 from app.services.outreach_service import execute_outreach_chain
 from app.services.roadmap_service import execute_roadmap_chain
 from app.services.pdf_extractor import extract_text_from_pdf
-from app.config import LLM_MODEL_LITE
+from app.config import (
+    LLM_MODEL_LITE, TAILOR_V2_ENABLED, TAILOR_ATOMIC_CREDITS_ENABLED,
+    TAILOR_EXTENDED_IMPORTS_ENABLED, TAILOR_OCR_ENABLED,
+)
+from app.services.tailor.ingest import MAX_BYTES, import_file
+from app.services.tailor.import_worker import extract_document
+from app.services.tailor.contracts import LocalRequest
+from app.services.tailor.local import run_local_tailor
+from app.services.tailor.profile import ProfileConflict, ProfileNotFound
+from starlette.concurrency import run_in_threadpool
 from app.services.llm_client import call_llm, parse_ai_json, load_prompt
 
 # ==========================================
@@ -186,7 +196,14 @@ def verify_user_only(credentials: HTTPAuthorizationCredentials = Security(securi
 
 
 def deduct_token_and_log(user_id: str, current_tokens: int, action_name: str, cost: int = 1):
-    """Safely deducts a token via update to prevent duplicate key crashes."""
+    """Deduct credits through the shared ledger when its migration is enabled."""
+    if TAILOR_ATOMIC_CREDITS_ENABLED:
+        balance = supabase.rpc("apply_credit_delta", {
+            "p_owner": user_id, "p_delta": -cost, "p_action": action_name,
+        }).execute().data
+        if balance is None:
+            raise HTTPException(status_code=402, detail="Insufficient available credits.")
+        return balance
     try:
         new_tokens = current_tokens - cost
         
@@ -411,34 +428,86 @@ async def compile_latex_only(request: CompileRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Server Error: {str(e)}")
 
+@app.post("/api/tailor/import")
+async def import_tailor_resume(file: UploadFile = File(...), user_auth: dict = Depends(verify_user_only)):
+    if not TAILOR_V2_ENABLED:
+        raise HTTPException(status_code=404, detail="Route unavailable.")
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Choose a file up to 10 MB.")
+    try:
+        extension = (file.filename or "").lower().rsplit(".", 1)[-1]
+        if extension == "pdf" or (TAILOR_EXTENDED_IMPORTS_ENABLED and extension in {"docx", "tex"}):
+            return await run_in_threadpool(extract_document, data, extension, ocr=TAILOR_OCR_ENABLED)
+        return await run_in_threadpool(import_file, file.filename or "", data)
+    except (ValueError, RuntimeError) as error:
+        raise HTTPException(status_code=422, detail="Unreadable resume. Check the file or paste text.") from error
+
+
+@app.get("/api/tailor/capabilities")
+def tailor_capabilities():
+    return {"v2_enabled": TAILOR_V2_ENABLED,
+            "extended_formats": TAILOR_V2_ENABLED and TAILOR_EXTENDED_IMPORTS_ENABLED}
+
+
+def tailor_auth(credentials: HTTPAuthorizationCredentials = Security(security)):
+    if TAILOR_V2_ENABLED:
+        return verify_user_only(credentials)
+    return verify_user_and_tokens(credentials)
+
+
 @app.post("/api/ai/tailor")
-async def tailor(request: TailorRequest, background_tasks: BackgroundTasks, user_auth: dict = Depends(verify_user_and_tokens)): 
+def tailor(background_tasks: BackgroundTasks, payload: dict = Body(...),
+           user_auth: dict = Depends(tailor_auth),
+           idempotency_key: Optional[str] = Header(None, max_length=200)):
+    model = LocalRequest if TAILOR_V2_ENABLED else TailorRequest
+    try:
+        request = model.model_validate(payload)
+    except ValidationError as error:
+        detail = [{**item, "loc": ["body", *item["loc"]]}
+                  for item in error.errors(include_url=False, include_context=False, include_input=False)]
+        raise HTTPException(status_code=422, detail=detail) from error
+    if TAILOR_V2_ENABLED:
+        if request.export_format == "docx" and not TAILOR_EXTENDED_IMPORTS_ENABLED:
+            raise HTTPException(status_code=422, detail="DOCX export is unavailable in this deployment.")
+        try:
+            return run_local_tailor(request, supabase, user_auth["user_id"])
+        except ProfileNotFound as error:
+            raise HTTPException(status_code=404, detail="Saved resume unavailable.") from error
+        except ProfileConflict as error:
+            raise HTTPException(status_code=409, detail="The resume has changed. Reload and confirm the latest version.") from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
     if user_auth["current_tokens"] < 3:
         raise HTTPException(status_code=402, detail="This tool requires 3 tokens.")
     
     # 0. Rate Limit Check
     check_user_rate_limit(user_auth["user_id"])
     
-    # 1. Execute AI Logic FIRST
-    start_time = time.time()
-    try:
-        result = execute_tailor_chain(request.resume_text, request.job_description, request.template_name, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_tailor", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_tailor", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
+    with telemetry.baseline("tailor"):
+        # 1. Execute AI Logic FIRST
+        start_time = time.time()
+        try:
+            result = execute_tailor_chain(request.resume_text, request.job_description, request.template_name, model=request.ai_model)
+            latency_ms = int((time.time() - start_time) * 1000)
+            log_generation(user_auth["user_id"], "ai_tailor", "success", latency_ms)
+        except Exception as ai_error:
+            latency_ms = int((time.time() - start_time) * 1000)
+            log_generation(user_auth["user_id"], "ai_tailor", "failed", latency_ms, type(ai_error).__name__)
+            print(f"❌ [AI ERROR]: {type(ai_error).__name__}")
+            raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
 
-    # Handle ephemeral directory cleanup cleanly
-    session_dir = result.pop("session_dir", None)
-    if session_dir:
-        background_tasks.add_task(cleanup_session_and_task, "ephemeral_tailor_task", session_dir)
-        
-    # 2. Deduct Token and Log SECOND
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_tailor", cost=3)
-    return result
+        # Handle ephemeral directory cleanup cleanly
+        session_dir = result.pop("session_dir", None)
+        if session_dir:
+            background_tasks.add_task(cleanup_session_and_task, "ephemeral_tailor_task", session_dir)
+
+        # 2. Deduct Token and Log SECOND
+        telemetry.timed("billing", deduct_token_and_log, user_auth["user_id"],
+                        user_auth["current_tokens"], "ai_tailor", cost=3)
+        telemetry.count("credit_delta", -3)
+        return result
 
 @app.post("/api/ai/evaluate")
 async def evaluate(request: EvaluateRequest, user_auth: dict = Depends(verify_user_and_tokens)): 
@@ -732,7 +801,8 @@ Return a JSON object containing ONLY the 'best_id' (the exact string ID of the b
 Example:
 {{"best_id": "abc-123", "reason": "Resume 1 has more relevant frontend React experience."}}
 """
-        raw = call_llm(prompt, model=LLM_MODEL_LITE, force_json=True)
+        with telemetry.baseline("select_resume"):
+            raw = telemetry.timed("selection", call_llm, prompt, model=LLM_MODEL_LITE, force_json=True)
         parsed = parse_ai_json(raw)
         best_id = parsed.get("best_id")
         
@@ -744,9 +814,9 @@ Example:
 
         return {"best_id": best_id, "reason": parsed.get("reason", "")}
     except Exception as e:
-        print(f"❌ [AI ERROR] Auto-select best resume: {e}")
+        print(f"❌ [AI ERROR] Auto-select best resume: {type(e).__name__}")
         latency = int((time.time() - start_time) * 1000)
-        log_generation(user_id, "select_best_resume", "error", latency, str(e))
+        log_generation(user_id, "select_best_resume", "error", latency, type(e).__name__)
         # Fallback to first resume on error
         return {"best_id": req.resumes[0].id if req.resumes else "", "reason": "Fallback due to AI error."}
 
@@ -912,6 +982,11 @@ async def stripe_webhook(request: Request):
 
         if user_id:
             try:
+                if TAILOR_ATOMIC_CREDITS_ENABLED:
+                    supabase.rpc("apply_credit_delta", {
+                        "p_owner": user_id, "p_delta": 10, "p_action": "stripe_checkout",
+                    }).execute()
+                    return {"status": "success"}
                 res = supabase.table("token_ledger").select("tokens_balance").eq("user_id", user_id).execute()
                 if res.data and len(res.data) > 0:
                     current_tokens = res.data[0]["tokens_balance"]

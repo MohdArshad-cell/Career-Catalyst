@@ -1,0 +1,83 @@
+{
+  "software": {
+    "Java": [],
+    "JavaScript": [
+      "JS"
+    ],
+    "C": [],
+    "C++": [],
+    "C#": [],
+    ".NET": [],
+    "Python": [],
+    "React": [],
+    "Spring Boot": [],
+    "REST APIs": [
+      "REST API",
+      "RESTful APIs",
+      "RESTful API"
+    ],
+    "PostgreSQL": [
+      "Postgres"
+    ],
+    "MySQL": [],
+    "SQL": [],
+    "AWS": [
+      "Amazon Web Services"
+    ],
+    "Kafka": [
+      "Apache Kafka"
+    ],
+    "Redis": [],
+    "Docker": [],
+    "Kubernetes": [
+      "K8s"
+    ],
+    "CI/CD": [
+      "continuous integration and continuous delivery"
+    ]
+  },
+  "data": {
+    "R": [],
+    "PyTorch": [],
+    "TensorFlow": [],
+    "machine learning": [],
+    "A/B testing": [
+      "split testing"
+    ],
+    "model evaluation": []
+  },
+  "construction": {
+    "RFIs": [
+      "requests for information",
+      "RFI"
+    ],
+    "submittals": [],
+    "change orders": [
+      "change order"
+    ],
+    "AutoCAD": []
+  },
+  "mechanical": {
+    "SolidWorks": [],
+    "finite element analysis": [
+      "FEA"
+    ],
+    "preventive maintenance": []
+  },
+  "healthcare": {
+    "electronic health records": [
+      "EHR"
+    ],
+    "clinical documentation": [],
+    "patient triage": [],
+    "HIPAA": []
+  },
+  "business": {
+    "financial modeling": [
+      "financial modelling"
+    ],
+    "market research": [],
+    "Salesforce": [],
+    "accounts payable": []
+  }
+}

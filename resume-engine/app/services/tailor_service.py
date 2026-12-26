@@ -52,9 +52,7 @@ def verify_metrics(baseline_text: str, tailored_data: dict) -> dict:
             for bullet in item.get('descriptionPoints', []):
                 bullet_nums = normalize_and_extract_metrics(str(bullet))
                 suspicious_nums = {n for n in bullet_nums if n not in baseline_numbers}
-                if suspicious_nums:
-                    print(f"⚠️ Shield Dropped Hallucinated Metric {suspicious_nums} in {section_key}: {str(bullet)[:60]}...")
-                else:
+                if not suspicious_nums:
                     valid_bullets.append(bullet)
             item['descriptionPoints'] = valid_bullets
 
@@ -64,9 +62,7 @@ def verify_metrics(baseline_text: str, tailored_data: dict) -> dict:
             for bullet in item.get('descriptionPoints', []):
                 bullet_nums = normalize_and_extract_metrics(str(bullet))
                 suspicious_nums = {n for n in bullet_nums if n not in baseline_numbers}
-                if suspicious_nums:
-                    print(f"⚠️ Shield Dropped Hallucinated Metric {suspicious_nums} in custom_sections: {str(bullet)[:60]}...")
-                else:
+                if not suspicious_nums:
                     valid_bullets.append(bullet)
             item['descriptionPoints'] = valid_bullets
 
@@ -74,6 +70,8 @@ def verify_metrics(baseline_text: str, tailored_data: dict) -> dict:
 
 
 import difflib
+from contextvars import copy_context
+from app.services.tailor import telemetry
 
 def _is_duplicate_bullet(orig_bullet: str, tail_bullets: list[str]) -> bool:
     for tb in tail_bullets:
@@ -94,8 +92,6 @@ def verify_bullet_count(original_json_str: str, tailored_data: dict) -> dict:
             tail_bullets = tail_exp[i].get('descriptionPoints', [])
 
             if len(tail_bullets) < len(orig_bullets):
-                deficit = len(orig_bullets) - len(tail_bullets)
-                print(f"⚠️ AI dropped {deficit} bullets from {orig_job.get('company', 'Unknown')}. Restoring non-duplicates.")
                 # Append original bullets that are not already in tail_bullets
                 for ob in orig_bullets:
                     if len(tail_bullets) >= len(orig_bullets):
@@ -114,8 +110,6 @@ def verify_bullet_count(original_json_str: str, tailored_data: dict) -> dict:
             tail_bullets = tail_proj[i].get('descriptionPoints', [])
 
             if len(tail_bullets) < len(orig_bullets):
-                deficit = len(orig_bullets) - len(tail_bullets)
-                print(f"⚠️ AI dropped {deficit} bullets from project {orig_p.get('name', 'Unknown')}. Restoring non-duplicates.")
                 for ob in orig_bullets:
                     if len(tail_bullets) >= len(orig_bullets):
                         break
@@ -137,8 +131,6 @@ def verify_bullet_count(original_json_str: str, tailored_data: dict) -> dict:
                     tail_bullets = tail_items[j].get('descriptionPoints', [])
                     
                     if len(tail_bullets) < len(orig_bullets):
-                        deficit = len(orig_bullets) - len(tail_bullets)
-                        print(f"⚠️ AI dropped {deficit} bullets from custom section item {orig_item.get('title', 'Unknown')}. Restoring non-duplicates.")
                         for ob in orig_bullets:
                             if len(tail_bullets) >= len(orig_bullets):
                                 break
@@ -340,8 +332,8 @@ def execute_tailor_chain(resume_input: str, job_description: str, template_name:
             return jd
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            future_resume = executor.submit(parse_resume)
-            future_jd = executor.submit(parse_jd)
+            future_resume = executor.submit(copy_context().run, telemetry.timed, "parse", parse_resume)
+            future_jd = executor.submit(copy_context().run, telemetry.timed, "requirements", parse_jd)
 
             full_resume_data = future_resume.result()
             jd_data = future_jd.result()
@@ -364,7 +356,6 @@ def execute_tailor_chain(resume_input: str, job_description: str, template_name:
         bonus_skills = find_missing_keywords(json.dumps(full_resume_data), jd_data.get("good_to_have_skills", []))
         bonus_skills_str = ", ".join(bonus_skills) if bonus_skills else "None"
 
-        print(f"🎯 Title: {target_title} | 🛠️ Missing: {missing_skills_str} | 🎁 Bonus: {bonus_skills_str}")
 
         # ── BUILD BULLET COUNT CONSTRAINT ──
         exp_bullet_counts = [len(e.get('descriptionPoints', [])) for e in mutables.get('experience', [])]
@@ -396,31 +387,30 @@ def execute_tailor_chain(resume_input: str, job_description: str, template_name:
             .replace('{bullet_count_constraint}', bullet_constraint) \
             .replace('{resume_text}', mutable_json_str)
 
-        raw_tailored_json = call_llm(prompt2, schema=ResumeData, model=model, thinking_level="medium")
+        raw_tailored_json = telemetry.timed("rewrite", call_llm, prompt2, schema=ResumeData, model=model, thinking_level="medium")
         tailored_data = json.loads(raw_tailored_json)
 
         # ── STEP 3: QUALITY GUARDS ──
         print("--- 🔒 Running Quality Guards: Metric Lock + Bullet Count Shield ---")
-        cleaned_ai_data = verify_metrics(mutable_json_str, tailored_data)
-        cleaned_ai_data = verify_bullet_count(mutable_json_str, cleaned_ai_data)
+        cleaned_ai_data = telemetry.timed("verify_metrics", verify_metrics, mutable_json_str, tailored_data)
+        cleaned_ai_data = telemetry.timed("retain_bullets", verify_bullet_count, mutable_json_str, cleaned_ai_data)
 
         # Merge immutable sections back
         cleaned_ai_data.update(immutables)
 
         # ── STEP 4: VALIDATION & PDF GENERATION ──
         try:
-            cleaned_ai_data = coerce_ints_to_strings(cleaned_ai_data)
-            validated_resume = ResumeData(**cleaned_ai_data)
+            cleaned_ai_data = telemetry.timed("coerce_input", coerce_ints_to_strings, cleaned_ai_data)
+            validated_resume = telemetry.timed("validate_profile", ResumeData.model_validate, cleaned_ai_data)
             # clean_data_for_template handles None/n/a but NOT LaTeX escaping
             # LaTeX escaping is done ONCE by the template's escape_tex filter
             clean_data = clean_data_for_template(validated_resume.model_dump())
         except Exception as pydantic_err:
-            print(f"❌ Pydantic Validation Error: {pydantic_err}")
             raise RuntimeError("Data Shield failure: Incompatible resume structure generated.") from pydantic_err
 
         print("--- ⚙️ Tailoring Step 3: Generating LaTeX and PDF ---")
         generator = ResumeGenerator()
-        gen_result = generator.generate(template_name, clean_data)
+        gen_result = telemetry.timed("render", generator.generate, template_name, clean_data)
 
         pdf_path = gen_result["pdf_path"]
         tex_path = pdf_path.replace(".pdf", ".tex")

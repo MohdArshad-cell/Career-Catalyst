@@ -6,7 +6,6 @@ import { FileText, Target, Sparkles, MessageSquare, Copy } from 'lucide-react';
 
 
 import PdfUploadButton from '../components/PdfUploadButton';
-import AiLoadingState from '../components/AiLoadingState';
 import { useToast } from '../components/Toast';
 import { supabase } from '../supabaseClient';
 import './ToolPages.css';
@@ -14,12 +13,21 @@ import ModelSelector from '../components/ModelSelector';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
 
-const loadingSteps = [
-    "⏳ Parsing Input to JSON (Step 0)...",
-    "🧠 Executing Gap Analysis...",
-    "✨ Micro-Tailoring Bullet Points...",
-    "⚙️ Compiling Pixel-Perfect PDF..."
-];
+interface EvidenceLine {
+    requirement: { id: string; term: string; priority: string; excerpt: string };
+    status: string;
+    source_id?: string;
+    phrase?: string;
+    source_text?: string;
+}
+interface LocalResult {
+    mode: 'local' | 'review_required';
+    report?: { required_total: number; supported_by_profile: number; requirements: EvidenceLine[] };
+    warnings: string[];
+    changes: string[];
+    profile_version?: number;
+    review_fields?: { id: string; source_path: string; text: string }[];
+}
 
 const AiTailorPage: React.FC = () => {
     const navigate = useNavigate();
@@ -29,8 +37,15 @@ const AiTailorPage: React.FC = () => {
     const [jobDescription, setJobDescription] = useState('');
     const [templateName, setTemplateName] = useState('modern_line');
     const [aiModel, setAiModel] = useState('gemini-4-hydrogen');
+    const [v2, setV2] = useState<boolean | null>(null);
+    const [versions, setVersions] = useState<Record<string, number>>({});
+    const [extendedFormats, setExtendedFormats] = useState(false);
+    const [approvedRequest, setApprovedRequest] = useState<Record<string, unknown> | null>(null);
+    const [isExportingDocx, setIsExportingDocx] = useState(false);
+    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const [result, setResult] = useState<LocalResult | null>(null);
+    const [fileWarnings, setFileWarnings] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(false);
-    const [loadingStep, setLoadingStep] = useState(0);
     const [error, setError] = useState('');
     
     const [latexCode, setLatexCode] = useState<string>('');
@@ -38,7 +53,6 @@ const AiTailorPage: React.FC = () => {
     const [isDragging, setIsDragging] = useState(false);
     
     const [isCompiling, setIsCompiling] = useState(false);
-    const [metrics, setMetrics] = useState<{ score: number, keywords: string[] } | null>(null);
     const [savedResumes, setSavedResumes] = useState<any[]>([]);
     const [selectedResumeId, setSelectedResumeId] = useState<string>('');
     const [autoSelectFeedback, setAutoSelectFeedback] = useState<{name: string, reason: string} | null>(null);
@@ -82,22 +96,34 @@ const AiTailorPage: React.FC = () => {
         const fetchMasterResumes = async () => {
             try {
                 const { data: { session } } = await supabase.auth.getSession();
-                if (!session) return;
+                if (!session) {
+                    setV2(false);
+                    return;
+                }
+                const capabilities = await axios.get(API_BASE_URL + '/api/tailor/capabilities')
+                    .catch((err) => {
+                        if (err.response?.status === 404) return { data: { v2_enabled: false, extended_formats: false } };
+                        throw err;
+                    });
+                const local = capabilities.data.v2_enabled === true;
+                setV2(local);
+                if (local) setTemplateName("one_column");
+                setExtendedFormats(capabilities.data.extended_formats === true);
                 const res = await axios.get(`${API_BASE_URL}/api/profile/resume`, {
                     headers: { Authorization: `Bearer ${session.access_token}` }
                 });
                 if (res.data.resumes && res.data.resumes.length > 0) {
                     setSavedResumes(res.data.resumes);
-                    if (res.data.resumes.length > 1) {
+                    if (!local && res.data.resumes.length > 1) {
                         setSelectedResumeId('auto');
                         setResumeText(''); // Auto mode doesn't need to preview a specific text
-                    } else {
+                    } else if (res.data.resumes.length === 1) {
                         setSelectedResumeId(res.data.resumes[0].id);
                         setResumeText(res.data.resumes[0].resume_text);
                     }
                 }
             } catch (err) {
-                console.error("Failed to load master resumes", err);
+                setError("Could not load tailoring options. Refresh to try again.");
             }
         };
         fetchMasterResumes();
@@ -106,6 +132,7 @@ const AiTailorPage: React.FC = () => {
     const handleResumeSelection = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const id = e.target.value;
         setSelectedResumeId(id);
+        setFileWarnings([]);
         if (id === 'auto') {
             setResumeText(''); // Handled dynamically
         } else if (id) {
@@ -133,7 +160,10 @@ const AiTailorPage: React.FC = () => {
         if (file && (file.type === "application/json" || file.type === "text/plain")) {
             const reader = new FileReader();
             reader.onload = (event) => {
-                if (event.target?.result) setResumeText(event.target.result as string);
+                if (event.target?.result) {
+                    setResumeText(event.target.result as string);
+                    setFileWarnings([]);
+                }
             };
             reader.readAsText(file);
         } else if (file && file.type === "application/pdf") {
@@ -141,15 +171,6 @@ const AiTailorPage: React.FC = () => {
         } else {
             showToast('Please drop a valid .txt or .json file, or use the Upload PDF button.', 'warning');
         }
-    };
-
-    // --- FAKE SMART METRICS LOGIC ---
-    const calculateMetrics = (jd: string) => {
-        const words = jd.split(/\s+/).filter(w => w.length > 5).slice(0, 5);
-        setMetrics({
-            score: Math.floor(Math.random() * (98 - 85 + 1)) + 85, 
-            keywords: [...new Set(words)]
-        });
     };
 
     // --- MAIN API CALL WITH TOLL PLAZA ---
@@ -166,13 +187,12 @@ const AiTailorPage: React.FC = () => {
 
         setIsLoading(true);
         setError('');
+        setResult(null);
+        setApprovedRequest(null);
         setLatexCode('');
         setPdfData(null);
-        setMetrics(null);
         setAutoSelectFeedback(null);
-        setLoadingStep(0);
 
-        let stepInterval: any = null;
 
         try {
             // 🛑 TOLL PLAZA CHECK 1: User Logged in hai?
@@ -192,7 +212,7 @@ const AiTailorPage: React.FC = () => {
                 'Content-Type': 'application/json'
             };
 
-            if (selectedResumeId === 'auto' && savedResumes.length > 1) {
+            if (!v2 && selectedResumeId === 'auto' && savedResumes.length > 1) {
                 try {
                     const selectRes = await axios.post(`${API_BASE_URL}/api/ai/select-best-resume`, {
                         resumes: savedResumes.map(r => ({ id: r.id, title: r.resume_name, content: r.resume_text })),
@@ -224,16 +244,11 @@ const AiTailorPage: React.FC = () => {
                 return;
             }
 
-            // ✅ Start Loading Animation
-            stepInterval = setInterval(() => {
-                setLoadingStep(prev => prev < 3 ? prev + 1 : prev);
-            }, 4000);
-
             const payload = { 
-                resume_text: finalResumeText, 
+                ...(v2 && selectedResumeId ? { resume_id: selectedResumeId, profile_version: versions[selectedResumeId] } : { resume_text: finalResumeText }),
                 job_description: jobDescription,
                 template_name: templateName,
-                ai_model: aiModel
+                ...(v2 ? { local_only: true } : { ai_model: aiModel })
             };
             
             // ✅ API CALL WITH HEADERS
@@ -241,18 +256,29 @@ const AiTailorPage: React.FC = () => {
                 headers
             });
             
-            if (stepInterval) clearInterval(stepInterval); 
             
-            if (response.data && response.data.latex_code && response.data.pdf_base64) {
+            if (v2 && response.data?.mode) {
+                setResult(response.data);
+                if (response.data.mode === 'local') {
+                    setApprovedRequest({
+                        ...payload,
+                        ...(response.data.profile_version ? { profile_version: response.data.profile_version } : {}),
+                    });
+                }
+                if (response.data.resume_id && response.data.profile_version) {
+                    setVersions(current => ({ ...current, [response.data.resume_id]: response.data.profile_version }));
+                }
+                setLatexCode(response.data.latex_code || '');
+                setPdfData(response.data.pdf_base64 || null);
+                setIsLoading(false);
+            } else if (response.data && response.data.latex_code && response.data.pdf_base64) {
                 setLatexCode(response.data.latex_code);
                 setPdfData(response.data.pdf_base64);
-                calculateMetrics(jobDescription);
                 setIsLoading(false);
             } else {
                 throw new Error("Invalid response format received from server.");
             }
         } catch (err: any) {
-            if (stepInterval) clearInterval(stepInterval);
             console.error("Error tailoring resume:", err);
             
             // ✅ HANDLE EMPTY TOKENS OR EXPIRED SESSIONS (401/402/403)
@@ -343,6 +369,43 @@ const AiTailorPage: React.FC = () => {
     };
 
     // --- DOWNLOAD HANDLERS ---
+    React.useEffect(() => {
+        if (!pdfData) {
+            setPreviewUrl(null);
+            return;
+        }
+        const bytes = Uint8Array.from(atob(pdfData), character => character.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        setPreviewUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [pdfData]);
+
+    const handleDownloadDocx = async () => {
+        if (!approvedRequest) return;
+        setIsExportingDocx(true);
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) throw new Error('Log in to export this resume.');
+            const response = await axios.post(API_BASE_URL + '/api/ai/tailor',
+                { ...approvedRequest, export_format: 'docx' },
+                { headers: { Authorization: 'Bearer ' + session.access_token } });
+            if (!response.data.docx_base64) throw new Error('The DOCX export needs review.');
+            const bytes = Uint8Array.from(atob(response.data.docx_base64), character => character.charCodeAt(0));
+            const url = URL.createObjectURL(new Blob([bytes], {
+                type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            }));
+            const download = document.createElement('a');
+            download.href = url;
+            download.download = 'tailored-resume.docx';
+            download.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (err: any) {
+            showToast(err.response?.data?.detail || err.message || 'DOCX export failed.', 'error');
+        } finally {
+            setIsExportingDocx(false);
+        }
+    };
+
     const handleDownloadPdf = () => {
         if (!pdfData) return;
         const byteCharacters = atob(pdfData);
@@ -379,7 +442,7 @@ const AiTailorPage: React.FC = () => {
                     <h1 className="tool-header-title">Resume Tailor</h1>
                     <p className="tool-header-subtitle">Instantly align your resume with any job description. Precision matters.</p>
                     <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'center', zIndex: 10 }}>
-                        <ModelSelector selectedModel={aiModel} onModelChange={setAiModel} />
+                        {v2 === false && <ModelSelector selectedModel={aiModel} onModelChange={setAiModel} />}
                     </div>
                 </div>
 
@@ -390,7 +453,11 @@ const AiTailorPage: React.FC = () => {
                                 <FileText size={22} color="#67e8f9" /> Your Resume
                             </h2>
                             {!selectedResumeId && (
-                                <PdfUploadButton onTextExtracted={(text) => setResumeText(text)} disabled={isLoading} />
+                                <PdfUploadButton structured={v2 === true} extended={extendedFormats} disabled={isLoading || v2 === null}
+                                    onTextExtracted={(text, warnings) => {
+                                        setResumeText(text);
+                                        setFileWarnings(warnings || []);
+                                    }} />
                             )}
                         </div>
                         
@@ -404,7 +471,7 @@ const AiTailorPage: React.FC = () => {
                                     disabled={isLoading}
                                     style={{ width: '100%', padding: '0.8rem', backgroundColor: 'rgba(15, 23, 42, 0.6)', color: 'white', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
                                 >
-                                    {savedResumes.length > 1 && (
+                                    {!v2 && savedResumes.length > 1 && (
                                         <option value="auto">🤖 Auto-Select Best Resume</option>
                                     )}
                                     {savedResumes.map(r => (
@@ -425,13 +492,13 @@ const AiTailorPage: React.FC = () => {
                             <div style={{ padding: '2rem', textAlign: 'center', backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid #10b981', borderRadius: '12px', flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', marginTop: '1rem' }}>
                                 <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>✅</div>
                                 <h3 style={{ color: '#10b981', margin: '0 0 10px 0' }}>Using Saved Resume</h3>
-                                <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: 0 }}>This resume will be sent to the AI automatically.</p>
+                                <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: 0 }}>{v2 ? "This resume will be matched locally." : "This resume will be sent to AI."}</p>
                             </div>
                         ) : (
                             <textarea
                                 className={`premium-textarea drop-zone ${isDragging ? 'drag-active' : ''}`}
                                 value={resumeText}
-                                onChange={(e) => setResumeText(e.target.value)}
+                                onChange={(e) => { setResumeText(e.target.value); setFileWarnings([]); }}
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
@@ -479,7 +546,7 @@ const AiTailorPage: React.FC = () => {
                     <button 
                         className="btn-premium pulse-glow massive-btn" 
                         onClick={handleTailorResume} 
-                        disabled={isLoading || !jobDescription.trim()}
+                        disabled={v2 === null || isLoading || fileWarnings.length > 0 || !jobDescription.trim()}
                         style={{ padding: '1.2rem 3rem', fontSize: '1.2rem', borderRadius: '50px' }}
                     >
                         {isLoading ? 'Processing Pipeline...' : 'Tailor My Resume 🚀'}
@@ -497,35 +564,49 @@ const AiTailorPage: React.FC = () => {
                     </div>
                 )}
 
+                {fileWarnings.length > 0 && (
+                    <div role="alert">
+                        <p>Correct the imported text before tailoring.</p>
+                        <ul>{fileWarnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
+                    </div>
+                )}
+                {result && (
+                    <section className="panel glass-panel" aria-label="Evidence report">
+                        <h2>{result.mode === 'local' ? 'Local optimization' : 'Review required'}</h2>
+                        {result.profile_version && <p>Profile revision {result.profile_version}</p>}
+                        {result.report && result.report.required_total > 0 && (
+                            <p>{result.report.supported_by_profile} of {result.report.required_total} required qualifications supported by the profile</p>
+                        )}
+                        {result.report && (result.report.requirements.length > 0 ?
+                            <ul>{result.report.requirements.map(({ requirement, status, source_id, phrase, source_text }) => (
+                                <li key={requirement.id}>
+                                    <strong>{requirement.term}</strong> ({requirement.priority}) ? {status}
+                                    {phrase && source_id && <span> ? ?{phrase}? ({source_id})</span>}
+                                    <div>{requirement.excerpt}</div>
+                                    {source_text && <blockquote>{source_text}</blockquote>}
+                                </li>
+                            ))}</ul> : <p>Insufficient JD detail.</p>)}
+                        {result.changes.map((change, i) => <p key={i}>{change}</p>)}
+                        {result.warnings.map((warning, i) => {
+                            const field = result.review_fields?.find(item =>
+                                warning.startsWith(item.id + ':') || warning.startsWith(item.source_path + ':'));
+                            return <p key={i}>{warning} {field && <q>{field.text}</q>}</p>;
+                        })}
+                        <p>No app credits charged.</p>
+                        {extendedFormats && approvedRequest && (
+                            <button className="btn-outline" onClick={handleDownloadDocx} disabled={isExportingDocx}>
+                                {isExportingDocx ? 'Preparing DOCX?' : 'Download DOCX'}
+                            </button>
+                        )}
+                    </section>
+                )}
+
                 {(isLoading || latexCode || pdfData) && (
                     <div className="output-section">
                         {isLoading ? (
-                            <AiLoadingState steps={loadingSteps} currentStep={loadingStep} accentColor="var(--accent-cyan)" />
+                            <p role="status">Preparing your resume...</p>
                         ) : (
                             <div className="results-wrapper">
-                                {metrics && (
-                                    <div className="metrics-panel glass-card-premium" style={{ marginBottom: '2rem' }}>
-                                        <div className="metrics-grid">
-                                            <div className="metric-item">
-                                                <h4>Estimated ATS Match</h4>
-                                                <div className="score-circle">
-                                                    <span className="score-text">{metrics.score}%</span>
-                                                </div>
-                                            </div>
-                                            <div className="metric-item keywords-item">
-                                                <h4>Keywords Injected</h4>
-                                                <div className="pills-container">
-                                                    {metrics.keywords.map((kw, i) => <span key={i} className="glow-pill">{kw.replace(/[^a-zA-Z]/g, '')}</span>)}
-                                                </div>
-                                            </div>
-                                            <div className="metric-item">
-                                                <h4>Action Verbs</h4>
-                                                <div className="verb-text" style={{ color: 'var(--text-secondary)' }}>Upgraded weak verbs to match JD tone.</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-
                                 <div className="tailor-output-grid">
                                     <div className="panel output-panel glass-card-premium">
                                         <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
@@ -553,7 +634,7 @@ const AiTailorPage: React.FC = () => {
                                         </div>
                                         <textarea 
                                             value={latexCode} 
-                                            onChange={(e) => setLatexCode(e.target.value)}
+                                            onChange={(e) => { setLatexCode(e.target.value); setResult(null); setApprovedRequest(null); }}
                                             className="code-viewer-premium"
                                             spellCheck={false}
                                         />
@@ -567,9 +648,9 @@ const AiTailorPage: React.FC = () => {
                                             </button>
                                         </div>
                                         <div className="pdf-viewer-container-premium">
-                                            {pdfData ? (
+                                            {previewUrl ? (
                                                 <object 
-                                                    data={URL.createObjectURL(new Blob([new Uint8Array(atob(pdfData).split('').map(c => c.charCodeAt(0)))], { type: 'application/pdf' }))} 
+                                                    data={previewUrl}
                                                     type="application/pdf" 
                                                     className="pdf-preview-object" 
                                                     aria-label="Tailored Resume Preview"

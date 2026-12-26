@@ -1,11 +1,14 @@
 import React, { useRef, useState } from 'react';
 import axios from 'axios';
+import { supabase } from '../supabaseClient';
 import { useToast } from './Toast';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
 
 interface PdfUploadButtonProps {
-    onTextExtracted: (text: string) => void;
+    onTextExtracted: (text: string, warnings?: string[]) => void;
+    structured?: boolean;
+    extended?: boolean;
     disabled?: boolean;
 }
 
@@ -15,7 +18,7 @@ interface PdfUploadButtonProps {
  * 
  * Usage: <PdfUploadButton onTextExtracted={(text) => setResumeText(text)} />
  */
-const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disabled = false }) => {
+const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disabled = false, structured = false, extended = false }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
     const { showToast } = useToast();
@@ -30,15 +33,16 @@ const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disa
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Validate file type
-        if (!file.name.toLowerCase().endsWith('.pdf')) {
-            showToast('Please select a PDF file.', 'warning');
+        const allowed = extended ? /\.(pdf|txt|json|docx|tex)$/i : structured ? /\.(pdf|txt|json)$/i : /\.pdf$/i;
+        if (!allowed.test(file.name)) {
+            showToast('Choose one of the supported file formats.', 'warning');
             return;
         }
 
         // Validate file size (5MB)
-        if (file.size > 5 * 1024 * 1024) {
-            showToast('File is too large. Maximum size is 5MB.', 'warning');
+        const maxMb = structured ? 10 : 5;
+        if (file.size > maxMb * 1024 * 1024) {
+            showToast('File exceeds the ' + maxMb + ' MB limit.', 'warning');
             return;
         }
 
@@ -47,6 +51,19 @@ const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disa
         try {
             const formData = new FormData();
             formData.append('file', file);
+
+            if (structured) {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (!session) throw new Error('Log in to import a resume.');
+                const result = await axios.post(API_BASE_URL + '/api/tailor/import', formData, {
+                    headers: { Authorization: 'Bearer ' + session.access_token },
+                    timeout: 15000,
+                });
+                const source = result.data.source;
+                onTextExtracted(typeof source === 'string' ? source : JSON.stringify(source, null, 2),
+                    result.data.warnings || []);
+                return;
+            }
 
             const response = await axios.post(`${API_BASE_URL}/api/upload-pdf`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
@@ -77,7 +94,7 @@ const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disa
             <input
                 type="file"
                 ref={fileInputRef}
-                accept=".pdf"
+                accept={extended ? ".pdf,.txt,.json,.docx,.tex" : structured ? ".pdf,.txt,.json" : ".pdf"}
                 onChange={handleFileChange}
                 style={{ display: 'none' }}
             />
@@ -114,7 +131,7 @@ const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disa
                         Extracting...
                     </>
                 ) : (
-                    <>📄 Upload PDF</>
+                    <>📄 {structured ? "Import resume" : "Upload PDF"}</>
                 )}
             </button>
         </>

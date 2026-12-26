@@ -1,9 +1,13 @@
 import os
 import json
+from app.services.tailor import telemetry
 import subprocess
 import uuid
 import re
 import tempfile
+from pathlib import Path
+from threading import BoundedSemaphore
+from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader
 
 from app.services.latex_validator import validate_and_fix_latex
@@ -107,6 +111,9 @@ def safe_url(url) -> str:
     return url.replace('%', r'\%').replace('#', r'\#')
 
 
+PREVIEW_COMPILERS = BoundedSemaphore(2)
+
+
 class ResumeGenerator:
     def __init__(self, template_dir=None):
         if template_dir is None:
@@ -126,12 +133,55 @@ class ResumeGenerator:
         self.env.filters['escape_tex'] = escape_latex
         self.env.filters['safe_tex'] = safe_latex
         self.env.filters['safe_url'] = safe_url
+        self.env.filters['email_target'] = lambda value: value
 
         self.temp_dir = os.path.join(tempfile.gettempdir(), "resume_generator")
         os.makedirs(self.temp_dir, exist_ok=True)
 
         # Using Tectonic which must be installed in the system PATH
         self.compiler_cmd = "tectonic"
+
+    def render_preview(self, template_name: str, data: dict, *, compact=False, prewarm=False):
+        """Compile structured text with bounded, offline Tectonic execution."""
+        def plain(text):
+            if not isinstance(text, str):
+                return text
+            return r"\textbackslash{}".join(piece.translate(_LATEX_ESCAPE_TABLE) for piece in text.split("\\"))
+
+        def url_target(value):
+            if not value:
+                return ""
+            url = value if re.match(r"^https?://", value, re.I) else f"https://{value}"
+            return quote(url, safe=":/?=@+.-").replace("%", r"\%")
+
+        environment = self.env.overlay()
+        environment.filters = {**self.env.filters, "escape_tex": plain, "safe_tex": plain,
+                               "safe_url": url_target, "email_target": plain}
+        template = environment.get_template(f"{template_name}/{template_name}.tex")
+        source = template.render(resume_data=data)
+        if compact:
+            source = source.replace(
+                r"\begin{document}", r"\begin{document}" + "\n" + r"\setlength{\parskip}{0pt}"
+                + "\n" + r"\setlist{itemsep=0pt,topsep=2pt}", 1
+            )
+        if not PREVIEW_COMPILERS.acquire(timeout=2):
+            raise RuntimeError("The PDF compiler is busy.")
+        try:
+            return self._compile_preview(source, prewarm)
+        finally:
+            PREVIEW_COMPILERS.release()
+
+    def _compile_preview(self, source, prewarm):
+        with tempfile.TemporaryDirectory(prefix="tailor-preview-") as directory:
+            path = Path(directory)
+            (path / "resume.tex").write_text(source, encoding="utf-8")
+            telemetry.count("renders")
+            command = [self.compiler_cmd, "--untrusted"]
+            if not prewarm:
+                command.append("--only-cached")
+            subprocess.run([*command, "resume.tex"], check=True, capture_output=True,
+                           cwd=path, timeout=120 if prewarm else 10)
+            return source, (path / "resume.pdf").read_bytes()
 
     def generate(self, template_name: str, data: dict):
         session_id = str(uuid.uuid4())
@@ -155,6 +205,7 @@ class ResumeGenerator:
         cmd = [self.compiler_cmd, "resume.tex"]
         
         def run_compiler():
+            telemetry.count("renders")
             subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=output_dir)
 
         try:
@@ -186,8 +237,9 @@ class ResumeGenerator:
                     raise RuntimeError(f"LaTeX Error (After Cache Wipe): {retry_e.stderr or retry_e.stdout}")
             else:
                 print("--- ❌ LATEX COMPILATION FAILED ---")
-                print("STDOUT:", e.stdout)
-                print("STDERR:", e.stderr)
+                if telemetry.active.get() is None:
+                    print("STDOUT:", e.stdout)
+                    print("STDERR:", e.stderr)
                 raise RuntimeError(f"LaTeX Error: {err_output}")
         except FileNotFoundError:
             raise RuntimeError("Tectonic is not installed or not in system PATH.")

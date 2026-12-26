@@ -3,6 +3,7 @@ import axios from 'axios';
 import { supabase } from '../supabaseClient';
 import { FaUpload, FaSave, FaCheck, FaTrash, FaEdit, FaPlus, FaFileAlt } from 'react-icons/fa';
 import './ToolPages.css';
+import PdfUploadButton from '../components/PdfUploadButton';
 import { useToast } from '../components/Toast';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000';
@@ -17,6 +18,9 @@ interface SavedResume {
 const ResumeVaultPage: React.FC = () => {
     const { showToast } = useToast();
     const [resumes, setResumes] = useState<SavedResume[]>([]);
+    const [structuredImport, setStructuredImport] = useState(false);
+    const [extendedFormats, setExtendedFormats] = useState(false);
+    const [importWarnings, setImportWarnings] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     
@@ -30,6 +34,12 @@ const ResumeVaultPage: React.FC = () => {
 
     useEffect(() => {
         fetchResumes();
+        axios.get(API_BASE_URL + '/api/tailor/capabilities')
+            .then(({ data }) => {
+                setStructuredImport(data.v2_enabled === true);
+                setExtendedFormats(data.extended_formats === true);
+            })
+            .catch(() => setStructuredImport(false));
     }, []);
 
     const fetchResumes = async () => {
@@ -147,6 +157,7 @@ const ResumeVaultPage: React.FC = () => {
     };
 
     const resetEditor = () => {
+        setImportWarnings([]);
         setCurrentId(null);
         setCurrentName('');
         setCurrentText('');
@@ -230,7 +241,12 @@ const ResumeVaultPage: React.FC = () => {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                                 <label style={{ color: '#94a3b8' }}>Resume Content (Text or LaTeX)</label>
                                 
-                                <div>
+                                {structuredImport ? (
+                                    <PdfUploadButton structured extended={extendedFormats} disabled={isSaving} onTextExtracted={(text, warnings) => {
+                                        setCurrentText(text);
+                                        setImportWarnings(warnings || []);
+                                    }} />
+                                ) : <div>
                                     <input 
                                         type="file" 
                                         accept=".pdf" 
@@ -246,14 +262,20 @@ const ResumeVaultPage: React.FC = () => {
                                     >
                                         <FaUpload /> {isSaving ? 'Extracting...' : 'Upload PDF'}
                                     </button>
-                                </div>
+                                </div>}
                             </div>
+                            {importWarnings.length > 0 && (
+                                <div role="alert">
+                                    <p>Review and correct these import fields before saving.</p>
+                                    <ul>{importWarnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
+                                </div>
+                            )}
                             <textarea
                                 className="premium-textarea"
                                 style={{ minHeight: '300px', resize: 'vertical' }}
                                 placeholder="Paste your resume content here..."
                                 value={currentText}
-                                onChange={(e) => setCurrentText(e.target.value)}
+                                onChange={(e) => { setCurrentText(e.target.value); setImportWarnings([]); }}
                                 disabled={isSaving}
                             />
                         </div>
@@ -262,7 +284,7 @@ const ResumeVaultPage: React.FC = () => {
                             <button className="glass-button" onClick={() => setIsEditing(false)} disabled={isSaving}>
                                 Cancel
                             </button>
-                            <button className="btn-premium pulse-glow" onClick={handleSaveResume} disabled={isSaving || !currentName || !currentText}>
+                            <button className="btn-premium pulse-glow" onClick={handleSaveResume} disabled={isSaving || importWarnings.length > 0 || !currentName || !currentText}>
                                 {isSaving ? 'Saving...' : 'Save to Vault'}
                             </button>
                         </div>
