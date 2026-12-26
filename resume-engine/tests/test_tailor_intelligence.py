@@ -163,3 +163,9 @@ def test_contribution_scope():
     for bad in ("Led REST API development using Spring Boot.", "Built REST APIs using Spring Boot.",
                 "Contributed to REST API development using Kafka.", "Managed REST API development."):
         assert not approved_text(source, bad)
+
+def test_tool_first_requires_an_existing_completed_action():
+    assert approved_text("Automated testing using Python.", "Used Python to automate testing.")
+    assert not approved_text("Automated testing using Python.", "Used Python to automate deployments.")
+    assert not approved_text("Automated testing using Python.", "Used Go to automate testing.")
+    assert not approved_text("Used Python to automate testing.", "Automated testing using Python.")

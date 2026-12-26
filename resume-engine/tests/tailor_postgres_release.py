@@ -85,6 +85,30 @@ def verify():
             assert transition(resumed, "dispatch") == "dispatched"
             assert transition(resumed, "fail", {"reason":"provider"}) == "failed"
             assert claim("c", "after-dispatch")["status"] == "failed"
+            invalid = claim("d")
+            assert transition(invalid, "hold") == "held"
+            assert transition(invalid, "dispatch") == "dispatched"
+            assert transition(invalid, "fail", {"reason":"validation"}) == "failed"
+            assert claim("d","invalid")["failure_reason"] == "validation"
+            interrupted = claim("e")
+            sql(f"UPDATE tailor_jobs SET lease_until=now()-interval '1 second' WHERE id='{interrupted['job_id']}'")
+            assert claim("e","resume")["status"] == "claimed"
+            assert transition(interrupted, "hold") == "unavailable"
+            checkpoint = claim("f")
+            assert transition(checkpoint, "hold") == "held"
+            assert transition(checkpoint, "dispatch") == "dispatched"
+            jid, lease = checkpoint["job_id"], checkpoint["lease_token"]
+            approved = json.dumps(result["verified_edits"])
+            assert sql(f"SELECT checkpoint_tailor_edits('{OWNER}','{jid}','{lease}','{approved}')") == "t"
+            assert transition(checkpoint, "fail") == "unavailable"
+            assert claim("f","rerender")["status"] == "joined"
+            assert json.loads(sql(f"SELECT tailor_render_checkpoint('{OWNER}','{jid}')"))["edits"] == result["verified_edits"]
+            assert transition(checkpoint, "verified_ready", result) == "ready"
+            assert claim("f","ready")["status"] == "ready"
+            sql(f"UPDATE tailor_jobs SET result_expires_at=now()-interval '1 second' WHERE id='{jid}'")
+            assert claim("f","expired")["status"] == "expired"
+            assert transition(checkpoint,"fail") == "unavailable"
+            assert sql("SELECT count(*) FROM tailor_billing_events") == "2"
         print("PASS: 20 claims, 2 competing holds, 8 finalizations, exactly one debit")
     finally:
         docker("stop", "--timeout", "3", container)

@@ -126,6 +126,18 @@ def clauses(text):
     return [part.strip() for part in BOUNDARY.split(text.strip()) if part.strip()]
 
 
+def proposed_claim(text):
+    # A completed action can support a tool-purpose description. The reverse
+    # direction could turn a goal into a delivered result.
+    tool = re.fullmatch(r"used ([\w.+# -]{1,60}) to (automate|implement|test|design|develop|document|monitor|maintain) (.+)",
+                        canonical(text))
+    if tool:
+        instrument, action, obj = tool.groups()
+        past = action + ("d" if action.endswith("e") else "ed")
+        return claim(f"{past} {obj} using {instrument}")
+    return claim(text)
+
+
 def verdict(sources, candidate):
     if UNSAFE.search(candidate) or not candidate.strip() or any(UNSAFE.search(s) for s in sources):
         return "rejected"
@@ -143,7 +155,7 @@ def verdict(sources, candidate):
             return "uncertain"
     pool = [(part, claim(part)) for part in originals]
     for part in proposed:
-        frame = claim(part)
+        frame = proposed_claim(part)
         ranked = sorted(pool, key=lambda pair: similarity(pair[0], part), reverse=True)
         match = next((pair for pair in ranked if canonical(pair[0]) == canonical(part)
                       or (frame and pair[1] == frame)), None)
