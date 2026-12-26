@@ -24,3 +24,19 @@ def test_real_preview_does_not_lose_content():
         assert expected in text
     assert text.index("reduced latency by 35%") < text.index("Maintained project documentation.")
     assert "Kafka" not in text
+
+
+@pytest.mark.skipif(not shutil.which("tectonic"), reason="This check requires cached Tectonic templates")
+@pytest.mark.parametrize("template", ["base_template", "classic", "elegant", "modern_line", "one_column", "professional"])
+def test_export_verifies_either_header_order(template):
+    from app.generator import ResumeGenerator
+    from app.services.tailor.export_checks import check_pdf
+
+    approved = {
+        "personal_info": {"fullName": "Synthetic Candidate", "email": "fixture@example.com"},
+        "experience": [{"role": "Engineer", "company": "Example Employer", "startDate": "2021",
+                        "endDate": "2024", "descriptionPoints": ["Reduced response time by 35%."]}],
+        "projects": [{"name": "Example Project", "descriptionPoints": ["Built REST APIs using Java."]}],
+    }
+    _, pdf = ResumeGenerator().render_preview(template, approved)
+    assert check_pdf(pdf, approved)[2] == []

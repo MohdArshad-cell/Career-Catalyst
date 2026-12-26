@@ -19,7 +19,7 @@ Paths under `app/`, `migrations/` and `tests/` are relative to `resume-engine/`.
 |---|---|---|
 | JD and evidence | `app/services/tailor/industry_terms_v2.json` | `app/services/tailor/requirements.py`, `matching.py`, `contracts.py`, `planner.py`, `validation.py` |
 | Staging and exports | `app/services/tailor/staging.py`, `migrations/003_tailor_result_expiry.sql`, `migrations/004_tailor_rewrite_checkpoint.sql`, `tailor.env.example` | `app/main.py`, `app/services/tailor/local.py`, `orchestrator.py`, `quota.py`, `rewrite.py`, `export_checks.py`, `Dockerfile` |
-| Evaluation and tests | `tests/fixtures/tailor/synthetic_pairs.jsonl`, `tests/test_tailor_completion.py` | `app/services/evaluate_service.py`, `tests/tailor_release_evaluation.py`, `tests/test_evaluate_service.py`, `tests/test_tailor_edits.py`, `tests/test_tailor_quota.py`, `tests/test_tailor_transactions.cjs` |
+| Evaluation and tests | `tests/fixtures/tailor/synthetic_pairs.jsonl`, `tests/test_tailor_completion.py` | `app/services/evaluate_service.py`, `tests/tailor_release_evaluation.py`, `tests/test_evaluate_service.py`, `tests/test_tailor_edits.py`, `tests/test_tailor_preview.py`, `tests/test_tailor_quota.py`, `tests/test_tailor_transactions.cjs` |
 | Frontend | | `frontend/package.json`, `frontend/src/setupTests.ts`, `frontend/src/App.test.tsx`, `frontend/src/pages/AiTailorPage.tsx`, `frontend/src/pages/ResumeEvaluator.tsx` |
 | Documentation | `TAILOR_COMPLETION_REPORT.md` | |
 
@@ -27,7 +27,7 @@ Paths under `app/`, `migrations/` and `tests/` are relative to `resume-engine/`.
 
 The synthetic suite contains 100 controlled resume/JD pairs. Seventy development cases were run and 30 held-out cases were reserved. Against the same development cases, the prior implementation identified 19% of the labeled supported qualifications and the completion implementation identified 100%. Reported support precision was 100% on these controlled cases for both. In five local passes per version, median analysis moved from 0.213 ms to 0.352 ms and p95 moved from 0.435 ms to 0.624 ms. These times cover ingestion, JD extraction and matching, without network, database or rendering. The fixtures are intentionally structured and do not replace manually labeled cases or independent recruiter review.
 
-Synthetic provider tests check one transport attempt through provider error responses. Job integration tests check replay, credit and checkpoint transitions against disposable PostgreSQL and fake Redis. No live Gemini quota was used. Provider model availability and comparative quality, actual warm generation time, and production traffic remain unmeasured.
+Real PDF regressions verify employer and title order and bullet attribution in all six supplied templates. Synthetic provider tests check one transport attempt through provider error responses. Job integration tests check replay, credit and checkpoint transitions against disposable PostgreSQL and fake Redis. No live Gemini quota was used. Provider model availability and comparative quality, actual warm generation time, and production traffic remain unmeasured.
 
 ## Staging migration and configuration
 

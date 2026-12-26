@@ -68,13 +68,18 @@ def check_pdf(pdf, resume):
     for number, job in enumerate(resume.get("experience") or [], start=1):
         company = normalize(job.get("company") or "")
         role = normalize(job.get("role") or "")
-        start = experience.find(company, position) if company else -1
-        title = experience.find(role, start + len(company)) if role and start >= 0 else -1
-        if start < 0 or title < 0:
+        metadata = [re.escape(normalize(job[field])) for field in ("startDate", "endDate", "location")
+                    if job.get(field)]
+        separators = [r"[\s,|\-]"] + metadata
+        gap = "(?:" + "|".join(separators) + ")+"
+        employer, title = re.escape(company), re.escape(role)
+        header = (re.compile(r"(?<!\w)(?:" + employer + gap + title + "|" + title + gap + employer + r")(?!\w)")
+                  .search(experience, position)) if company and role else None
+        if not header:
             issues.append(f"Experience entry {number}: Employer or title could not be recovered in order.")
             continue
-        position = title + len(role)
-        entries.append((number, job, start))
+        position = header.end()
+        entries.append((number, job, header.start()))
 
     for index, (number, job, start) in enumerate(entries):
         end = entries[index + 1][2] if index + 1 < len(entries) else len(experience)
