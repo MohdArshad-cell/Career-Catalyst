@@ -24,6 +24,7 @@ interface LocalResult {
     mode: 'local' | 'review_required' | 'ai_verified';
     charged_credits?: number;
     fallback_reason?: string;
+    restored?: Record<string, string>;
     verified_edits?: { id: string; original: string; text: string }[];
     report?: {
         required_total: number;
@@ -47,6 +48,8 @@ const AiTailorPage: React.FC = () => {
 
     const [resumeText, setResumeText] = useState('');
     const [jobDescription, setJobDescription] = useState('');
+    const [originalPages, setOriginalPages] = useState<number>();
+    const [layoutMode, setLayoutMode] = useState('preserve');
     const [templateName, setTemplateName] = useState('modern_line');
     const [aiModel, setAiModel] = useState('gemini-4-hydrogen');
     const [aiAvailable, setAiAvailable] = useState(false);
@@ -157,12 +160,12 @@ const AiTailorPage: React.FC = () => {
         setLatexCode('');
         setPdfData(null);
         setFollowUpAnswer('');
-    }, [selectedResumeId, resumeText, jobDescription, templateName]);
+    }, [selectedResumeId, resumeText, jobDescription, templateName, layoutMode]);
 
     const handleResumeSelection = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const id = e.target.value;
         setSelectedResumeId(id);
-        setFileWarnings([]);
+        setFileWarnings([]); setOriginalPages(undefined);
         if (id === 'auto') {
             setResumeText(''); // Handled dynamically
         } else if (id) {
@@ -192,7 +195,7 @@ const AiTailorPage: React.FC = () => {
             reader.onload = (event) => {
                 if (event.target?.result) {
                     setResumeText(event.target.result as string);
-                    setFileWarnings([]);
+                    setFileWarnings([]); setOriginalPages(undefined);
                 }
             };
             reader.readAsText(file);
@@ -280,7 +283,7 @@ const AiTailorPage: React.FC = () => {
                 ...(v2 && selectedResumeId ? { resume_id: selectedResumeId, profile_version: versions[selectedResumeId] } : { resume_text: finalResumeText }),
                 job_description: jobDescription,
                 template_name: templateName,
-                ...(v2 ? { local_only: !aiConsent, processing_consent: aiConsent } : { ai_model: aiModel })
+                ...(v2 ? { layout_mode: layoutMode, original_pages: originalPages, local_only: !aiConsent, processing_consent: aiConsent } : { ai_model: aiModel })
             };
             
             // ✅ API CALL WITH HEADERS
@@ -539,7 +542,8 @@ const AiTailorPage: React.FC = () => {
                             </h2>
                             {!selectedResumeId && (
                                 <PdfUploadButton structured={v2 === true} extended={extendedFormats} disabled={isLoading || v2 === null}
-                                    onTextExtracted={(text, warnings) => {
+                                    onTextExtracted={(text, warnings, pages) => {
+                                        setOriginalPages(pages);
                                         setResumeText(text);
                                         setFileWarnings(warnings || []);
                                     }} />
@@ -583,7 +587,7 @@ const AiTailorPage: React.FC = () => {
                             <textarea
                                 className={`premium-textarea drop-zone ${isDragging ? 'drag-active' : ''}`}
                                 value={resumeText}
-                                onChange={(e) => { setResumeText(e.target.value); setFileWarnings([]); }}
+                                onChange={(e) => { setResumeText(e.target.value); setFileWarnings([]); setOriginalPages(undefined); }}
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
@@ -609,6 +613,7 @@ const AiTailorPage: React.FC = () => {
                                     onChange={(e) => setTemplateName(e.target.value)}
                                     disabled={isLoading}
                                 >
+                                    {v2 && <option value="base_template">Base</option>}
                                     <option value="modern_line" style={{ color: 'black' }}>Modern Line</option>
                                     <option value="classic" style={{ color: 'black' }}>Classic</option>
                                     <option value="professional" style={{ color: 'black' }}>Professional</option>
@@ -617,6 +622,17 @@ const AiTailorPage: React.FC = () => {
                                 </select>
                             </div>
                         </div>
+                        {v2 && (
+                            <label>Layout
+                                <select className="premium-select" value={layoutMode} disabled={isLoading}
+                                    onChange={event => setLayoutMode(event.target.value)}>
+                                    <option value="preserve">Preserve length</option>
+                                    <option value="one_page">One page</option>
+                                    <option value="two_page">Two pages</option>
+                                    <option value="extended_cv">Extended CV</option>
+                                </select>
+                            </label>
+                        )}
                         <textarea
                             className="premium-textarea"
                             value={jobDescription}
@@ -694,6 +710,9 @@ const AiTailorPage: React.FC = () => {
                         })}
                         {result.report?.formatting_warnings?.map(warning => <p key={warning}>{warning}</p>)}
                         {result.fallback_reason && <p>The AI rewrite was unavailable. Review the local result below.</p>}
+                        {Object.entries(result.restored || {}).map(([id, reason]) => (
+                            <p key={id}>{id} · {reason}</p>
+                        ))}
                         {reviewEdits.map(edit => (
                             <details key={edit.id}>
                                 <summary>Compare rewritten text</summary>

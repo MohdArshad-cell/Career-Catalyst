@@ -13,6 +13,7 @@ class LocalRequest(BaseModel):
     profile_version: int | None = Field(None, ge=1)
     selection_mode: Literal["explicit", "auto"] = "explicit"
     layout_mode: Literal["preserve", "one_page", "two_page", "extended_cv"] = "preserve"
+    original_pages: int | None = Field(default=None, ge=1, le=20)
     local_only: bool = False
     processing_consent: bool = Field(False, strict=True)
     review_only: bool = False
@@ -123,4 +124,5 @@ class TailorResult(BaseModel):
     profile_version: int | None = None
     selection_reason: str | None = None
     fallback_reason: str | None = None
+    restored: dict[str, str] = Field(default_factory=dict)
     changes: list[str] = Field(default_factory=list)

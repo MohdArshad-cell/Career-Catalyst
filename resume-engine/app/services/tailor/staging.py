@@ -14,10 +14,26 @@ from app.services.llm_client import get_redis_client
 from . import telemetry
 from .jobs import claim, digest, job_keys, transition
 from .local import analyze_tailor, run_local_tailor
-from .orchestrator import prepare_rewrite, render_verified_preview, rewrite_preview
+from .orchestrator import apply_edits, prepare_rewrite, render_verified_preview, rewrite_preview
 from .quota import Limits, ProviderBudget
 from .rewrite import PROMPT_VERSION
-from .validation import merge_verified
+
+
+# Only the exact built-in test pair can pass synthetic-only mode. Do not accept
+# caller-provided flags or match on the resume alone (the JD is also transmitted).
+SYNTHETIC_PAIR = (
+    "Synthetic Candidate\nfixture@example.com\nExperience\n"
+    "Engineer | Fixture Labs | Jan 2020 - Dec 2023\n- Developed REST APIs using Spring Boot.",
+    "Spring Boot required.",
+)
+
+
+def permits_processing(policy, request):
+    if not request.processing_consent or request.local_only:
+        return False
+    if policy == "synthetic-only":
+        return (request.resume_text, request.job_description) == SYNTHETIC_PAIR
+    return policy == "approved-client-processing"
 
 
 @dataclass(frozen=True)
@@ -28,12 +44,13 @@ class PilotSettings:
     project_limits: Limits
     user_limits: Limits
     prices: tuple[int, int]
+    policy: str = "approved-client-processing"
 
 
 def pilot_settings(environ):
     if (not TAILOR_REMOTE_ALLOWED or not TAILOR_ATOMIC_CREDITS_ENABLED
             or environ.get("TAILOR_DEPLOYMENT") != "staging"
-            or not environ.get("TAILOR_APPROVED_DATA_POLICY")
+            or environ.get("TAILOR_APPROVED_DATA_POLICY") not in {"synthetic-only", "approved-client-processing"}
             or environ.get("TAILOR_DEDICATED_PROJECT") != "true"):
         return None
     try:
@@ -55,7 +72,8 @@ def pilot_settings(environ):
         project = environ["TAILOR_PROJECT_ID"].strip()
         if min(*values, *prices, *user) <= 0 or not key or not project:
             return None
-        return PilotSettings(key, project, TAILOR_MODEL, Limits(*values, daily_tokens=daily_tokens), Limits(*user), prices)
+        return PilotSettings(key, project, TAILOR_MODEL, Limits(*values, daily_tokens=daily_tokens), Limits(*user), prices,
+                             environ["TAILOR_APPROVED_DATA_POLICY"])
     except (KeyError, ValueError, OverflowError):
         return None
 
@@ -85,21 +103,25 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     if request.local_only or not request.processing_consent or (request.export_format != "pdf" and not request.review_only):
         return run_local_tailor(request, database, owner)
     settings = pilot_settings(os.environ)
-    if settings is None:
+    if settings is None or not permits_processing(settings.policy, request):
         result = run_local_tailor(request, database, owner)
         result.fallback_reason = "ai_unavailable"
         return result
     analysis = analyze_tailor(request, database, owner)
     _, profile, facts, report, _ = analysis
 
-    def local(reason):
+    def local(reason, details=None):
         result = run_local_tailor(request, database, owner, analysis=analysis)
+        if details:
+            result.restored = details.get("restored", {})
+            result.warnings.extend(details.get("warnings", []))
         result.fallback_reason = reason
         return result
 
-    if profile["warnings"] or request.layout_mode != "preserve":
+    if profile["warnings"]:
         return local("review_required")
-    prepared = prepare_rewrite(profile["resume"], facts, report)
+    prepared = prepare_rewrite(profile["resume"], facts, report, request.template_name,
+                               request.layout_mode, profile.get("page_count") or request.original_pages)
     if prepared is None:
         return local("no_eligible_edits")
     redis = get_redis_client()
@@ -134,7 +156,7 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
             if excluded - {edit["id"] for edit in checkpoint["edits"]}:
                 return local("unknown_review_edit")
             edits = [edit for edit in checkpoint["edits"] if edit["id"] not in excluded]
-            approved = merge_verified(profile["resume"], facts, {edit["id"]: edit["text"] for edit in edits})
+            approved = apply_edits(profile["resume"], facts, edits, report)
             if request.export_format == "docx":
                 from .docx_export import render_docx
                 try:
@@ -143,9 +165,9 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                     return local("export_failed")
                 return {"mode": "ai_verified", "docx_base64": base64.b64encode(output).decode("ascii"),
                         "charged_credits": 0, "cached": True}
-            result = render_verified_preview(approved, report, request.template_name, edits, {})
+            result = render_verified_preview(approved, report, request.template_name, edits, {}, request.layout_mode)
             if result["status"] != "verified":
-                return local(result["status"])
+                return local(result["status"], result)
             if checkpoint["state"] == "dispatched":
                 recovered = {**job, "lease_token": checkpoint["lease_token"]}
                 if transition(database, owner, recovered, "verified_ready",
@@ -163,14 +185,15 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
             result = rewrite_preview(
                 resume=profile["resume"], facts=facts, report=report, template=request.template_name,
                 client=client, model=settings.model, budget=budget, owner=owner, prepared=prepared,
-                prices=settings.prices, before_dispatch=lambda: transition(database, owner, job, "dispatch") == "dispatched",
+                prices=settings.prices, layout_mode=request.layout_mode,
+                before_dispatch=lambda: transition(database, owner, job, "dispatch") == "dispatched",
                 persist_edits=lambda edits: rpc(database, "checkpoint_tailor_edits", p_owner=owner,
                                                p_job=job_id, p_lease=job["lease_token"], p_edits=edits),
             )
         if result["status"] != "verified":
-            if result["status"] != "export_failed":
+            if result["status"] not in {"export_failed", "layout_review"}:
                 transition(database, owner, job, "fail")
-            return local(result["status"])
+            return local(result["status"], result)
         if transition(database, owner, job, "verified_ready", {**result, "export_key": export_key}) != "ready":
             return local("charge_unavailable")
         telemetry.count("credit_delta", -3)

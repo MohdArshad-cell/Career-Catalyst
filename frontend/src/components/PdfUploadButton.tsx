@@ -6,7 +6,7 @@ import { useToast } from './Toast';
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
 
 interface PdfUploadButtonProps {
-    onTextExtracted: (text: string, warnings?: string[]) => void;
+    onTextExtracted: (text: string, warnings?: string[], pages?: number) => void;
     structured?: boolean;
     extended?: boolean;
     disabled?: boolean;
@@ -61,7 +61,7 @@ const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disa
                 });
                 const source = result.data.source;
                 onTextExtracted(typeof source === 'string' ? source : JSON.stringify(source, null, 2),
-                    result.data.warnings || []);
+                    result.data.warnings || [], result.data.page_count);
                 return;
             }
 

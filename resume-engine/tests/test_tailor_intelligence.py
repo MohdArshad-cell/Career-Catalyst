@@ -83,3 +83,61 @@ PMP certification""")
     assert match("Mandatory PMP certification.")[0].status == "explicit"
     task = match("Optimize database performance and reduce query execution time.")[0]
     assert task.status == "partial" and "indexing" in task.source_text
+
+
+def test_writing_profiles_and_skills():
+    from app.services.tailor.writing import PROFILES, optimize_skills, guidance
+    from app.services.tailor.contracts import EvidenceReport
+    assert len(PROFILES) == 19 and all(len(v) == 8 for v in PROFILES.values())
+    style = guidance(EvidenceReport(requirements=[], required_total=0, supported_by_profile=0,
+                                    job_title="Mechanical Engineer"))
+    assert "FEA" in style and "Salesforce" not in style
+    rows = [{"name": "Skills", "value": "Postgres, Java, PostgreSQL, K8s"}]
+    assert [r["value"] for r in optimize_skills(rows, [])] == ["PostgreSQL", "Java", "Kubernetes"]
+    rows[0]["value"] = "Learning Java, AWS"
+    assert optimize_skills(rows, []) == rows
+
+
+def test_policy_consent_and_trusted_pair():
+    from app.services.tailor.staging import permits_processing, SYNTHETIC_PAIR
+    from app.services.tailor.contracts import LocalRequest
+    request = LocalRequest(resume_text=SYNTHETIC_PAIR[0], job_description=SYNTHETIC_PAIR[1],
+                           processing_consent=True)
+    for policy in ("disabled", "unknown", "", None):
+        assert not permits_processing(policy, request)
+    assert permits_processing("synthetic-only", request)
+    request.job_description += " secret"
+    assert not permits_processing("synthetic-only", request)
+    assert permits_processing("approved-client-processing", request)
+    request.processing_consent = False
+    assert not permits_processing("approved-client-processing", request)
+
+
+@pytest.mark.parametrize("mode", ["one_page", "two_page", "extended_cv", "preserve"])
+def test_layout_preflight_and_redaction(mode):
+    import json
+    from app.services.tailor.staging import SYNTHETIC_PAIR
+    from app.services.tailor.contracts import LocalRequest
+    from app.services.tailor.local import analyze_tailor
+    from app.services.tailor.orchestrator import prepare_rewrite
+    text = SYNTHETIC_PAIR[0] + " Contact Synthetic Candidate at test@fixture.example or +91 9876543210."
+    request = LocalRequest(resume_text=text, job_description=SYNTHETIC_PAIR[1], layout_mode=mode)
+    _, profile, facts, report, _ = analyze_tailor(request, None, "owner")
+    request_data = prepare_rewrite(profile["resume"], facts, report, "classic", mode, 2)
+    data = json.loads(request_data.contents)
+    assert data["space"]["mode"] == mode and data["space"]["original_pages"] == 2
+    for secret in ["Synthetic Candidate", "test@fixture", "9876543210", "Fixture Labs"]:
+        assert secret not in request_data.contents
+
+
+def test_overflow_is_bounded_and_unbillable(monkeypatch):
+    from app.services.tailor import orchestrator
+    calls = []
+    def render(self, template, approved, compact=False):
+        calls.append(compact)
+        return "tex", b"pdf"
+    monkeypatch.setattr(orchestrator.ResumeGenerator, "render_preview", render)
+    monkeypatch.setattr(orchestrator, "check_pdf", lambda *args: (2, "", []))
+    result = orchestrator.render_verified_preview({}, None, "classic", [], {}, "one_page")
+    assert result["status"] == "layout_review" and calls == [False, True]
+    assert "pdf_base64" not in result

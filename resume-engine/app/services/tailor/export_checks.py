@@ -145,10 +145,24 @@ def layout_advisories(pdf, resume):
             if not blocks:
                 warnings.append(f"Page {page.number + 1} has no searchable text.")
                 continue
+            spans = [span for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
+                     for line in block.get("lines", []) for span in line["spans"] if span["text"].strip()]
+            if any(span["size"] < 8 and len(span["text"]) > 12 for span in spans):
+                warnings.append(f"Page {page.number + 1} contains unusually small text.")
+            for block in blocks:
+                lines = block[4].strip().splitlines()
+                if len(lines) > 1 and len(lines[-1].split()) == 1 and len(lines[-2]) > 60:
+                    warnings.append(f"Page {page.number + 1} may have a single-word line ending.")
+                    break
+            blocks.sort(key=lambda block: block[1])
+            if any(second[1] - first[3] > page.rect.height * .16 for first, second in zip(blocks, blocks[1:])):
+                warnings.append(f"Page {page.number + 1} has a large gap between sections.")
             bottoms = [block[3] for block in blocks]
             tops = [block[1] for block in blocks]
             if len(document) > 1 and max(bottoms) - min(tops) < page.rect.height * 0.23:
                 warnings.append(f"Page {page.number + 1} has substantial unused space.")
+            if page.number < len(document) - 1 and max(bottoms) < .68 * page.rect.height:
+                warnings.append(f"Page {page.number + 1} may have an early page break.")
             last_line = next((line.strip() for line in reversed(page.get_text().splitlines()) if line.strip()), "")
             if normalize(last_line) in STANDARD_HEADINGS:
                 warnings.append(f"Page {page.number + 1} may end with an isolated section heading.")

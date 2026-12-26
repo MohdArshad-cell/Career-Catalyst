@@ -183,6 +183,7 @@ def import_file(filename, data, *, advanced=False, ocr=False):
         text = "\n".join(visible_blocks)
         result = import_text(text) if text.strip() else {
             "parser_version": PARSER_VERSION, "source": "", "facts": [], "warnings": []}
+        result["page_count"] = len(doc)
         result["blocks"] = blocks
         result["warnings"].extend(warnings)
         return result

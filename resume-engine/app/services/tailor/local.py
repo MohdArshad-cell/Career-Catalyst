@@ -7,12 +7,14 @@ from app.generator import ResumeGenerator
 from .contracts import EvidenceReport, SourceFact, TailorResult
 from .dates import known_employment_months
 from .ingest import import_text
+from .layout import PAGE_LIMIT
 from .export_checks import check_pdf, layout_advisories, normalize
 from .matching import match_requirements, rank
 from .planner import prioritize, SUPPORTED
 from .profile import get_profile
 from .requirements import describe, extract_requirements
 from .selection import select_profile
+from .writing import optimize_skills
 
 
 def score_content(requirements, text, kind):
@@ -58,6 +60,11 @@ def run_local_tailor(request, database, owner, *, analysis=None):
 
     report.visible_before = len(supported)
     content, changes = prioritize(profile["resume"], partial(score_content, requirements))
+    if content.get("skills"):
+        skills = optimize_skills(content["skills"], report.requirements)
+        if skills != content["skills"]:
+            changes.append("Grouped and prioritized verified skills.")
+            content["skills"] = skills
     if request.export_format == "docx":
         from .docx_export import render_docx
         try:
@@ -66,7 +73,7 @@ def run_local_tailor(request, database, owner, *, analysis=None):
             return TailorResult(mode="review_required", warnings=["Could not verify the DOCX export."], **common)
         return TailorResult(mode="local", docx_base64=base64.b64encode(output).decode("ascii"),
                             changes=changes, **common)
-    page_limit = {"one_page": 1, "two_page": 2}.get(request.layout_mode)
+    page_limit = PAGE_LIMIT.get(request.layout_mode)
     try:
         generator = ResumeGenerator()
         latex, pdf = generator.render_preview(request.template_name, content)
