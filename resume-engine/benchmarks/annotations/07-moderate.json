@@ -1,0 +1,19 @@
+{
+  "candidate": "07",
+  "domain": "document intelligence",
+  "years": 10,
+  "match": "moderate",
+  "required": [
+    "Python",
+    "PyTorch",
+    "JAX"
+  ],
+  "supported": [
+    "Python",
+    "PyTorch"
+  ],
+  "task": "audit model drift",
+  "minimum": 11,
+  "source": "Developed document classifiers using PyTorch.",
+  "impact": "Reduced review time by 21% using confidence thresholds."
+}

@@ -1,0 +1,20 @@
+{
+  "candidate": "13",
+  "domain": "healthcare",
+  "years": 5,
+  "match": "strong",
+  "required": [
+    "EHR",
+    "clinical documentation",
+    "patient triage"
+  ],
+  "supported": [
+    "EHR",
+    "clinical documentation",
+    "patient triage"
+  ],
+  "task": "coordinate outpatient intake",
+  "minimum": 5,
+  "source": "Developed referral workflows using EHR.",
+  "impact": "Reduced appointment delays by 22% using triage reviews."
+}

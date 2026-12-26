@@ -1,0 +1,16 @@
+{
+  "candidate": "02",
+  "domain": "retail",
+  "years": 3,
+  "match": "weak",
+  "required": [
+    "Angular",
+    "Kubernetes",
+    "Ruby"
+  ],
+  "supported": [],
+  "task": "recover abandoned carts",
+  "minimum": 8,
+  "source": "Developed checkout forms using React.",
+  "impact": "Reduced duplicate orders by 18% using idempotency keys."
+}

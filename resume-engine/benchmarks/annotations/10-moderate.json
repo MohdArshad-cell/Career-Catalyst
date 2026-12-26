@@ -1,0 +1,19 @@
+{
+  "candidate": "10",
+  "domain": "manufacturing",
+  "years": 4,
+  "match": "moderate",
+  "required": [
+    "SolidWorks",
+    "AutoCAD",
+    "CATIA"
+  ],
+  "supported": [
+    "SolidWorks",
+    "AutoCAD"
+  ],
+  "task": "validate mechanical loads",
+  "minimum": 5,
+  "source": "Developed pump assemblies using SolidWorks.",
+  "impact": "Reduced housing weight by 8% using FEA."
+}

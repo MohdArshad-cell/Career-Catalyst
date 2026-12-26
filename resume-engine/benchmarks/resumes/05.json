@@ -1,0 +1,80 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 05",
+    "email": "fixture05@example.org",
+    "phone": "+91 90000 00005",
+    "github": "https://example.org/portfolio/05"
+  },
+  "summary": "Highly motivated individual with a passion for excellence.",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "PyTorch, Python, PyTorch"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Machine Learning Engineer",
+      "company": "Cedar Example",
+      "startDate": "Jan 2024",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Developed ranking models using PyTorch.",
+        "Improved recall by 9% using hard negatives.",
+        "Worked with the review team to evaluate retrieval quality.",
+        "Responsible for documentation of ranking models",
+        "Used Docker to review exceptions with colleagues."
+      ]
+    },
+    {
+      "role": "Associate",
+      "company": "Birch Example",
+      "startDate": "Jan 2022",
+      "endDate": "Dec 2024",
+      "descriptionPoints": [
+        "Worked on monthly search reviews.",
+        "Documented changes to ranking models and tracked unresolved items.",
+        "Prepared weekly exception lists for the project manager.",
+        "Validated samples with operations staff before sign-off."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Ranking Models Lab",
+      "descriptionPoints": [
+        "Designed a test plan to evaluate retrieval quality.",
+        "Compared alternatives using PyTorch and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed search case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2020"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Search Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

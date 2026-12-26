@@ -1,0 +1,68 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 11",
+    "email": "fixture11@example.org",
+    "phone": "+91 90000 00011",
+    "github": "https://example.org/portfolio/11"
+  },
+  "summary": "Highly motivated individual with a passion for excellence.",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "AutoCAD, PCB, AutoCAD"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Electrical Engineer",
+      "company": "Cedar Example",
+      "startDate": "Jan 2023",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Created electrical schematics using AutoCAD.",
+        "Reduced wiring errors by 11% using terminal checks.",
+        "Worked with the review team to verify distribution panels.",
+        "Responsible for documentation of electrical schematics",
+        "Used load flow analysis to review exceptions with colleagues."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Electrical Schematics Lab",
+      "descriptionPoints": [
+        "Designed a test plan to verify distribution panels.",
+        "Compared alternatives using AutoCAD and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed energy case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2022"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Energy Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "candidate": "14",
+  "domain": "consumer products",
+  "years": 6,
+  "match": "weak",
+  "required": [
+    "Amplitude",
+    "Salesforce",
+    "SQL"
+  ],
+  "supported": [],
+  "task": "prioritize subscription improvements",
+  "minimum": 11,
+  "source": "Developed activation experiments using user research.",
+  "impact": "Improved trial conversion by 7% using guided onboarding."
+}

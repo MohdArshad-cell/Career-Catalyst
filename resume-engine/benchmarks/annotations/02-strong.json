@@ -1,0 +1,20 @@
+{
+  "candidate": "02",
+  "domain": "retail",
+  "years": 3,
+  "match": "strong",
+  "required": [
+    "Java",
+    "React",
+    "Spring Boot"
+  ],
+  "supported": [
+    "Java",
+    "React",
+    "Spring Boot"
+  ],
+  "task": "recover abandoned carts",
+  "minimum": 3,
+  "source": "Developed checkout forms using React.",
+  "impact": "Reduced duplicate orders by 18% using idempotency keys."
+}

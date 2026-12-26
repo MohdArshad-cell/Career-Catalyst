@@ -1,0 +1,19 @@
+{
+  "candidate": "15",
+  "domain": "academic research",
+  "years": 0,
+  "match": "moderate",
+  "required": [
+    "Python",
+    "SQL",
+    "Kubernetes"
+  ],
+  "supported": [
+    "Python",
+    "SQL"
+  ],
+  "task": "investigate sample bias",
+  "minimum": 1,
+  "source": "Created research prototypes using Python.",
+  "impact": "Evaluated academic models using coursework datasets."
+}

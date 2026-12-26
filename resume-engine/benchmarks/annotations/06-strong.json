@@ -1,0 +1,20 @@
+{
+  "candidate": "06",
+  "domain": "analytics",
+  "years": 4,
+  "match": "strong",
+  "required": [
+    "Airflow",
+    "SQL",
+    "Python"
+  ],
+  "supported": [
+    "Airflow",
+    "SQL",
+    "Python"
+  ],
+  "task": "reconcile delayed customer events",
+  "minimum": 4,
+  "source": "Developed warehouse pipelines using Airflow.",
+  "impact": "Reduced failed loads by 27% using schema checks."
+}

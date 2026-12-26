@@ -1,0 +1,20 @@
+{
+  "candidate": "01",
+  "domain": "payments",
+  "years": 1,
+  "match": "strong",
+  "required": [
+    "Java",
+    "Spring Boot",
+    "PostgreSQL"
+  ],
+  "supported": [
+    "Java",
+    "Spring Boot",
+    "PostgreSQL"
+  ],
+  "task": "trace failed refunds",
+  "minimum": 1,
+  "source": "Worked on REST APIs using Spring Boot.",
+  "impact": "Reduced payment lookup latency by 35% using PostgreSQL indexing."
+}

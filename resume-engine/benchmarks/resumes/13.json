@@ -1,0 +1,80 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 13",
+    "email": "fixture13@example.org",
+    "phone": "+91 90000 00013",
+    "github": "https://example.org/portfolio/13"
+  },
+  "summary": "Highly motivated individual with a passion for excellence.",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "EHR, clinical documentation, EHR"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Healthcare Operations Manager",
+      "company": "Cedar Example",
+      "startDate": "Jan 2024",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Developed referral workflows using EHR.",
+        "Reduced appointment delays by 22% using triage reviews.",
+        "Worked with the review team to coordinate outpatient intake.",
+        "Responsible for documentation of referral workflows",
+        "Used patient triage to review exceptions with colleagues."
+      ]
+    },
+    {
+      "role": "Associate",
+      "company": "Birch Example",
+      "startDate": "Jan 2021",
+      "endDate": "Dec 2023",
+      "descriptionPoints": [
+        "Worked on monthly healthcare reviews.",
+        "Documented changes to referral workflows and tracked unresolved items.",
+        "Prepared weekly exception lists for the project manager.",
+        "Validated samples with operations staff before sign-off."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Referral Workflows Lab",
+      "descriptionPoints": [
+        "Designed a test plan to coordinate outpatient intake.",
+        "Compared alternatives using EHR and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed healthcare case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2020"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Healthcare Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

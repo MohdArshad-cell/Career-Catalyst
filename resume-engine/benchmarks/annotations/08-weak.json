@@ -1,0 +1,16 @@
+{
+  "candidate": "08",
+  "domain": "construction",
+  "years": 2,
+  "match": "weak",
+  "required": [
+    "Revit",
+    "Primavera",
+    "BIM"
+  ],
+  "supported": [],
+  "task": "coordinate drawing approvals",
+  "minimum": 7,
+  "source": "Created site registers using AutoCAD.",
+  "impact": "Reduced overdue RFIs by 16% using weekly reviews."
+}

@@ -1,0 +1,20 @@
+{
+  "candidate": "11",
+  "domain": "energy",
+  "years": 3,
+  "match": "strong",
+  "required": [
+    "AutoCAD",
+    "PCB",
+    "load flow analysis"
+  ],
+  "supported": [
+    "AutoCAD",
+    "PCB",
+    "load flow analysis"
+  ],
+  "task": "verify distribution panels",
+  "minimum": 3,
+  "source": "Created electrical schematics using AutoCAD.",
+  "impact": "Reduced wiring errors by 11% using terminal checks."
+}

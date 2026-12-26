@@ -1,0 +1,80 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 12",
+    "email": "fixture12@example.org",
+    "phone": "+91 90000 00012",
+    "github": "https://example.org/portfolio/12"
+  },
+  "summary": "",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "SQL, process mapping, SQL"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Business Analyst",
+      "company": "Cedar Example",
+      "startDate": "Jan 2024",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Created loan reports using SQL.",
+        "Reduced incomplete submissions by 13% using field validation.",
+        "Worked with the review team to simplify credit applications.",
+        "Responsible for documentation of loan reports",
+        "Used requirements elicitation to review exceptions with colleagues."
+      ]
+    },
+    {
+      "role": "Operations Associate",
+      "company": "Birch Example",
+      "startDate": "Jan 2021",
+      "endDate": "Dec 2022",
+      "descriptionPoints": [
+        "Worked on monthly banking reviews.",
+        "Documented changes to loan reports and tracked unresolved items.",
+        "Prepared weekly exception lists for the project manager.",
+        "Validated samples with operations staff before sign-off."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Loan Reports Lab",
+      "descriptionPoints": [
+        "Designed a test plan to simplify credit applications.",
+        "Compared alternatives using SQL and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed banking case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2021"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Banking Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

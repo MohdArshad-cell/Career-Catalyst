@@ -1,0 +1,13 @@
+Job title: Java Backend Developer - Delivery
+At Lantern Example we build tools for payments teams. Benefits include commuter support and flexible schedules.
+Responsibilities:
+Collaborate with specialists to trace failed refunds.
+Resolve feedback from frontline users.
+Requirements:
+Java, Spring Boot, PostgreSQL required.
+1 years of professional experience required.
+Bachelor of Science required.
+Preferred:
+Payments Fundamentals certification preferred.
+Experience with quality audits preferred.
+Work authorization required. Equal opportunity employer.

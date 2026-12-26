@@ -1,0 +1,124 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 07",
+    "email": "fixture07@example.org",
+    "phone": "+91 90000 00007",
+    "github": "https://example.org/portfolio/07"
+  },
+  "summary": "Highly motivated individual with a passion for excellence.",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "Python, PyTorch, Python"
+    }
+  ],
+  "experience": [
+    {
+      "role": "AI and ML Technical Lead",
+      "company": "Cedar Example",
+      "startDate": "Jan 2021",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Developed document classifiers using PyTorch.",
+        "Reduced review time by 21% using confidence thresholds.",
+        "Worked with the review team to audit model drift.",
+        "Responsible for documentation of document classifiers",
+        "Used AWS to review exceptions with colleagues.",
+        "Assisted five engineers with release reviews.",
+        "Led a weekly model review and documented decisions for product owners.",
+        "Reviewed change requests for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Checked acceptance criteria for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Tracked dependencies for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Presented delivery options for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Updated training notes for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Compared revised estimates for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Investigated quality exceptions for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Reviewed change requests for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Checked acceptance criteria for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Tracked dependencies for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Presented delivery options for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Updated training notes for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Compared revised estimates for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Investigated quality exceptions for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Reviewed change requests for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Checked acceptance criteria for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Tracked dependencies for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Presented delivery options for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Updated training notes for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Compared revised estimates for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Investigated quality exceptions for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team."
+      ]
+    },
+    {
+      "role": "Associate",
+      "company": "Birch Example",
+      "startDate": "Jan 2016",
+      "endDate": "Dec 2020",
+      "descriptionPoints": [
+        "Worked on monthly document intelligence reviews.",
+        "Documented changes to document classifiers and tracked unresolved items.",
+        "Prepared weekly exception lists for the project manager.",
+        "Validated samples with operations staff before sign-off.",
+        "Reviewed change requests for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Checked acceptance criteria for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Tracked dependencies for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Presented delivery options for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Updated training notes for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Compared revised estimates for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Investigated quality exceptions for the regional rollout of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Reviewed change requests for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Checked acceptance criteria for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Tracked dependencies for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Presented delivery options for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Updated training notes for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Compared revised estimates for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Investigated quality exceptions for the pilot review of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Reviewed change requests for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Checked acceptance criteria for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Tracked dependencies for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Presented delivery options for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Updated training notes for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Compared revised estimates for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team.",
+        "Investigated quality exceptions for the annual audit of document classifiers and recorded outstanding issues with the document intelligence team."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Document Classifiers Lab",
+      "descriptionPoints": [
+        "Designed a test plan to audit model drift.",
+        "Compared alternatives using Python and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed document intelligence case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2015"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Document Intelligence Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

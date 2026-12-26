@@ -1,0 +1,16 @@
+{
+  "candidate": "09",
+  "domain": "commercial construction",
+  "years": 7,
+  "match": "weak",
+  "required": [
+    "Primavera",
+    "Revit",
+    "Procore"
+  ],
+  "supported": [],
+  "task": "forecast handover risks",
+  "minimum": 12,
+  "source": "Developed contractor schedules using Excel.",
+  "impact": "Reduced delays by 14% using critical path analysis."
+}

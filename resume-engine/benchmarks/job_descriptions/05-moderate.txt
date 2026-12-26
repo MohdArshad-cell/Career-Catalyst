@@ -1,0 +1,13 @@
+Job title: Machine Learning Engineer - Integration
+At Lantern Example we build tools for search teams. Benefits include commuter support and flexible schedules.
+Responsibilities:
+Collaborate with specialists to evaluate retrieval quality.
+Coordinate cross-team migrations.
+Requirements:
+PyTorch, Python, TensorFlow required.
+6 years of professional experience required.
+Bachelor of Science required.
+Preferred:
+Search Fundamentals certification preferred.
+Experience with vendor governance preferred.
+Work authorization required. Equal opportunity employer.

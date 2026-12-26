@@ -1,0 +1,19 @@
+{
+  "candidate": "03",
+  "domain": "logistics",
+  "years": 7,
+  "match": "moderate",
+  "required": [
+    "Python",
+    "AWS",
+    "Azure"
+  ],
+  "supported": [
+    "Python",
+    "AWS"
+  ],
+  "task": "isolate dispatch bottlenecks",
+  "minimum": 8,
+  "source": "Developed routing services using Python.",
+  "impact": "Reduced route computation time by 42% using batch lookups."
+}

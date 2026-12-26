@@ -1,0 +1,19 @@
+{
+  "candidate": "09",
+  "domain": "commercial construction",
+  "years": 7,
+  "match": "moderate",
+  "required": [
+    "RFIs",
+    "submittals",
+    "Primavera"
+  ],
+  "supported": [
+    "RFIs",
+    "submittals"
+  ],
+  "task": "forecast handover risks",
+  "minimum": 8,
+  "source": "Developed contractor schedules using Excel.",
+  "impact": "Reduced delays by 14% using critical path analysis."
+}

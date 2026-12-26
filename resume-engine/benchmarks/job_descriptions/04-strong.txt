@@ -1,0 +1,13 @@
+Job title: Data Scientist - Delivery
+At Lantern Example we build tools for insurance teams. Benefits include commuter support and flexible schedules.
+Responsibilities:
+Collaborate with specialists to detect changes in claim volumes.
+Resolve feedback from frontline users.
+Requirements:
+Python, SQL, R required.
+3 years of professional experience required.
+Bachelor of Science required.
+Preferred:
+Insurance Fundamentals certification preferred.
+Experience with quality audits preferred.
+Work authorization required. Equal opportunity employer.

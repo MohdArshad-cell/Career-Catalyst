@@ -1,0 +1,16 @@
+{
+  "candidate": "01",
+  "domain": "payments",
+  "years": 1,
+  "match": "weak",
+  "required": [
+    "Kafka",
+    "Azure",
+    "Go"
+  ],
+  "supported": [],
+  "task": "trace failed refunds",
+  "minimum": 6,
+  "source": "Worked on REST APIs using Spring Boot.",
+  "impact": "Reduced payment lookup latency by 35% using PostgreSQL indexing."
+}

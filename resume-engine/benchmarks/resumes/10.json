@@ -1,0 +1,80 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 10",
+    "email": "fixture10@example.org",
+    "phone": "+91 90000 00010",
+    "github": "https://example.org/portfolio/10"
+  },
+  "summary": "Highly motivated individual with a passion for excellence.",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "SolidWorks, AutoCAD, SolidWorks"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Mechanical Design Engineer",
+      "company": "Cedar Example",
+      "startDate": "Jan 2024",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Developed pump assemblies using SolidWorks.",
+        "Reduced housing weight by 8% using FEA.",
+        "Worked with the review team to validate mechanical loads.",
+        "Responsible for documentation of pump assemblies",
+        "Used FEA to review exceptions with colleagues."
+      ]
+    },
+    {
+      "role": "Associate",
+      "company": "Birch Example",
+      "startDate": "Jan 2022",
+      "endDate": "Dec 2023",
+      "descriptionPoints": [
+        "Worked on monthly manufacturing reviews.",
+        "Documented changes to pump assemblies and tracked unresolved items.",
+        "Prepared weekly exception lists for the project manager.",
+        "Validated samples with operations staff before sign-off."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Pump Assemblies Lab",
+      "descriptionPoints": [
+        "Designed a test plan to validate mechanical loads.",
+        "Compared alternatives using SolidWorks and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed manufacturing case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2021"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Manufacturing Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

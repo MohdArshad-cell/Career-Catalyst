@@ -1,0 +1,68 @@
+{
+  "personal_info": {
+    "fullName": "Synthetic Candidate 02",
+    "email": "fixture02@example.org",
+    "phone": "+91 90000 00002",
+    "github": "https://example.org/portfolio/02"
+  },
+  "summary": "Highly motivated individual with a passion for excellence.",
+  "skills": [
+    {
+      "name": "Technical Skills",
+      "value": "Java, React, Java"
+    }
+  ],
+  "experience": [
+    {
+      "role": "Java Full Stack Developer",
+      "company": "Cedar Example",
+      "startDate": "Jan 2023",
+      "endDate": "Dec 2025",
+      "descriptionPoints": [
+        "Helped with reports and other things",
+        "Developed checkout forms using React.",
+        "Reduced duplicate orders by 18% using idempotency keys.",
+        "Worked with the review team to recover abandoned carts.",
+        "Responsible for documentation of checkout forms",
+        "Used Spring Boot to review exceptions with colleagues."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Checkout Forms Lab",
+      "descriptionPoints": [
+        "Designed a test plan to recover abandoned carts.",
+        "Compared alternatives using Java and shared results with the review team."
+      ]
+    },
+    {
+      "name": "Academic study",
+      "descriptionPoints": [
+        "Analyzed retail case studies and documented limitations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Science",
+      "institution": "Example Institute",
+      "endYear": "2022"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Retail Fundamentals"
+    }
+  ],
+  "custom_sections": [
+    {
+      "heading": "Recognition",
+      "items": [
+        {
+          "title": "Team presentation award"
+        }
+      ]
+    }
+  ]
+}

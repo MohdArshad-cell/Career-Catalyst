@@ -1,0 +1,16 @@
+{
+  "candidate": "05",
+  "domain": "search",
+  "years": 5,
+  "match": "weak",
+  "required": [
+    "TensorFlow",
+    "Kubernetes",
+    "CUDA"
+  ],
+  "supported": [],
+  "task": "evaluate retrieval quality",
+  "minimum": 10,
+  "source": "Developed ranking models using PyTorch.",
+  "impact": "Improved recall by 9% using hard negatives."
+}

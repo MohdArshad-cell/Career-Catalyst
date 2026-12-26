@@ -1,0 +1,13 @@
+Job title: AI and ML Technical Lead - Integration
+At Lantern Example we build tools for document intelligence teams. Benefits include commuter support and flexible schedules.
+Responsibilities:
+Collaborate with specialists to audit model drift.
+Coordinate cross-team migrations.
+Requirements:
+Python, PyTorch, JAX required.
+11 years of professional experience required.
+Bachelor of Science required.
+Preferred:
+Document Intelligence Fundamentals certification preferred.
+Experience with vendor governance preferred.
+Work authorization required. Equal opportunity employer.

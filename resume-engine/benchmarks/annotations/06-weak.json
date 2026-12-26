@@ -1,0 +1,16 @@
+{
+  "candidate": "06",
+  "domain": "analytics",
+  "years": 4,
+  "match": "weak",
+  "required": [
+    "Snowflake",
+    "Scala",
+    "Azure"
+  ],
+  "supported": [],
+  "task": "reconcile delayed customer events",
+  "minimum": 9,
+  "source": "Developed warehouse pipelines using Airflow.",
+  "impact": "Reduced failed loads by 27% using schema checks."
+}

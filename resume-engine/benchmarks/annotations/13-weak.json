@@ -1,0 +1,16 @@
+{
+  "candidate": "13",
+  "domain": "healthcare",
+  "years": 5,
+  "match": "weak",
+  "required": [
+    "Epic",
+    "Meditech",
+    "SAS"
+  ],
+  "supported": [],
+  "task": "coordinate outpatient intake",
+  "minimum": 10,
+  "source": "Developed referral workflows using EHR.",
+  "impact": "Reduced appointment delays by 22% using triage reviews."
+}

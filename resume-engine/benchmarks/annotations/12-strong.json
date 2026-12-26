@@ -1,0 +1,20 @@
+{
+  "candidate": "12",
+  "domain": "banking",
+  "years": 4,
+  "match": "strong",
+  "required": [
+    "SQL",
+    "process mapping",
+    "requirements elicitation"
+  ],
+  "supported": [
+    "SQL",
+    "process mapping",
+    "requirements elicitation"
+  ],
+  "task": "simplify credit applications",
+  "minimum": 4,
+  "source": "Created loan reports using SQL.",
+  "impact": "Reduced incomplete submissions by 13% using field validation."
+}
