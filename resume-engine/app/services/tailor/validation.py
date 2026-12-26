@@ -1,25 +1,20 @@
 """Conservative factual checks for bounded resume patches."""
 from collections import Counter
 from copy import deepcopy
+from dataclasses import dataclass
 import re
 
 from .rewrite import Patch
+from .requirements import TERM_PATTERNS
+from .semantics import similarity
 
-TOKEN = re.compile(r"[.\w]+[+#]*|[^\w\s]", re.UNICODE)
 METRIC = re.compile(
-    r"(?<!\w)(?P<sign>[+\-\u2212])?\s*(?P<currency>[$???]|USD\s+|EUR\s+|GBP\s+|INR\s+)?"
+    r"(?<!\w)(?P<sign>[+\-\u2212])?\s*(?P<currency>[$\u20b9\u20ac\u00a3]|USD\s+|EUR\s+|GBP\s+|INR\s+)?"
     r"\s*(?P<value>\d+(?:,\d{3})*(?:\.\d+)?)"
     r"(?:\s*(?P<scale>thousand|million|billion|[kmb](?!\w)))?"
     r"(?:\s*(?P<unit>percentage points?|percent\b|%|milliseconds?|ms\b|seconds?|minutes?|hours?|"
     r"days?|weeks?|months?|years?|users?|requests?|customers?|kg\b|km\b))?", re.I
 )
-ACTION_EQUIVALENTS = {
-    "developed": "built", "created": "built", "constructed": "built",
-    "deployed": "deployed", "maintained": "maintained", "documented": "documented",
-}
-TAIL_CONNECTORS = {("by", "using"): ("using",), ("with", "the", "use", "of"): ("using",)}
-
-
 def metrics(text):
     """A strict signature preserves signs, units, amounts and their order."""
     return tuple((
@@ -29,76 +24,184 @@ def metrics(text):
     ) for item in METRIC.finditer(text))
 
 
-def claim_tokens(text):
-    tokens = TOKEN.findall(text)
-    if tokens and tokens[0] in ACTION_EQUIVALENTS:
-        tokens[0] = ACTION_EQUIVALENTS[tokens[0]]
-    for index in range(1, len(tokens)):
-        for phrase, equivalent in TAIL_CONNECTORS.items():
-            if tuple(tokens[index:index + len(phrase)]) == phrase:
-                tokens[index:index + len(phrase)] = equivalent
-    return tokens
-
-
-COLLABORATIVE_REDUCTION = re.compile(
-    r"worked with (?P<team>.+?) to reduce (?P<outcome>.+?) by (?P<metric>\d+(?:\.\d+)?%) using (?P<tool>.+?)\.?$",
-    re.I,
-)
+ACTIONS = {
+    "built": "built developed created constructed",
+    "reduced": "reduced decreased cut lowered",
+    "improved": "improved enhanced",
+    "collaborated": "collaborated partnered",
+    "supported": "supported assisted",
+}
+VERBS = {word: action for action, words in ACTIONS.items() for word in words.split()}
+VERBS.update({word: word for word in (
+    "designed implemented optimized documented tested maintained automated deployed delivered "
+    "managed led coordinated increased saved integrated analyzed monitored reviewed migrated "
+    "configured wrote launched evaluated trained resolved investigated published prepared "
+    "develop build design maintain manage lead test support optimize reduce improve implement"
+).split()})
+VERB = "(?:" + "|".join(VERBS) + ")"
+BOUNDARY = re.compile(r"(?:;\s*|(?<=\.)\s+|,?\s+and\s+(?=" + VERB + r"\b))", re.I)
+UNSAFE = re.compile(r"[\r\n\\{}<>]|\*\*|\[redacted\]", re.I)
+RISK = re.compile(r"\b(?:led|managed|owned|directed|solely|independently|senior|chief|principal|"
+                  r"never|not|no|without|helped|assisted|supported|team|together|jointly|"
+                  r"caused|resulting|enabled|because|thereby|leading|drove|driving|production)\b", re.I)
 
 
 def canonical(text):
-    return re.sub(r"\s+", " ", text.strip()).rstrip(".").casefold()
+    return " ".join(text.split()).rstrip(".").casefold()
+
+
+def terminology(text):
+    # Only reviewed, unambiguous aliases. Preserve punctuation in C++, C# and .NET.
+    for name, patterns in TERM_PATTERNS.items():
+        if len(patterns) > 1:
+            for _, pattern in patterns[1:]:
+                text = pattern.sub(name, text)
+    return canonical(text)
+
+
+@dataclass(frozen=True)
+class Claim:
+    action: str
+    responsibility: str
+    instruments: tuple
+    collaborators: str
+    outcomes: tuple
+    period: str
+    quantities: tuple
+
+
+def claim(text):
+    """Keep modifiers attached to their predicate. Never sort words or isolated numbers."""
+    text = terminology(text)
+    period = ""
+    time = re.search(r"\s+((?:in|during|since|from) (?:q[1-4] )?\d{4}(?: to \d{4})?)$", text)
+    if time:
+        period, text = time[1], text[:time.start()]
+    team = ""
+    joint = re.match(r"(?:worked|collaborated|partnered) with (.+?) to (" + VERB + r")\b(.*)", text)
+    if joint:
+        action = {"reduce": "reduced", "build": "built", "develop": "built", "improve": "improved",
+                  "maintain": "maintained", "design": "designed"}.get(joint[2], joint[2])
+        team, text = joint[1], action + joint[3]
+    text = re.sub(r"^i (?:successfully )?", "", text)
+    text = re.sub(r"^successfully ", "", text)
+    passive = re.fullmatch(r"(.+?) (?:was|were) (" + VERB + r") by me(.*)", text)
+    if passive:
+        text = passive[2] + " " + passive[1] + passive[3]
+    front = re.match(r"^(?:using|with|via) ([^,]+), (.+)$", text)
+    if front:
+        text = front[2] + " using " + front[1]
+    verb, _, rest = text.partition(" ")
+    if verb not in VERBS or not rest:
+        return None
+    # Separate causal clauses before interpreting tools or collaboration.
+    body, *outcomes = re.split(r",? (resulting in|leading to|thereby|so that|which|enabling|reducing|increasing) ", rest)
+    parts = re.split(r" (by using|using|with|via) ", body)
+    tools = []
+    for connector, value in zip(parts[1::2], parts[2::2]):
+        if not value:
+            return None
+        if connector == "with" and re.search(r"\b(team|engineers|colleagues|stakeholders|designers|partners)\b", value):
+            if team:
+                return None
+            team = value
+        else:
+            # A human collaborator cannot be silently converted to an instrument.
+            tools.append((connector if re.search(r"\b(team|engineers|colleagues|stakeholders|designers|partners)\b", value)
+                          or verb in {"collaborated", "partnered", "integrated"} else "using", value))
+    return Claim(VERBS[verb], parts[0], tuple(tools), team, tuple(outcomes), period, metrics(text))
+
+
+def clauses(text):
+    return [part.strip() for part in BOUNDARY.split(text.strip()) if part.strip()]
+
+
+def verdict(sources, candidate, *, summary=False):
+    if UNSAFE.search(candidate) or not candidate.strip() or any(UNSAFE.search(s) for s in sources):
+        return "rejected"
+    originals = [part for source in sources for part in clauses(source)]
+    proposed = clauses(candidate)
+    if not proposed or len(originals) != len(proposed):
+        return "rejected"
+    # Reordering an entire independent predicate is safe only with its own bindings.
+    if len(originals) > 32 or len(proposed) > 32:
+        return "uncertain"
+    if len(originals) > 1 and any(RISK.search(part) for part in originals):
+        if len(sources) > 1:
+            return "uncertain"
+        if [claim(x) for x in proposed] != [claim(x) for x in originals]:
+            return "uncertain"
+    pool = [(part, claim(part)) for part in originals]
+    for part in proposed:
+        frame = claim(part)
+        ranked = sorted(pool, key=lambda pair: similarity(pair[0], part), reverse=True)
+        match = next((pair for pair in ranked if canonical(pair[0]) == canonical(part)
+                      or (frame and pair[1] == frame)), None)
+        if not match:
+            if metrics(part):
+                return "rejected"
+            if any(metrics(source) == metrics(part)
+                   and Counter(RISK.findall(canonical(source))) == Counter(RISK.findall(canonical(part)))
+                   and similarity(source, part) >= .55 for source, _ in ranked):
+                return "uncertain"
+            return "rejected"
+        pool.remove(match)
+    return "verified"
 
 
 def approved_text(original, edit):
-    if re.search(r"[\r\n\\{}<>]|\*\*", edit):
-        return False
-    text = canonical(original)
-    candidate = canonical(edit)
-    if candidate == text or metrics(text) != metrics(candidate):
-        return False
-    # Check an explicitly supported transformation with field order and ownership kept.
-    collaborative = COLLABORATIVE_REDUCTION.fullmatch(text)
-    if collaborative:
-        group = collaborative.groupdict()
-        if candidate == ("reduced {outcome} by {metric} with {team} using {tool}".format(**group)):
-            return True
-    return claim_tokens(text) == claim_tokens(candidate)
+    return canonical(original) != canonical(edit) and verdict([original], edit) == "verified"
 
 
 def verify_patch(patch: Patch, facts, allowed_ids):
     accepted, restored = {}, {}
-    lookup = {fact.id: fact for fact in facts}
+    lookup = {fact.id: fact for fact in facts if fact.kind == "bullet" and fact.id in allowed_ids}
     counts = Counter(edit.id for edit in patch.bullets)
-    for edit in patch.bullets:
-        original = lookup.get(edit.id)
-        if (counts[edit.id] != 1 or edit.id not in allowed_ids or original is None
-                or original.kind != "bullet" or edit.parent_id != original.parent_id
-                or edit.evidence_ids != [edit.id]):
-            restored[edit.id] = "The proposal does not refer to one eligible source bullet."
-            continue
-        source_text = original.text_value or original.text
-        if approved_text(source_text, edit.text):
-            accepted[edit.id] = edit.text
+
+    def sources(ids, parent=None):
+        items = [lookup.get(key) for key in ids]
+        if (len(set(ids)) != len(ids) or not all(item and item.parent_id and
+                (not parent or item.parent_id == parent) for item in items)):
+            return []
+        return [item.text_value or item.text for item in items]
+
+    def record(key, text, decision):
+        if decision == "verified":
+            accepted[key] = text
+        elif decision == "uncertain":
+            restored[key] = "Review required. The wording could not be verified. Original retained."
         else:
-            restored[edit.id] = "Wording, ownership, or outcome could not be verified."
+            restored[key] = "Rejected. Evidence, ownership or outcome changed. Original retained."
+
+    for edit in patch.bullets:
+        evidence = sources(edit.evidence_ids, edit.parent_id)
+        if (counts[edit.id] != 1 or edit.id not in edit.evidence_ids or not evidence
+                or canonical(edit.text) == canonical(evidence[edit.evidence_ids.index(edit.id)])):
+            record(edit.id, edit.text, "rejected")
+            continue
+        record(edit.id, edit.text, verdict(evidence, edit.text))
+
     if patch.summary:
         summary = patch.summary
-        source_ids = summary.evidence_ids
-        items = [lookup.get(identifier) for identifier in source_ids]
-        sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", summary.text.strip())
-        if (40 <= len(summary.text.split()) <= 75 and len(sentences) == len(items)
-                and len(set(source_ids)) == len(source_ids)
-                and all(fact is not None and fact.id in allowed_ids and fact.kind == "bullet"
-                        and (canonical(fact.text_value or fact.text) == canonical(sentence)
-                             or approved_text(fact.text_value or fact.text, sentence))
-                        for fact, sentence in zip(items, sentences))):
-            accepted["summary"] = summary.text
-        else:
-            restored["summary"] = "One or more summary claims could not be verified."
-
+        sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", summary.text.strip())
+        citations = summary.sentence_evidence or [[key] for key in summary.evidence_ids]
+        status = "rejected"
+        if (40 <= len(summary.text.split()) <= 75 and not UNSAFE.search(summary.text)
+                and len(sentences) == len(citations) and len(set(sentences)) == len(sentences)
+                and set(summary.evidence_ids) == {key for group in citations for key in group}
+                and not re.search(r"(?i)\b(results-driven|highly motivated|passionate professional|"
+                                  r"dynamic and dedicated|detail-oriented professional)\b", summary.text)):
+            status = "verified"
+            for sentence, ids in zip(sentences, citations):
+                evidence = sources(ids)
+                if not evidence or len({lookup[key].parent_id for key in ids}) != 1:
+                    status = "rejected"
+                    break
+                status = verdict(evidence, sentence, summary=True)
+                if status != "verified":
+                    break
+        record("summary", summary.text, status)
     return accepted, restored
-
 
 
 def merge_verified(resume, facts, accepted):

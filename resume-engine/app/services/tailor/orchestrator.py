@@ -35,7 +35,8 @@ def rewrite_preview(*, resume, facts, report, template, client, model, budget, o
             source = next(fact for fact in facts if fact.id == proposal.id)
             edits.append(VerifiedEdit(**proposal.model_dump(), original=source.text_value or source.text).model_dump())
     if "summary" in accepted:
-        edits.append({"id": "summary", "text": approved["summary"], "original": resume.get("summary") or ""})
+        edits.append({"id": "summary", "text": accepted["summary"], "evidence_ids": patch.summary.evidence_ids,
+                      "sentence_evidence": patch.summary.sentence_evidence, "original": resume.get("summary") or ""})
     if persist_edits is not None and not persist_edits(edits):
         return {"status": "persistence_failed", "restored": restored}
     approved = merge_verified(resume, facts, accepted)
