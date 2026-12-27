@@ -9,6 +9,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+import httpx
 import redis
 from app.services.tailor import telemetry
 from google import genai
@@ -140,6 +141,14 @@ def _build_gen_config(
     return types.GenerateContentConfig(**kwargs)
 
 
+class ProviderUnavailable(RuntimeError):
+    """A bounded request failed before a billable result was produced."""
+
+    def __init__(self, status):
+        self.status = status
+        super().__init__("AI provider unavailable")
+
+
 def _generate_with_retry(
     prompt: str,
     base_config_kwargs: dict,
@@ -148,10 +157,16 @@ def _generate_with_retry(
     thinking_level: str = None,
     max_retries: int = None,
     label: str = "Gemini",
+    timeout_ms: int = None,
 ) -> str:
     """Shared Gemini call with key rotation, v1beta routing for previews, and 404 model fallback."""
     telemetry.count("logical_calls")
     _max_retries = max_retries or LLM_MAX_RETRIES
+    if timeout_ms is not None:
+        # Bound both SDK transport retries and this wrapper for interactive calls.
+        _max_retries = 1
+        base_config_kwargs = {**base_config_kwargs, "http_options": types.HttpOptions(
+            timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1))}
     _model = _resolve_model(model)
 
     for attempt in range(_max_retries):
@@ -171,6 +186,13 @@ def _generate_with_retry(
             telemetry.count("output_tokens", getattr(usage, "candidates_token_count", 0) or 0)
             return response.text
         except Exception as e:
+            if timeout_ms is not None:
+                code = getattr(e, "code", None)
+                status = 504 if isinstance(e, (TimeoutError, httpx.TimeoutException)) or code in (408, 504) else (
+                    429 if code == 429 else 503)
+                print(f"Tailor provider failure: status={code if isinstance(code, int) else 'unknown'} "
+                      f"type={type(e).__name__} timeout_ms={timeout_ms}", flush=True)
+                raise ProviderUnavailable(status) from e
             error_msg = str(e).lower()
             if any(err in error_msg for err in ["429", "quota", "403", "permission_denied"]):
                 print(f"⚠️ Key rejected or rate limited (attempt {attempt + 1}/{_max_retries}). Locking key & rotating...")
@@ -204,6 +226,7 @@ def call_llm(
     prompt: str,
     *,
     schema=None,
+    timeout_ms: int = None,
     force_json: bool = True,
     temperature: float = None,
     max_output_tokens: int = None,
@@ -253,6 +276,7 @@ def call_llm(
         thinking_level=thinking_level,
         max_retries=max_retries,
         label="Gemini",
+        timeout_ms=timeout_ms,
     )
 
 

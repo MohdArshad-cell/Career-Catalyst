@@ -313,6 +313,7 @@ const AiTailorPage: React.FC = () => {
             let response;
             try {
                 response = await axios.post(API_BASE_URL + '/api/ai/tailor', payload, {
+                    timeout: 60000,
                     headers: { ...headers, ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) },
                 });
             } finally {
@@ -344,7 +345,11 @@ const AiTailorPage: React.FC = () => {
                 throw new Error("Invalid response format received from server.");
             }
         } catch (err: any) {
-            console.error("Error tailoring resume:", err);
+            if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
+                setError('The server did not respond in time. Your request may still finish. Check History and your credit balance before retrying.');
+                setIsLoading(false);
+                return;
+            }
             
             // ✅ HANDLE EMPTY TOKENS OR EXPIRED SESSIONS (401/402/403)
             if (err.response?.status === 402 || err.response?.status === 401 || err.response?.status === 403) {
@@ -662,7 +667,7 @@ const AiTailorPage: React.FC = () => {
                     >
                         {isLoading ? 'Processing Pipeline...' : 'Tailor My Resume 🚀'}
                     </button>
-                    {error && <div className="error-status" style={{ marginTop: '1rem', fontSize: '1.1rem' }}>{error}</div>}
+                    {error && <div role="alert" className="error-status" style={{ marginTop: '1rem', fontSize: '1.1rem' }}>{error}</div>}
                 </div>
 
                 {autoSelectFeedback && !isLoading && (

@@ -52,7 +52,7 @@ from app.services.tailor.contracts import LocalRequest
 from app.services.tailor.staging import pilot_settings, run_tailoring_request
 from app.services.tailor.profile import ProfileConflict, ProfileNotFound
 from starlette.concurrency import run_in_threadpool
-from app.services.llm_client import call_llm, parse_ai_json, load_prompt
+from app.services.llm_client import ProviderUnavailable, call_llm, parse_ai_json, load_prompt
 
 # ==========================================
 # 1. INITIALIZATION & CONFIGURATION
@@ -526,6 +526,11 @@ def tailor(background_tasks: BackgroundTasks, payload: dict = Body(...),
             latency_ms = int((time.time() - start_time) * 1000)
             log_generation(user_auth["user_id"], "ai_tailor", "failed", latency_ms, type(ai_error).__name__)
             print(f"❌ [AI ERROR]: {type(ai_error).__name__}")
+            if isinstance(ai_error, ProviderUnavailable):
+                message = {504: "The AI service timed out.", 429: "The AI service is rate limited."}.get(
+                    ai_error.status, "The AI service is temporarily unavailable.")
+                raise HTTPException(status_code=ai_error.status,
+                                    detail=message + " No credits were deducted. Please try again later.") from None
             raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
 
         # Handle ephemeral directory cleanup cleanly

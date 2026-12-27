@@ -83,3 +83,20 @@ test('V2 forwards the selected layout and surfaces scoped duration and restored 
     fireEvent.change(layout, { target: { value: 'one_page' } });
     expect(screen.queryByText(/Original retained/)).toBeNull();
 });
+
+test('a timed out tailoring request stops the spinner without automatically resubmitting', async () => {
+    (axios.get as jest.Mock).mockResolvedValue({ data: { resumes: [], v2_enabled: false } });
+    const post = axios.post as jest.Mock;
+    post.mockClear();
+    post.mockRejectedValueOnce({ code: 'ECONNABORTED' });
+    render(<AiTailorPage />);
+    fireEvent.change(screen.getByPlaceholderText(/Paste your resume text/), { target: { value: 'Sample' } });
+    fireEvent.change(screen.getByPlaceholderText(/Paste the target JD/), { target: { value: 'Java' } });
+    const button = screen.getByRole('button', { name: /Tailor My Resume/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check History');
+    expect(button).toBeEnabled();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][2].timeout).toBe(60000);
+});
