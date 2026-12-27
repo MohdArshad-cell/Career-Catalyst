@@ -76,7 +76,7 @@
         \item
         \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
             \textbf{\VAR{ edu.degree | escape_tex }} & \VAR{ edu.startYear | escape_tex }\BLOCK{ if edu.startYear and edu.endYear } -- \BLOCK{ endif }\VAR{ edu.endYear | escape_tex } \\
-            \textit{\small \VAR{ edu.institution | escape_tex }} & \BLOCK{ if edu.grade }\textit{\small \VAR{ edu.grade | escape_tex }}\BLOCK{ endif }
+            \textit{\small \VAR{ edu.institution | escape_tex }\BLOCK{ if edu.location }, \VAR{ edu.location | escape_tex }\BLOCK{ endif }} & \BLOCK{ if edu.grade }\textit{\small \VAR{ edu.grade | escape_tex }}\BLOCK{ endif }
         \end{tabular*}
         \BLOCK{ if edu.coursework }
             \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={-}]

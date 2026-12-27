@@ -114,7 +114,7 @@ def check_pdf(pdf, resume):
     for section, fields in (
         ("skills", ("name", "value")),
         ("achievements", ("description",)),
-        ("education", ("degree", "institution", "endYear", "startYear", "year", "grade", "coursework")),
+        ("education", ("degree", "institution", "location", "endYear", "startYear", "year", "grade", "coursework")),
         ("certifications", ("name", "issuer", "date")),
     ):
         for index, item in enumerate(resume.get(section) or [], start=1):

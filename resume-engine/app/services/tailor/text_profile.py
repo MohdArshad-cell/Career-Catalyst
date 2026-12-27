@@ -9,7 +9,8 @@ HEADINGS = {
     "education": "education", "academic background": "education",
     "projects": "projects", "selected projects": "projects",
     "certifications": "certifications", "licenses": "custom",
-    "publications": "custom", "volunteer experience": "custom", "awards": "custom",
+    "publications": "custom", "research & publications": "custom",
+    "research and publications": "custom", "volunteer experience": "custom", "awards": "custom",
 }
 BULLET = re.compile(r"^\s*(?:[-*•▪‣]|\d+[.)])\s+")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}")
@@ -18,18 +19,95 @@ DATE = r"(?:[A-Za-z]{3,9} )?\d{4}|\d{1,2}/\d{4}|\d{4}-\d{2}"
 DATE_RANGE = re.compile(rf"(?P<start>{DATE})\s*(?:[-–—]|to)\s*(?P<end>{DATE}|present|current)", re.I)
 
 
+ROLE = re.compile(r"\b(?:engineer|developer|analyst|designer|manager|intern|consultant|specialist|lead|"
+                  r"coordinator|assistant|associate|officer|technician|researcher|architect|director)\b", re.I)
+DEGREE = re.compile(r"^(?:bachelor|master|doctor|ph\.?d\b|diploma|[bm]\.?\s?(?:tech|sc|eng|ba|ca|e|s)\b)", re.I)
+LOCATION = re.compile(r"(?:remote|hybrid|on[- ]site|[\w .'-]+, [\w .'-]+)", re.I)
+COURSEWORK = re.compile(r"^(?:relevant\s+)?coursework\s*:\s*(?P<courses>.+)$", re.I)
+
+
+def header_lines(lines, index):
+    fields = []
+    previous = None
+    for fact in lines[index:index + 4]:
+        line = fact.text.strip()
+        if previous is not None and fact.start - previous.end > 2:
+            break
+        if line.rstrip(":").casefold() in HEADINGS or BULLET.match(line) or line.endswith(":") or "|" in line:
+            break
+        fields.append(line)
+        previous = fact
+    return fields
+
+
+def multiline_role(fields):
+    if len(fields) < 3 or not ROLE.search(fields[0]):
+        return None
+    second, third = fields[1:3]
+    if DATE_RANGE.fullmatch(second) and not DATE_RANGE.fullmatch(third):
+        company, dates = third, second
+    elif DATE_RANGE.fullmatch(third) and not DATE_RANGE.fullmatch(second):
+        company, dates = second, third
+    else:
+        return None
+    if LOCATION.fullmatch(company):
+        return None
+    location = fields[3] if len(fields) == 4 and LOCATION.fullmatch(fields[3]) else None
+    return [fields[0], company, dates], location, 4 if location else 3
+
+
+def multiline_education(fields):
+    for count in (3, 4):
+        if len(fields) < count:
+            continue
+        date_text = fields[count - 1]
+        dates = DATE_RANGE.fullmatch(date_text)
+        if not dates and not re.fullmatch(DATE, date_text, re.I):
+            continue
+        metadata = fields[:count - 1]
+        degrees = [field for field in metadata if DEGREE.match(field)]
+        others = [field for field in metadata if not DEGREE.match(field)]
+        if len(degrees) != 1 or (len(others) == 2 and not LOCATION.fullmatch(others[1])):
+            continue
+        item = {"degree": degrees[0], "institution": others[0],
+                "endYear": dates["end"] if dates else date_text}
+        if dates:
+            item["startYear"] = dates["start"]
+        if len(others) == 2:
+            item["location"] = others[1]
+        return item, count
+    return None
+
+
+def continue_bullet(current, bullet, line):
+    if bullet is None or "|" in line or ":" in line or DATE_RANGE.fullmatch(line):
+        return False
+    if current["descriptionPoints"][-1].endswith((".", "!", "?", ";")):
+        return False
+    current["descriptionPoints"][-1] += " " + line
+    bullet.text_value = current["descriptionPoints"][-1]
+    return True
+
+
 def parse_text(lines):
     resume = {"personal_info": {}, "custom_sections": []}
     warnings = []
     section = None
     current = None
     custom = None
-    for fact in lines:
+    skip_until = 0
+    active_bullet = None
+    for index, fact in enumerate(lines):
+        if index < skip_until:
+            continue
         line = fact.text.strip()
+        if index and fact.start - lines[index - 1].end > 2:
+            active_bullet = None
         heading = line.rstrip(":").strip()
         kind = HEADINGS.get(heading.casefold())
         if kind or (line.endswith(":") and len(heading.split()) <= 6 and not BULLET.match(line)):
             section, current, custom = kind or "custom", None, None
+            active_bullet = None
             if section == "custom":
                 custom = {"heading": heading, "items": []}
                 resume["custom_sections"].append(custom)
@@ -48,6 +126,19 @@ def parse_text(lines):
                     personal["email"] = part
                 elif PHONE.fullmatch(part) and "phone" not in personal:
                     personal["phone"] = part
+                elif part.casefold() in {"linkedin", "github", "portfolio"}:
+                    # Text copied from a PDF can retain the label but lose its URL.
+                    continue
+                elif re.fullmatch(r"https?://[^\s|]+", part, re.I):
+                    key = "portfolio_url"
+                    for site in ("linkedin", "github"):
+                        if re.match(rf"https?://(?:www\.)?{site}\.com/", part, re.I):
+                            key = site
+                            break
+                    if key in personal:
+                        unrecognized.append(part)
+                    else:
+                        personal[key] = part
                 else:
                     unrecognized.append(part)
             if unrecognized:
@@ -64,6 +155,11 @@ def parse_text(lines):
             fact.kind = "skill"
             fact.text_value = skills.strip() if sep else content
         elif section == "experience":
+            location = None
+            header = multiline_role(header_lines(lines, index)) if len(parts) == 1 else None
+            if header:
+                parts, location, count = header
+                skip_until = index + count
             dates = DATE_RANGE.fullmatch(parts[-1]) if len(parts) == 3 else None
             if dates and all(parts) and not BULLET.match(line):
                 current = {"role": parts[0], "company": parts[1],
@@ -73,6 +169,9 @@ def parse_text(lines):
                 fact.resume_path = f"/experience/{len(resume[section]) - 1}/role"
                 fact.text_value = parts[0]
                 fact.dates = [dates["start"], dates["end"]]
+                active_bullet = None
+                if location:
+                    current["location"] = location
             elif current is not None and BULLET.match(line):
                 fact.kind = "bullet"
                 fact.parent_id = current_parent
@@ -81,8 +180,12 @@ def parse_text(lines):
                     "/descriptionPoints/" + str(len(current["descriptionPoints"]))
                 )
                 current["descriptionPoints"].append(content)
+                active_bullet = fact
+            elif current is not None and continue_bullet(current, active_bullet, line):
+                continue
             else:
                 current = None
+                active_bullet = None
                 warnings.append(f"{fact.id}: Confirm employer and dates using Role | Employer | Start – End.")
             if fact.kind == "role":
                 current_parent = fact.id
@@ -102,17 +205,40 @@ def parse_text(lines):
                     "/descriptionPoints/" + str(len(current["descriptionPoints"]))
                 )
                 current["descriptionPoints"].append(content)
-        elif section == "education" and len(parts) == 3 and all(parts):
+        elif section == "education":
+            coursework = COURSEWORK.fullmatch(line)
+            if coursework and current is not None and "coursework" not in current:
+                current["coursework"] = coursework["courses"]
+                continue
+            if len(parts) == 3 and all(parts):
+                current = {"degree": parts[0], "institution": parts[1], "endYear": parts[2]}
+            else:
+                entry = multiline_education(header_lines(lines, index))
+                if not entry:
+                    current = None
+                    warnings.append(f"{fact.id}: Confirm degree, institution and year using Degree | Institution | Year.")
+                    continue
+                current, count = entry
+                skip_until = index + count
             fact.kind = "credential"
-            resume.setdefault("education", []).append(
-                {"degree": parts[0], "institution": parts[1], "endYear": parts[2]}
-            )
+            fact.text_value = current["degree"]
+            resume.setdefault("education", []).append(current)
         elif section == "certifications":
             fact.kind = "credential"
             resume.setdefault("certifications", []).append({"name": content})
         elif section == "custom":
-            custom["items"].append({"title": content, "descriptionPoints": []})
-            fact.kind = "custom"
-        else:
-            warnings.append(f"{fact.id}: Confirm degree, institution and year using Degree | Institution | Year.")
+            if current is not None and BULLET.match(line):
+                current["descriptionPoints"].append(content)
+                fact.kind = "custom"
+                fact.text_value = content
+                active_bullet = fact
+            elif current is not None and DATE_RANGE.fullmatch(line) and "date" not in current:
+                current["date"] = line
+            elif current is not None and continue_bullet(current, active_bullet, line):
+                continue
+            else:
+                current = {"title": content, "descriptionPoints": []}
+                custom["items"].append(current)
+                active_bullet = None
+                fact.kind = "custom"
     return resume, warnings

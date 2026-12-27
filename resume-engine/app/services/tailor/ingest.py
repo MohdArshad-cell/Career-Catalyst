@@ -12,7 +12,7 @@ from .text_profile import parse_text
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "5"
+PARSER_VERSION = "6"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$??]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)

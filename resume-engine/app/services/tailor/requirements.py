@@ -41,6 +41,8 @@ HEADINGS = {
     "requirements": "required", "required": "required", "preferred": "preferred", "required qualifications": "required",
     "minimum qualifications": "required", "must have": "required",
     "preferred qualifications": "preferred", "nice to have": "preferred",
+    "required skills": "required", "required technical skills": "required",
+    "preferred skills": "preferred", "preferred technical skills": "preferred",
     "responsibilities": "unclear", "about the role": "unclear",
 }
 
@@ -114,8 +116,14 @@ def extract_requirements(jd):
     section = "unclear"
     responsibilities = False
     for sentence in SPLIT.split(jd):
-        excerpt = sentence.strip()
+        excerpt = re.sub(r"^#{1,6}(?:\s+|$)", "", sentence.strip())
+        excerpt = excerpt.replace("**", "").replace("__", "").strip()
         if not excerpt or excerpt.casefold().startswith(("job title:", "position:", "role:")):
+            continue
+        if re.match(r"(?i)^(?:you\s+)?(?:don['’]t|do not)\s+need\b", excerpt):
+            continue
+        if re.match(r"(?i)^(?:how to apply|interested candidates|apply (?:now|via|through)|equal opportunity)\b", excerpt):
+            section, responsibilities = "unclear", False
             continue
         if excerpt.rstrip(":").casefold() in HEADINGS:
             section = HEADINGS[excerpt.rstrip(":").casefold()]

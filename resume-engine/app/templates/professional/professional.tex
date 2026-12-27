@@ -96,7 +96,7 @@
     \BLOCK{ for edu in resume_data.education }
         \BLOCK{ if edu.institution }
         \resumeSubheading
-          {\VAR{ edu.institution | escape_tex }}
+          {\VAR{ edu.institution | escape_tex }\BLOCK{ if edu.location }, \VAR{ edu.location | escape_tex }\BLOCK{ endif }}
           {\VAR{ edu.startYear | escape_tex }\BLOCK{ if edu.startYear and edu.endYear } -- \BLOCK{ endif }\VAR{ edu.endYear | escape_tex }}
           {\VAR{ edu.degree | escape_tex }}
           {\BLOCK{ if edu.grade }Grade: \VAR{ edu.grade | escape_tex }\BLOCK{ endif }}
