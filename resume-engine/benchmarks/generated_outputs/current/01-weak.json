@@ -1,0 +1,488 @@
+{
+  "case": "01-weak",
+  "annotation": {
+    "candidate": "01",
+    "domain": "payments",
+    "years": 1,
+    "match": "weak",
+    "required": [
+      "Kafka",
+      "Azure",
+      "Go"
+    ],
+    "supported": [],
+    "task": "trace failed refunds",
+    "minimum": 6,
+    "source": "Worked on REST APIs using Spring Boot.",
+    "impact": "Reduced payment lookup latency by 35% using PostgreSQL indexing."
+  },
+  "template": "classic",
+  "original": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 01",
+      "email": "fixture01@example.org",
+      "phone": "+91 90000 00001",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/01",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2024",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Java Backend Developer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2025",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Worked on REST APIs using Spring Boot.",
+          "Reduced payment lookup latency by 35% using PostgreSQL indexing.",
+          "Worked with the review team to trace failed refunds.",
+          "Responsible for documentation of REST APIs",
+          "Used PostgreSQL to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Rest Apis Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to trace failed refunds.",
+          "Compared alternatives using Java and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed payments case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "Java, Spring Boot, Java"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Payments Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 01",
+      "email": "fixture01@example.org",
+      "phone": "+91 90000 00001",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/01",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2024",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Java Backend Developer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2025",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Worked on REST APIs using Spring Boot.",
+          "Reduced payment lookup latency by 35% using PostgreSQL indexing.",
+          "Worked with the review team to trace failed refunds.",
+          "Responsible for documentation of REST APIs",
+          "Used PostgreSQL to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Rest Apis Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to trace failed refunds.",
+          "Compared alternatives using Java and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed payments case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Languages",
+        "value": "Java"
+      },
+      {
+        "name": "Technical Skills",
+        "value": "Spring Boot"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Payments Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "local",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 2.81,
+    "import": 0.48,
+    "match": 1.43,
+    "normalize_and_report": 0.18,
+    "plan": 0.63,
+    "verify": 0.01,
+    "render": 1331.38,
+    "extract": 19.53,
+    "poppler": 499.68,
+    "total": 1876.84
+  },
+  "layout": {
+    "pdf": "01-weak.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "baseline": {
+    "pdf": "01-original.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to trace failed refunds",
+          "excerpt": "Collaborate with specialists to trace failed refunds.",
+          "alternatives": [
+            "Collaborate with specialists to trace failed refunds"
+          ],
+          "context": "Collaborate with specialists to trace failed refunds.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.15",
+        "phrase": null,
+        "source_text": "Worked with the review team to trace failed refunds.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Lead a regional team and manage hiring",
+          "excerpt": "Lead a regional team and manage hiring.",
+          "alternatives": [
+            "Lead a regional team and manage hiring"
+          ],
+          "context": "Lead a regional team and manage hiring.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "Kafka",
+          "excerpt": "Kafka, Azure, Go required.",
+          "alternatives": [
+            "Kafka"
+          ],
+          "context": "Kafka, Azure, Go required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "Azure",
+          "excerpt": "Kafka, Azure, Go required.",
+          "alternatives": [
+            "Azure"
+          ],
+          "context": "Kafka, Azure, Go required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "Go",
+          "excerpt": "Kafka, Azure, Go required.",
+          "alternatives": [
+            "Go"
+          ],
+          "context": "Kafka, Azure, Go required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "6 years of professional experience required.",
+          "excerpt": "6 years of professional experience required.",
+          "alternatives": [
+            "6 years of professional experience required."
+          ],
+          "context": "6 years of professional experience required.",
+          "minimum_months": 72,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "uncertain",
+        "source_id": "fact.8",
+        "phrase": null,
+        "source_text": "Java Backend Developer",
+        "verified_months": 12
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.5",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Payments Fundamentals certification",
+          "excerpt": "Payments Fundamentals certification preferred.",
+          "alternatives": [
+            "Payments Fundamentals certification"
+          ],
+          "context": "Payments Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with international expansion",
+          "excerpt": "Experience with international expansion preferred.",
+          "alternatives": [
+            "Experience with international expansion"
+          ],
+          "context": "Experience with international expansion preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Java Backend Developer - Platform leadership",
+    "known_employment_months": 12,
+    "domains": [
+      "software"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 1,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [],
+  "edits": {},
+  "restored": {},
+  "import_warnings": [],
+  "estimated_input": 3322,
+  "requests": 0
+}

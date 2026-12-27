@@ -1,0 +1,563 @@
+{
+  "case": "14-strong",
+  "annotation": {
+    "candidate": "14",
+    "domain": "consumer products",
+    "years": 6,
+    "match": "strong",
+    "required": [
+      "user research",
+      "product discovery",
+      "product roadmap"
+    ],
+    "supported": [
+      "user research",
+      "product discovery",
+      "product roadmap"
+    ],
+    "task": "prioritize subscription improvements",
+    "minimum": 6,
+    "source": "Developed activation experiments using user research.",
+    "impact": "Improved trial conversion by 7% using guided onboarding."
+  },
+  "template": "modern_line",
+  "original": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 14",
+      "email": "fixture14@example.org",
+      "phone": "+91 90000 00014",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/14",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2019",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Product Manager",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Developed activation experiments using user research.",
+          "Improved trial conversion by 7% using guided onboarding.",
+          "Worked with the review team to prioritize subscription improvements.",
+          "Responsible for documentation of activation experiments",
+          "Used product roadmap to review exceptions with colleagues.",
+          "Reviewed change requests for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Checked acceptance criteria for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Tracked dependencies for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Presented delivery options for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Updated training notes for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Compared revised estimates for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Investigated quality exceptions for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team."
+        ]
+      },
+      {
+        "role": "Associate",
+        "company": "Birch Example",
+        "location": null,
+        "startDate": "Jan 2020",
+        "endDate": "Dec 2022",
+        "descriptionPoints": [
+          "Worked on monthly consumer products reviews.",
+          "Documented changes to activation experiments and tracked unresolved items.",
+          "Prepared weekly exception lists for the project manager.",
+          "Validated samples with operations staff before sign-off.",
+          "Reviewed change requests for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Checked acceptance criteria for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Tracked dependencies for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Presented delivery options for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Updated training notes for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Compared revised estimates for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Investigated quality exceptions for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Activation Experiments Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to prioritize subscription improvements.",
+          "Compared alternatives using user research and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed consumer products case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "user research, product discovery, user research"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Consumer Products Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 14",
+      "email": "fixture14@example.org",
+      "phone": "+91 90000 00014",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/14",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2019",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Product Manager",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Built activation experiments with user research.",
+          "Improved trial conversion by 7% using guided onboarding.",
+          "Worked with the review team to prioritize subscription improvements.",
+          "Responsible for documentation of activation experiments",
+          "Used product roadmap to review exceptions with colleagues.",
+          "Reviewed change requests for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Checked acceptance criteria for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Tracked dependencies for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Presented delivery options for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Updated training notes for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Compared revised estimates for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Investigated quality exceptions for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team."
+        ]
+      },
+      {
+        "role": "Associate",
+        "company": "Birch Example",
+        "location": null,
+        "startDate": "Jan 2020",
+        "endDate": "Dec 2022",
+        "descriptionPoints": [
+          "Worked on monthly consumer products reviews.",
+          "Documented changes to activation experiments and tracked unresolved items.",
+          "Prepared weekly exception lists for the project manager.",
+          "Validated samples with operations staff before sign-off.",
+          "Reviewed change requests for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Checked acceptance criteria for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Tracked dependencies for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Presented delivery options for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Updated training notes for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Compared revised estimates for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team.",
+          "Investigated quality exceptions for the regional rollout of activation experiments and recorded outstanding issues with the consumer products team."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Activation Experiments Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to prioritize subscription improvements.",
+          "Compared alternatives using user research and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed consumer products case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "user research, product discovery"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Consumer Products Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "scripted",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 2.95,
+    "import": 0.7,
+    "match": 3.3,
+    "normalize_and_report": 0.26,
+    "plan": 1.97,
+    "verify": 0.48,
+    "render": 1544.11,
+    "extract": 18.63,
+    "poppler": 436.53,
+    "total": 2059.39
+  },
+  "layout": {
+    "pdf": "14-strong.pdf",
+    "pages": 2,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "baseline": {
+    "pdf": "14-original.pdf",
+    "pages": 2,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to prioritize subscription improvements",
+          "excerpt": "Collaborate with specialists to prioritize subscription improvements.",
+          "alternatives": [
+            "Collaborate with specialists to prioritize subscription improvements"
+          ],
+          "context": "Collaborate with specialists to prioritize subscription improvements.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.15",
+        "phrase": null,
+        "source_text": "Worked with the review team to prioritize subscription improvements.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Resolve feedback from frontline users",
+          "excerpt": "Resolve feedback from frontline users.",
+          "alternatives": [
+            "Resolve feedback from frontline users"
+          ],
+          "context": "Resolve feedback from frontline users.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "user research",
+          "excerpt": "user research, product discovery, product roadmap required.",
+          "alternatives": [
+            "user research"
+          ],
+          "context": "user research, product discovery, product roadmap required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.13",
+        "phrase": "user research",
+        "source_text": "Developed activation experiments using user research.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "product discovery",
+          "excerpt": "user research, product discovery, product roadmap required.",
+          "alternatives": [
+            "product discovery"
+          ],
+          "context": "user research, product discovery, product roadmap required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.46",
+        "phrase": "product discovery",
+        "source_text": "user research, product discovery, user research",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "product roadmap",
+          "excerpt": "user research, product discovery, product roadmap required.",
+          "alternatives": [
+            "product roadmap"
+          ],
+          "context": "user research, product discovery, product roadmap required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.17",
+        "phrase": "product roadmap",
+        "source_text": "Used product roadmap to review exceptions with colleagues.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "6 years of professional experience required.",
+          "excerpt": "6 years of professional experience required.",
+          "alternatives": [
+            "6 years of professional experience required."
+          ],
+          "context": "6 years of professional experience required.",
+          "minimum_months": 72,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.8",
+        "phrase": null,
+        "source_text": "Product Manager",
+        "verified_months": 72
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.5",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Consumer Products Fundamentals certification",
+          "excerpt": "Consumer Products Fundamentals certification preferred.",
+          "alternatives": [
+            "Consumer Products Fundamentals certification"
+          ],
+          "context": "Consumer Products Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with quality audits",
+          "excerpt": "Experience with quality audits preferred.",
+          "alternatives": [
+            "Experience with quality audits"
+          ],
+          "context": "Experience with quality audits preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Product Manager - Delivery",
+    "known_employment_months": 72,
+    "domains": [
+      "product_management"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 5,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [
+    {
+      "id": "fact.13",
+      "parent_id": "item.experience.0",
+      "evidence_ids": [
+        "fact.13"
+      ],
+      "text": "Built activation experiments with user research."
+    },
+    {
+      "id": "fact.42",
+      "parent_id": "item.projects.0",
+      "evidence_ids": [
+        "fact.42"
+      ],
+      "text": "Compared alternatives with user research and shared results with the review team."
+    }
+  ],
+  "edits": {
+    "fact.13": "Built activation experiments with user research."
+  },
+  "restored": {
+    "fact.42": "Review required. The wording could not be verified. Original retained."
+  },
+  "import_warnings": [],
+  "estimated_input": 3866,
+  "requests": 0
+}

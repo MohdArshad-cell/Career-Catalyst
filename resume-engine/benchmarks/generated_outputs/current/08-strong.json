@@ -1,0 +1,518 @@
+{
+  "case": "08-strong",
+  "annotation": {
+    "candidate": "08",
+    "domain": "construction",
+    "years": 2,
+    "match": "strong",
+    "required": [
+      "AutoCAD",
+      "RFIs",
+      "submittals"
+    ],
+    "supported": [
+      "AutoCAD",
+      "RFIs",
+      "submittals"
+    ],
+    "task": "coordinate drawing approvals",
+    "minimum": 2,
+    "source": "Created site registers using AutoCAD.",
+    "impact": "Reduced overdue RFIs by 16% using weekly reviews."
+  },
+  "template": "modern_line",
+  "original": {
+    "summary": "",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 08",
+      "email": "fixture08@example.org",
+      "phone": "+91 90000 00008",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/08",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2023",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Construction Project Coordinator",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2024",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Created site registers using AutoCAD.",
+          "Reduced overdue RFIs by 16% using weekly reviews.",
+          "Worked with the review team to coordinate drawing approvals.",
+          "Responsible for documentation of site registers",
+          "Used submittals to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Site Registers Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to coordinate drawing approvals.",
+          "Compared alternatives using AutoCAD and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed construction case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "AutoCAD, RFIs, AutoCAD"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Construction Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 08",
+      "email": "fixture08@example.org",
+      "phone": "+91 90000 00008",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/08",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2023",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Construction Project Coordinator",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2024",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Built site registers with AutoCAD.",
+          "Reduced overdue RFIs by 16% with weekly reviews.",
+          "Worked with the review team to coordinate drawing approvals.",
+          "Responsible for documentation of site registers",
+          "Used submittals to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Site Registers Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to coordinate drawing approvals.",
+          "Compared alternatives using AutoCAD and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed construction case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "AutoCAD, RFIs"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Construction Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "scripted",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 3.52,
+    "import": 0.67,
+    "match": 1.23,
+    "normalize_and_report": 0.27,
+    "plan": 1.53,
+    "verify": 1.24,
+    "render": 2634.12,
+    "extract": 13.37,
+    "poppler": 563.37,
+    "total": 3265.77
+  },
+  "layout": {
+    "pdf": "08-strong.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "baseline": {
+    "pdf": "08-original.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to coordinate drawing approvals",
+          "excerpt": "Collaborate with specialists to coordinate drawing approvals.",
+          "alternatives": [
+            "Collaborate with specialists to coordinate drawing approvals"
+          ],
+          "context": "Collaborate with specialists to coordinate drawing approvals.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.14",
+        "phrase": null,
+        "source_text": "Worked with the review team to coordinate drawing approvals.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Resolve feedback from frontline users",
+          "excerpt": "Resolve feedback from frontline users.",
+          "alternatives": [
+            "Resolve feedback from frontline users"
+          ],
+          "context": "Resolve feedback from frontline users.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "AutoCAD",
+          "excerpt": "AutoCAD, RFIs, submittals required.",
+          "alternatives": [
+            "AutoCAD"
+          ],
+          "context": "AutoCAD, RFIs, submittals required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.12",
+        "phrase": "AutoCAD",
+        "source_text": "Created site registers using AutoCAD.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "RFIs",
+          "excerpt": "AutoCAD, RFIs, submittals required.",
+          "alternatives": [
+            "RFIs"
+          ],
+          "context": "AutoCAD, RFIs, submittals required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.13",
+        "phrase": "RFIs",
+        "source_text": "Reduced overdue RFIs by 16% using weekly reviews.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "submittals",
+          "excerpt": "AutoCAD, RFIs, submittals required.",
+          "alternatives": [
+            "submittals"
+          ],
+          "context": "AutoCAD, RFIs, submittals required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.16",
+        "phrase": "submittals",
+        "source_text": "Used submittals to review exceptions with colleagues.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "2 years of professional experience required.",
+          "excerpt": "2 years of professional experience required.",
+          "alternatives": [
+            "2 years of professional experience required."
+          ],
+          "context": "2 years of professional experience required.",
+          "minimum_months": 24,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.7",
+        "phrase": null,
+        "source_text": "Construction Project Coordinator",
+        "verified_months": 24
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.4",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Construction Fundamentals certification",
+          "excerpt": "Construction Fundamentals certification preferred.",
+          "alternatives": [
+            "Construction Fundamentals certification"
+          ],
+          "context": "Construction Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with quality audits",
+          "excerpt": "Experience with quality audits preferred.",
+          "alternatives": [
+            "Experience with quality audits"
+          ],
+          "context": "Experience with quality audits preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Construction Project Coordinator - Delivery",
+    "known_employment_months": 24,
+    "domains": [
+      "construction"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 5,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [
+    {
+      "id": "fact.12",
+      "parent_id": "item.experience.0",
+      "evidence_ids": [
+        "fact.12"
+      ],
+      "text": "Built site registers with AutoCAD."
+    },
+    {
+      "id": "fact.13",
+      "parent_id": "item.experience.0",
+      "evidence_ids": [
+        "fact.13"
+      ],
+      "text": "Reduced overdue RFIs by 16% with weekly reviews."
+    },
+    {
+      "id": "fact.19",
+      "parent_id": "item.projects.0",
+      "evidence_ids": [
+        "fact.19"
+      ],
+      "text": "Compared alternatives with AutoCAD and shared results with the review team."
+    }
+  ],
+  "edits": {
+    "fact.12": "Built site registers with AutoCAD.",
+    "fact.13": "Reduced overdue RFIs by 16% with weekly reviews."
+  },
+  "restored": {
+    "fact.19": "Review required. The wording could not be verified. Original retained."
+  },
+  "import_warnings": [],
+  "estimated_input": 3948,
+  "requests": 0
+}

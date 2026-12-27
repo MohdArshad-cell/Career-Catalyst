@@ -1,0 +1,514 @@
+{
+  "case": "12-weak",
+  "annotation": {
+    "candidate": "12",
+    "domain": "banking",
+    "years": 4,
+    "match": "weak",
+    "required": [
+      "SAP",
+      "Tableau",
+      "Oracle"
+    ],
+    "supported": [],
+    "task": "simplify credit applications",
+    "minimum": 9,
+    "source": "Created loan reports using SQL.",
+    "impact": "Reduced incomplete submissions by 13% using field validation."
+  },
+  "template": "professional",
+  "original": {
+    "summary": "",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 12",
+      "email": "fixture12@example.org",
+      "phone": "+91 90000 00012",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/12",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2021",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Business Analyst",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2024",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Created loan reports using SQL.",
+          "Reduced incomplete submissions by 13% using field validation.",
+          "Worked with the review team to simplify credit applications.",
+          "Responsible for documentation of loan reports",
+          "Used requirements elicitation to review exceptions with colleagues."
+        ]
+      },
+      {
+        "role": "Operations Associate",
+        "company": "Birch Example",
+        "location": null,
+        "startDate": "Jan 2021",
+        "endDate": "Dec 2022",
+        "descriptionPoints": [
+          "Worked on monthly banking reviews.",
+          "Documented changes to loan reports and tracked unresolved items.",
+          "Prepared weekly exception lists for the project manager.",
+          "Validated samples with operations staff before sign-off."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Loan Reports Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to simplify credit applications.",
+          "Compared alternatives using SQL and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed banking case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "SQL, process mapping, SQL"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Banking Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 12",
+      "email": "fixture12@example.org",
+      "phone": "+91 90000 00012",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/12",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2021",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Business Analyst",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2024",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Created loan reports using SQL.",
+          "Reduced incomplete submissions by 13% using field validation.",
+          "Worked with the review team to simplify credit applications.",
+          "Responsible for documentation of loan reports",
+          "Used requirements elicitation to review exceptions with colleagues."
+        ]
+      },
+      {
+        "role": "Operations Associate",
+        "company": "Birch Example",
+        "location": null,
+        "startDate": "Jan 2021",
+        "endDate": "Dec 2022",
+        "descriptionPoints": [
+          "Worked on monthly banking reviews.",
+          "Documented changes to loan reports and tracked unresolved items.",
+          "Prepared weekly exception lists for the project manager.",
+          "Validated samples with operations staff before sign-off."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Loan Reports Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to simplify credit applications.",
+          "Compared alternatives using SQL and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed banking case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Languages",
+        "value": "SQL"
+      },
+      {
+        "name": "Technical Skills",
+        "value": "process mapping"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Banking Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "local",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 4.33,
+    "import": 0.57,
+    "match": 3.31,
+    "normalize_and_report": 0.35,
+    "plan": 0.85,
+    "verify": 0.01,
+    "render": 4409.59,
+    "extract": 12.73,
+    "poppler": 345.21,
+    "total": 4795.37
+  },
+  "layout": {
+    "pdf": "12-weak.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "baseline": {
+    "pdf": "12-original.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to simplify credit applications",
+          "excerpt": "Collaborate with specialists to simplify credit applications.",
+          "alternatives": [
+            "Collaborate with specialists to simplify credit applications"
+          ],
+          "context": "Collaborate with specialists to simplify credit applications.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.14",
+        "phrase": null,
+        "source_text": "Worked with the review team to simplify credit applications.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Lead a regional team and manage hiring",
+          "excerpt": "Lead a regional team and manage hiring.",
+          "alternatives": [
+            "Lead a regional team and manage hiring"
+          ],
+          "context": "Lead a regional team and manage hiring.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "SAP",
+          "excerpt": "SAP, Tableau, Oracle required.",
+          "alternatives": [
+            "SAP"
+          ],
+          "context": "SAP, Tableau, Oracle required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "Tableau",
+          "excerpt": "SAP, Tableau, Oracle required.",
+          "alternatives": [
+            "Tableau"
+          ],
+          "context": "SAP, Tableau, Oracle required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "Oracle",
+          "excerpt": "SAP, Tableau, Oracle required.",
+          "alternatives": [
+            "Oracle"
+          ],
+          "context": "SAP, Tableau, Oracle required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "9 years of professional experience required.",
+          "excerpt": "9 years of professional experience required.",
+          "alternatives": [
+            "9 years of professional experience required."
+          ],
+          "context": "9 years of professional experience required.",
+          "minimum_months": 108,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "uncertain",
+        "source_id": "fact.7",
+        "phrase": null,
+        "source_text": "Business Analyst",
+        "verified_months": 48
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.4",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Banking Fundamentals certification",
+          "excerpt": "Banking Fundamentals certification preferred.",
+          "alternatives": [
+            "Banking Fundamentals certification"
+          ],
+          "context": "Banking Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with international expansion",
+          "excerpt": "Experience with international expansion preferred.",
+          "alternatives": [
+            "Experience with international expansion"
+          ],
+          "context": "Experience with international expansion preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Business Analyst - Platform leadership",
+    "known_employment_months": 48,
+    "domains": [
+      "general"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 1,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [],
+  "edits": {},
+  "restored": {},
+  "import_warnings": [],
+  "estimated_input": 3347,
+  "requests": 0
+}

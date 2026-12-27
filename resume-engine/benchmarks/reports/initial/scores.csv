@@ -1,0 +1,46 @@
+case,industry,years,pass,original ATS,legacy,V2 ATS,original writing,V2 writing,issues,ms
+01-moderate,payments,1,True,73.33,unavailable,73.33,46.6,48.33,"weak summary, weak verbs",1691.94
+01-strong,payments,1,True,96.67,unavailable,96.67,53.27,55.0,"weak summary, weak verbs",1555.67
+01-weak,payments,1,True,40.0,unavailable,40.0,36.6,36.6,"weak summary, weak verbs",1956.91
+02-moderate,retail,3,True,73.33,unavailable,73.33,47.22,47.22,"weak summary, weak verbs",1460.91
+02-strong,retail,3,True,96.67,unavailable,96.67,52.22,52.22,"weak summary, weak verbs",1634.36
+02-weak,retail,3,True,40.0,unavailable,40.0,37.22,37.22,"weak summary, weak verbs",1448.8
+03-moderate,logistics,7,True,68.33,unavailable,68.33,48.72,48.72,"weak verbs, visual review",1818.99
+03-strong,logistics,7,True,91.67,unavailable,91.67,52.6,52.6,"weak verbs, visual review",1508.38
+03-weak,logistics,7,True,40.0,unavailable,40.0,40.94,40.94,"weak verbs, visual review",1490.1
+04-moderate,insurance,3,True,68.33,unavailable,68.33,42.22,42.22,"weak summary, weak verbs, visual review",1778.72
+04-strong,insurance,3,True,91.67,unavailable,91.67,47.22,47.22,"weak summary, weak verbs, visual review",1662.52
+04-weak,insurance,3,True,40.0,unavailable,40.0,32.22,32.22,"weak summary, weak verbs, visual review",1823.31
+05-moderate,search,5,False,58.33,unavailable,58.33,40.49,40.49,"layout, weak summary, weak verbs",2185.31
+05-strong,search,5,False,71.67,unavailable,71.67,44.98,44.98,"layout, weak summary, weak verbs",2110.13
+05-weak,search,5,False,30.0,unavailable,30.0,31.52,31.52,"layout, weak summary, weak verbs",1889.26
+06-moderate,analytics,4,False,58.33,unavailable,58.33,46.49,46.49,"layout, weak verbs, visual review",3297.94
+06-strong,analytics,4,False,81.67,unavailable,81.67,50.98,50.98,"layout, weak verbs, visual review",3640.58
+06-weak,analytics,4,False,30.0,unavailable,30.0,37.52,37.52,"layout, weak verbs, visual review",3682.61
+07-moderate,document intelligence,10,True,73.33,unavailable,73.33,41.89,41.89,"weak summary, weak verbs, visual review",1746.43
+07-strong,document intelligence,10,True,96.67,unavailable,96.67,45.48,45.48,"weak summary, weak verbs, visual review",1749.01
+07-weak,document intelligence,10,True,40.0,unavailable,40.0,34.69,34.69,"weak summary, weak verbs, visual review",1660.58
+08-moderate,construction,2,True,73.33,unavailable,73.33,48.89,48.89,"weak summary, weak verbs",1489.9
+08-strong,construction,2,True,96.67,unavailable,96.67,53.89,53.89,"weak summary, weak verbs",1462.67
+08-weak,construction,2,True,40.0,unavailable,40.0,37.22,37.22,"weak summary, weak verbs",1437.15
+09-moderate,commercial construction,7,True,68.33,unavailable,68.33,50.2,50.2,"weak verbs, visual review",1518.67
+09-strong,commercial construction,7,True,91.67,unavailable,91.67,54.09,54.09,"weak verbs, visual review",1450.39
+09-weak,commercial construction,7,True,40.0,unavailable,40.0,42.98,42.98,"weak verbs, visual review",1712.44
+10-moderate,manufacturing,4,True,68.33,unavailable,68.33,45.49,45.49,"weak summary, weak verbs, visual review",1498.43
+10-strong,manufacturing,4,True,91.67,unavailable,91.67,51.13,51.13,"weak summary, weak verbs, visual review",1531.27
+10-weak,manufacturing,4,True,40.0,unavailable,40.0,36.52,36.52,"weak summary, weak verbs, visual review",1957.93
+11-moderate,energy,3,False,58.33,unavailable,46.67,37.22,33.89,"layout, weak summary, weak verbs, visual review",1950.16
+11-strong,energy,3,False,81.67,unavailable,70.0,42.22,38.89,"layout, weak summary, weak verbs, visual review",1948.96
+11-weak,energy,3,False,30.0,unavailable,30.0,27.22,27.22,"layout, weak summary, weak verbs, visual review",1903.07
+12-moderate,banking,4,False,58.33,unavailable,58.33,40.49,40.49,"layout, weak summary, weak verbs",3090.93
+12-strong,banking,4,False,81.67,unavailable,81.67,44.98,44.98,"layout, weak summary, weak verbs",3072.12
+12-weak,banking,4,False,30.0,unavailable,30.0,31.52,31.52,"layout, weak summary, weak verbs",3676.12
+13-moderate,healthcare,5,True,68.33,unavailable,65.0,45.49,45.49,"weak summary, weak verbs, visual review",1912.1
+13-strong,healthcare,5,True,91.67,unavailable,88.33,49.98,49.98,"weak summary, weak verbs, visual review",2125.49
+13-weak,healthcare,5,True,40.0,unavailable,40.0,36.52,36.52,"weak summary, weak verbs, visual review",2073.22
+14-moderate,consumer products,6,True,68.33,unavailable,68.33,50.12,50.12,"weak summary, weak verbs",1480.47
+14-strong,consumer products,6,True,91.67,unavailable,91.67,54.01,54.01,"weak summary, weak verbs",2178.83
+14-weak,consumer products,6,True,40.0,unavailable,40.0,42.35,42.35,"weak summary, weak verbs",1615.86
+15-moderate,academic research,0,True,68.33,unavailable,68.33,42.42,42.42,"weak summary, weak verbs",1974.16
+15-strong,academic research,0,True,91.67,unavailable,91.67,47.9,47.9,"weak summary, weak verbs",1730.43
+15-weak,academic research,0,True,35.0,unavailable,35.0,31.47,31.47,"weak summary, weak verbs",1952.14

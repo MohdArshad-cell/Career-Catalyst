@@ -1,0 +1,492 @@
+{
+  "case": "11-weak",
+  "annotation": {
+    "candidate": "11",
+    "domain": "energy",
+    "years": 3,
+    "match": "weak",
+    "required": [
+      "ETAP",
+      "Revit",
+      "MATLAB"
+    ],
+    "supported": [],
+    "task": "verify distribution panels",
+    "minimum": 8,
+    "source": "Created electrical schematics using AutoCAD.",
+    "impact": "Reduced wiring errors by 11% using terminal checks."
+  },
+  "template": "elegant",
+  "original": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 11",
+      "email": "fixture11@example.org",
+      "phone": "+91 90000 00011",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/11",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2022",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Electrical Engineer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Created electrical schematics using AutoCAD.",
+          "Reduced wiring errors by 11% using terminal checks.",
+          "Worked with the review team to verify distribution panels.",
+          "Responsible for documentation of electrical schematics",
+          "Used load flow analysis to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Electrical Schematics Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to verify distribution panels.",
+          "Compared alternatives using AutoCAD and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed energy case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "AutoCAD, PCB, AutoCAD"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Energy Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 11",
+      "email": "fixture11@example.org",
+      "phone": "+91 90000 00011",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/11",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2022",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Electrical Engineer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Created electrical schematics using AutoCAD.",
+          "Reduced wiring errors by 11% using terminal checks.",
+          "Worked with the review team to verify distribution panels.",
+          "Responsible for documentation of electrical schematics",
+          "Used load flow analysis to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Electrical Schematics Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to verify distribution panels.",
+          "Compared alternatives using AutoCAD and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed energy case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "AutoCAD, printed circuit boards"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Energy Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "local",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 2.27,
+    "import": 0.39,
+    "match": 1.9,
+    "normalize_and_report": 0.23,
+    "plan": 0.86,
+    "verify": 0.01,
+    "render": 1563.94,
+    "extract": 10.39,
+    "poppler": 310.02,
+    "total": 1903.07
+  },
+  "layout": {
+    "pdf": "11-weak.pdf",
+    "pages": 1,
+    "errors": [
+      "Experience entry 1: Employer or title could not be recovered in order."
+    ],
+    "poppler_missing": [],
+    "warnings": [
+      "Page 1 may have a single-word line ending."
+    ]
+  },
+  "baseline": {
+    "pdf": "11-original.pdf",
+    "pages": 1,
+    "errors": [
+      "Experience entry 1: Employer or title could not be recovered in order."
+    ],
+    "poppler_missing": [],
+    "warnings": [
+      "Page 1 may have a single-word line ending."
+    ]
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to verify distribution panels",
+          "excerpt": "Collaborate with specialists to verify distribution panels.",
+          "alternatives": [
+            "Collaborate with specialists to verify distribution panels"
+          ],
+          "context": "Collaborate with specialists to verify distribution panels.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.15",
+        "phrase": null,
+        "source_text": "Worked with the review team to verify distribution panels.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Lead a regional team and manage hiring",
+          "excerpt": "Lead a regional team and manage hiring.",
+          "alternatives": [
+            "Lead a regional team and manage hiring"
+          ],
+          "context": "Lead a regional team and manage hiring.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "ETAP",
+          "excerpt": "ETAP, Revit, MATLAB required.",
+          "alternatives": [
+            "ETAP"
+          ],
+          "context": "ETAP, Revit, MATLAB required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "Revit",
+          "excerpt": "ETAP, Revit, MATLAB required.",
+          "alternatives": [
+            "Revit"
+          ],
+          "context": "ETAP, Revit, MATLAB required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "MATLAB",
+          "excerpt": "ETAP, Revit, MATLAB required.",
+          "alternatives": [
+            "MATLAB"
+          ],
+          "context": "ETAP, Revit, MATLAB required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "8 years of professional experience required.",
+          "excerpt": "8 years of professional experience required.",
+          "alternatives": [
+            "8 years of professional experience required."
+          ],
+          "context": "8 years of professional experience required.",
+          "minimum_months": 96,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "uncertain",
+        "source_id": "fact.8",
+        "phrase": null,
+        "source_text": "Electrical Engineer",
+        "verified_months": 36
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.5",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Energy Fundamentals certification",
+          "excerpt": "Energy Fundamentals certification preferred.",
+          "alternatives": [
+            "Energy Fundamentals certification"
+          ],
+          "context": "Energy Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with international expansion",
+          "excerpt": "Experience with international expansion preferred.",
+          "alternatives": [
+            "Experience with international expansion"
+          ],
+          "context": "Experience with international expansion preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Electrical Engineer - Platform leadership",
+    "known_employment_months": 36,
+    "domains": [
+      "general"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 1,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [],
+  "edits": {},
+  "restored": {},
+  "import_warnings": [],
+  "estimated_input": 3338,
+  "requests": 0
+}

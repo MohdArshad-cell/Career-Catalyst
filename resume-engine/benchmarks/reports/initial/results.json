@@ -1,0 +1,7768 @@
+{
+  "summary": {
+    "n": 45,
+    "passed": 33,
+    "failed": 12,
+    "legacy": "not authorized",
+    "live": "not authorized",
+    "requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "thinking_tokens": 0,
+    "cost": 0,
+    "retries": 0,
+    "rate_limits": 0,
+    "failures": {
+      "weak summary": 36,
+      "weak verbs": 45,
+      "visual review": 24,
+      "layout": 12
+    },
+    "timing_ms": {
+      "jd": {
+        "n": 45,
+        "median": 2.49,
+        "p90": 3.5,
+        "p95": 4.47
+      },
+      "import": {
+        "n": 45,
+        "median": 0.48,
+        "p90": 0.74,
+        "p95": 0.89
+      },
+      "match": {
+        "n": 45,
+        "median": 1.46,
+        "p90": 3.97,
+        "p95": 5.83
+      },
+      "normalize_and_report": {
+        "n": 45,
+        "median": 0.2,
+        "p90": 0.29,
+        "p95": 0.31
+      },
+      "plan": {
+        "n": 45,
+        "median": 1.02,
+        "p90": 1.99,
+        "p95": 2.64
+      },
+      "verify": {
+        "n": 45,
+        "median": 0.36,
+        "p90": 0.51,
+        "p95": 0.56
+      },
+      "render": {
+        "n": 45,
+        "median": 1444.11,
+        "p90": 2781.42,
+        "p95": 3259.59
+      },
+      "extract": {
+        "n": 45,
+        "median": 11.59,
+        "p90": 22.14,
+        "p95": 39.01
+      },
+      "poppler": {
+        "n": 45,
+        "median": 308.01,
+        "p90": 400.84,
+        "p95": 417.25
+      },
+      "total": {
+        "n": 45,
+        "median": 1778.72,
+        "p90": 3090.93,
+        "p95": 3640.58
+      }
+    },
+    "counts": {
+      "tp": 75,
+      "predicted": 75,
+      "expected": 75,
+      "extracted": 135
+    }
+  },
+  "groups": {
+    "domain academic research": {
+      "n": 3,
+      "passed": 3,
+      "writing": 40.6,
+      "ats": 65.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1952.14,
+        "p90": 1974.16,
+        "p95": 1974.16
+      }
+    },
+    "domain analytics": {
+      "n": 3,
+      "passed": 0,
+      "writing": 45.0,
+      "ats": 56.67,
+      "total_ms": {
+        "n": 3,
+        "median": 3640.58,
+        "p90": 3682.61,
+        "p95": 3682.61
+      }
+    },
+    "domain banking": {
+      "n": 3,
+      "passed": 0,
+      "writing": 39.0,
+      "ats": 56.67,
+      "total_ms": {
+        "n": 3,
+        "median": 3090.93,
+        "p90": 3676.12,
+        "p95": 3676.12
+      }
+    },
+    "domain commercial construction": {
+      "n": 3,
+      "passed": 3,
+      "writing": 49.09,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 3,
+        "median": 1518.67,
+        "p90": 1712.44,
+        "p95": 1712.44
+      }
+    },
+    "domain construction": {
+      "n": 3,
+      "passed": 3,
+      "writing": 46.67,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1462.67,
+        "p90": 1489.9,
+        "p95": 1489.9
+      }
+    },
+    "domain consumer products": {
+      "n": 3,
+      "passed": 3,
+      "writing": 48.83,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 3,
+        "median": 1615.86,
+        "p90": 2178.83,
+        "p95": 2178.83
+      }
+    },
+    "domain document intelligence": {
+      "n": 3,
+      "passed": 3,
+      "writing": 40.69,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1746.43,
+        "p90": 1749.01,
+        "p95": 1749.01
+      }
+    },
+    "domain energy": {
+      "n": 3,
+      "passed": 0,
+      "writing": 33.33,
+      "ats": 48.89,
+      "total_ms": {
+        "n": 3,
+        "median": 1948.96,
+        "p90": 1950.16,
+        "p95": 1950.16
+      }
+    },
+    "domain healthcare": {
+      "n": 3,
+      "passed": 3,
+      "writing": 44.0,
+      "ats": 64.44,
+      "total_ms": {
+        "n": 3,
+        "median": 2073.22,
+        "p90": 2125.49,
+        "p95": 2125.49
+      }
+    },
+    "domain insurance": {
+      "n": 3,
+      "passed": 3,
+      "writing": 40.55,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 3,
+        "median": 1778.72,
+        "p90": 1823.31,
+        "p95": 1823.31
+      }
+    },
+    "domain logistics": {
+      "n": 3,
+      "passed": 3,
+      "writing": 47.42,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 3,
+        "median": 1508.38,
+        "p90": 1818.99,
+        "p95": 1818.99
+      }
+    },
+    "domain manufacturing": {
+      "n": 3,
+      "passed": 3,
+      "writing": 44.38,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 3,
+        "median": 1531.27,
+        "p90": 1957.93,
+        "p95": 1957.93
+      }
+    },
+    "domain payments": {
+      "n": 3,
+      "passed": 3,
+      "writing": 46.64,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1691.94,
+        "p90": 1956.91,
+        "p95": 1956.91
+      }
+    },
+    "domain retail": {
+      "n": 3,
+      "passed": 3,
+      "writing": 45.55,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1460.91,
+        "p90": 1634.36,
+        "p95": 1634.36
+      }
+    },
+    "domain search": {
+      "n": 3,
+      "passed": 0,
+      "writing": 39.0,
+      "ats": 53.33,
+      "total_ms": {
+        "n": 3,
+        "median": 2110.13,
+        "p90": 2185.31,
+        "p95": 2185.31
+      }
+    },
+    "years 0": {
+      "n": 3,
+      "passed": 3,
+      "writing": 40.6,
+      "ats": 65.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1952.14,
+        "p90": 1974.16,
+        "p95": 1974.16
+      }
+    },
+    "years 1": {
+      "n": 3,
+      "passed": 3,
+      "writing": 46.64,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1691.94,
+        "p90": 1956.91,
+        "p95": 1956.91
+      }
+    },
+    "years 2": {
+      "n": 3,
+      "passed": 3,
+      "writing": 46.67,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1462.67,
+        "p90": 1489.9,
+        "p95": 1489.9
+      }
+    },
+    "years 3": {
+      "n": 9,
+      "passed": 6,
+      "writing": 39.81,
+      "ats": 61.85,
+      "total_ms": {
+        "n": 9,
+        "median": 1778.72,
+        "p90": 1950.16,
+        "p95": 1950.16
+      }
+    },
+    "years 4": {
+      "n": 9,
+      "passed": 3,
+      "writing": 42.79,
+      "ats": 60.0,
+      "total_ms": {
+        "n": 9,
+        "median": 3090.93,
+        "p90": 3682.61,
+        "p95": 3682.61
+      }
+    },
+    "years 5": {
+      "n": 6,
+      "passed": 3,
+      "writing": 41.5,
+      "ats": 58.89,
+      "total_ms": {
+        "n": 6,
+        "median": 2091.675,
+        "p90": 2185.31,
+        "p95": 2185.31
+      }
+    },
+    "years 6": {
+      "n": 3,
+      "passed": 3,
+      "writing": 48.83,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 3,
+        "median": 1615.86,
+        "p90": 2178.83,
+        "p95": 2178.83
+      }
+    },
+    "years 7": {
+      "n": 6,
+      "passed": 6,
+      "writing": 48.26,
+      "ats": 66.67,
+      "total_ms": {
+        "n": 6,
+        "median": 1513.525,
+        "p90": 1818.99,
+        "p95": 1818.99
+      }
+    },
+    "years 10": {
+      "n": 3,
+      "passed": 3,
+      "writing": 40.69,
+      "ats": 70.0,
+      "total_ms": {
+        "n": 3,
+        "median": 1746.43,
+        "p90": 1749.01,
+        "p95": 1749.01
+      }
+    },
+    "pages 1": {
+      "n": 33,
+      "passed": 21,
+      "writing": 42.25,
+      "ats": 62.58,
+      "total_ms": {
+        "n": 33,
+        "median": 1912.1,
+        "p90": 3297.94,
+        "p95": 3676.12
+      }
+    },
+    "pages 2": {
+      "n": 12,
+      "passed": 12,
+      "writing": 46.51,
+      "ats": 67.5,
+      "total_ms": {
+        "n": 12,
+        "median": 1638.2199999999998,
+        "p90": 1818.99,
+        "p95": 2178.83
+      }
+    },
+    "mode local": {
+      "n": 17,
+      "passed": 13,
+      "writing": 37.69,
+      "ats": 42.06,
+      "total_ms": {
+        "n": 17,
+        "median": 1823.31,
+        "p90": 3676.12,
+        "p95": 3682.61
+      }
+    },
+    "mode scripted": {
+      "n": 28,
+      "passed": 20,
+      "writing": 46.84,
+      "ats": 77.14,
+      "total_ms": {
+        "n": 28,
+        "median": 1763.865,
+        "p90": 3090.93,
+        "p95": 3297.94
+      }
+    },
+    "match moderate": {
+      "n": 15,
+      "passed": 11,
+      "writing": 44.82,
+      "ats": 66.0,
+      "total_ms": {
+        "n": 15,
+        "median": 1778.72,
+        "p90": 3090.93,
+        "p95": 3297.94
+      }
+    },
+    "match strong": {
+      "n": 15,
+      "passed": 11,
+      "writing": 49.56,
+      "ats": 88.67,
+      "total_ms": {
+        "n": 15,
+        "median": 1730.43,
+        "p90": 3072.12,
+        "p95": 3640.58
+      }
+    },
+    "match weak": {
+      "n": 15,
+      "passed": 11,
+      "writing": 35.77,
+      "ats": 37.0,
+      "total_ms": {
+        "n": 15,
+        "median": 1889.26,
+        "p90": 3676.12,
+        "p95": 3682.61
+      }
+    }
+  },
+  "rows": [
+    {
+      "case": "01-moderate",
+      "domain": "payments",
+      "years": 1,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 73.33,
+        "writing": 46.6,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 10,
+          "verbs": 4.938271604938272,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "worked": 2,
+          "reduced": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.8,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Java",
+          "Spring Boot"
+        ],
+        "missing": [
+          "Kafka"
+        ],
+        "skill_order": [
+          "Java",
+          "Spring Boot",
+          "Java"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 73.33,
+        "writing": 48.33,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 10,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "contributed": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.8,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Java",
+          "Spring Boot"
+        ],
+        "missing": [
+          "Kafka"
+        ],
+        "skill_order": [
+          "Java",
+          "Spring Boot"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 5.8,
+        "import": 0.67,
+        "match": 5.97,
+        "normalize_and_report": 28.92,
+        "plan": 3.69,
+        "verify": 2.91,
+        "render": 1332.61,
+        "extract": 9.3,
+        "poppler": 290.51,
+        "total": 1691.94
+      }
+    },
+    {
+      "case": "01-strong",
+      "domain": "payments",
+      "years": 1,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 96.67,
+        "writing": 53.27,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 6.666666666666666,
+          "credibility": 10.0,
+          "clarity": 10,
+          "verbs": 4.938271604938272,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "worked": 2,
+          "reduced": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.8,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 4,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "PostgreSQL"
+        ],
+        "supported": [
+          "Java",
+          "Spring Boot",
+          "PostgreSQL"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Java",
+          "Spring Boot",
+          "Java"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 96.67,
+        "writing": 55.0,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 6.666666666666666,
+          "credibility": 10.0,
+          "clarity": 10,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "contributed": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.8,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 4,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "PostgreSQL"
+        ],
+        "supported": [
+          "Java",
+          "Spring Boot",
+          "PostgreSQL"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Java",
+          "Spring Boot"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.27,
+        "import": 0.37,
+        "match": 1.19,
+        "normalize_and_report": 0.17,
+        "plan": 0.92,
+        "verify": 0.56,
+        "render": 1201.17,
+        "extract": 14.17,
+        "poppler": 286.69,
+        "total": 1555.67
+      }
+    },
+    {
+      "case": "01-weak",
+      "domain": "payments",
+      "years": 1,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 36.6,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 10,
+          "verbs": 4.938271604938272,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "worked": 2,
+          "reduced": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.8,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Go",
+          "Kafka"
+        ],
+        "skill_order": [
+          "Java",
+          "Spring Boot",
+          "Java"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 36.6,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 10,
+          "verbs": 4.938271604938272,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "worked": 2,
+          "reduced": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.8,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Go",
+          "Kafka"
+        ],
+        "skill_order": [
+          "Java",
+          "Spring Boot"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 4.34,
+        "import": 0.72,
+        "match": 2.96,
+        "normalize_and_report": 0.29,
+        "plan": 1.06,
+        "verify": 0.02,
+        "render": 1504.99,
+        "extract": 10.75,
+        "poppler": 417.25,
+        "total": 1956.91
+      }
+    },
+    {
+      "case": "02-moderate",
+      "domain": "retail",
+      "years": 3,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 73.33,
+        "writing": 47.22,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.6,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Java",
+          "React"
+        ],
+        "missing": [
+          "Angular"
+        ],
+        "skill_order": [
+          "Java",
+          "React",
+          "Java"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 73.33,
+        "writing": 47.22,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.6,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Java",
+          "React"
+        ],
+        "missing": [
+          "Angular"
+        ],
+        "skill_order": [
+          "Java",
+          "React"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.33,
+        "import": 0.42,
+        "match": 1.33,
+        "normalize_and_report": 0.3,
+        "plan": 1.16,
+        "verify": 0.36,
+        "render": 1139.15,
+        "extract": 7.38,
+        "poppler": 293.51,
+        "total": 1460.91
+      }
+    },
+    {
+      "case": "02-strong",
+      "domain": "retail",
+      "years": 3,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 96.67,
+        "writing": 52.22,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.6,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "Spring Boot"
+        ],
+        "supported": [
+          "Java",
+          "React",
+          "Spring Boot"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Java",
+          "React",
+          "Java"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 96.67,
+        "writing": 52.22,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.6,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "Spring Boot"
+        ],
+        "supported": [
+          "Java",
+          "React",
+          "Spring Boot"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Java",
+          "React"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.37,
+        "import": 0.45,
+        "match": 0.88,
+        "normalize_and_report": 0.18,
+        "plan": 0.88,
+        "verify": 0.51,
+        "render": 1312.23,
+        "extract": 7.45,
+        "poppler": 285.02,
+        "total": 1634.36
+      }
+    },
+    {
+      "case": "02-weak",
+      "domain": "retail",
+      "years": 3,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 37.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.6,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Angular",
+          "Kubernetes",
+          "Ruby"
+        ],
+        "skill_order": [
+          "Java",
+          "React",
+          "Java"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 37.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.6,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Angular",
+          "Kubernetes",
+          "Ruby"
+        ],
+        "skill_order": [
+          "Java",
+          "React"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.39,
+        "import": 0.4,
+        "match": 1.0,
+        "normalize_and_report": 0.16,
+        "plan": 0.65,
+        "verify": 0.01,
+        "render": 1122.82,
+        "extract": 7.84,
+        "poppler": 303.0,
+        "total": 1448.8
+      }
+    },
+    {
+      "case": "03-moderate",
+      "domain": "logistics",
+      "years": 7,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 68.33,
+        "writing": 48.72,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 1.1111111111111112,
+          "credibility": 6.666666666666666,
+          "clarity": 9.25925925925926,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 3.3333333333333335
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 12.9,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 10,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "AWS"
+        ],
+        "missing": [
+          "Azure"
+        ],
+        "skill_order": [
+          "Python",
+          "AWS",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 68.33,
+        "writing": 48.72,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 1.1111111111111112,
+          "credibility": 6.666666666666666,
+          "clarity": 9.25925925925926,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 3.3333333333333335
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 12.9,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 10,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "AWS"
+        ],
+        "missing": [
+          "Azure"
+        ],
+        "skill_order": [
+          "Python",
+          "AWS"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 4.79,
+        "import": 0.89,
+        "match": 3.53,
+        "normalize_and_report": 0.23,
+        "plan": 1.69,
+        "verify": 0.44,
+        "render": 1465.57,
+        "extract": 17.85,
+        "poppler": 311.35,
+        "total": 1818.99
+      }
+    },
+    {
+      "case": "03-strong",
+      "domain": "logistics",
+      "years": 7,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 91.67,
+        "writing": 52.6,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 1.6666666666666665,
+          "credibility": 10.0,
+          "clarity": 9.25925925925926,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 3.3333333333333335
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 12.9,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 10,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "Docker"
+        ],
+        "supported": [
+          "Python",
+          "AWS",
+          "Docker"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "AWS",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 91.67,
+        "writing": 52.6,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 1.6666666666666665,
+          "credibility": 10.0,
+          "clarity": 9.25925925925926,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 3.3333333333333335
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 12.9,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 10,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "Docker"
+        ],
+        "supported": [
+          "Python",
+          "AWS",
+          "Docker"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "AWS"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.4,
+        "import": 0.52,
+        "match": 2.53,
+        "normalize_and_report": 0.18,
+        "plan": 1.72,
+        "verify": 0.36,
+        "render": 1146.29,
+        "extract": 16.55,
+        "poppler": 307.6,
+        "total": 1508.38
+      }
+    },
+    {
+      "case": "03-weak",
+      "domain": "logistics",
+      "years": 7,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 40.94,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 9.25925925925926,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 3.3333333333333335
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 12.9,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 10,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Kubernetes",
+          "Scala"
+        ],
+        "skill_order": [
+          "Python",
+          "AWS",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 40.94,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 9.25925925925926,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 3.3333333333333335
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 12.9,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 10,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Kubernetes",
+          "Scala"
+        ],
+        "skill_order": [
+          "Python",
+          "AWS"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.5,
+        "import": 0.59,
+        "match": 2.95,
+        "normalize_and_report": 0.21,
+        "plan": 0.74,
+        "verify": 0.01,
+        "render": 1133.07,
+        "extract": 15.67,
+        "poppler": 310.57,
+        "total": 1490.1
+      }
+    },
+    {
+      "case": "04-moderate",
+      "domain": "insurance",
+      "years": 3,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 68.33,
+        "writing": 42.22,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 5.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.9,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "SQL"
+        ],
+        "missing": [
+          "SAS"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 68.33,
+        "writing": 42.22,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 5.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.9,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "SQL"
+        ],
+        "missing": [
+          "SAS"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "base_template",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.56,
+        "import": 0.42,
+        "match": 1.3,
+        "normalize_and_report": 0.19,
+        "plan": 1.09,
+        "verify": 0.42,
+        "render": 1444.11,
+        "extract": 8.95,
+        "poppler": 304.62,
+        "total": 1778.72
+      }
+    },
+    {
+      "case": "04-strong",
+      "domain": "insurance",
+      "years": 3,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 91.67,
+        "writing": 47.22,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 5.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.9,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "R"
+        ],
+        "supported": [
+          "Python",
+          "SQL",
+          "R"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "SQL",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 91.67,
+        "writing": 47.22,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 5.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.9,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "R"
+        ],
+        "supported": [
+          "Python",
+          "SQL",
+          "R"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "SQL"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "base_template",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.32,
+        "import": 0.35,
+        "match": 0.86,
+        "normalize_and_report": 0.15,
+        "plan": 0.82,
+        "verify": 0.36,
+        "render": 1340.9,
+        "extract": 9.01,
+        "poppler": 279.88,
+        "total": 1662.52
+      }
+    },
+    {
+      "case": "04-weak",
+      "domain": "insurance",
+      "years": 3,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 32.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 5.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.9,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Databricks",
+          "SAS",
+          "Spark"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 32.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 5.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.9,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Databricks",
+          "SAS",
+          "Spark"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "base_template",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.22,
+        "import": 0.35,
+        "match": 1.09,
+        "normalize_and_report": 0.15,
+        "plan": 0.81,
+        "verify": 0.01,
+        "render": 1473.98,
+        "extract": 9.47,
+        "poppler": 320.95,
+        "total": 1823.31
+      }
+    },
+    {
+      "case": "05-moderate",
+      "domain": "search",
+      "years": 5,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 58.33,
+        "writing": 40.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "PyTorch",
+          "Python"
+        ],
+        "missing": [
+          "TensorFlow"
+        ],
+        "skill_order": [
+          "PyTorch",
+          "Python",
+          "PyTorch"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 58.33,
+        "writing": 40.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "PyTorch",
+          "Python"
+        ],
+        "missing": [
+          "TensorFlow"
+        ],
+        "skill_order": [
+          "PyTorch",
+          "Python"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": false,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "elegant",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.12,
+        "import": 0.6,
+        "match": 1.46,
+        "normalize_and_report": 0.26,
+        "plan": 1.26,
+        "verify": 0.48,
+        "render": 1745.42,
+        "extract": 19.4,
+        "poppler": 400.4,
+        "total": 2185.31
+      }
+    },
+    {
+      "case": "05-strong",
+      "domain": "search",
+      "years": 5,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 71.67,
+        "writing": 44.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "Docker"
+        ],
+        "supported": [
+          "PyTorch",
+          "Python",
+          "Docker"
+        ],
+        "missing": [],
+        "skill_order": [
+          "PyTorch",
+          "Python",
+          "PyTorch"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 71.67,
+        "writing": 44.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "Docker"
+        ],
+        "supported": [
+          "PyTorch",
+          "Python",
+          "Docker"
+        ],
+        "missing": [],
+        "skill_order": [
+          "PyTorch",
+          "Python"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": false,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "elegant",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.59,
+        "import": 0.71,
+        "match": 1.26,
+        "normalize_and_report": 0.22,
+        "plan": 0.96,
+        "verify": 0.39,
+        "render": 1749.15,
+        "extract": 11.66,
+        "poppler": 310.65,
+        "total": 2110.13
+      }
+    },
+    {
+      "case": "05-weak",
+      "domain": "search",
+      "years": 5,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 30.0,
+        "writing": 31.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "CUDA",
+          "Kubernetes",
+          "TensorFlow"
+        ],
+        "skill_order": [
+          "PyTorch",
+          "Python",
+          "PyTorch"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 30.0,
+        "writing": 31.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "CUDA",
+          "Kubernetes",
+          "TensorFlow"
+        ],
+        "skill_order": [
+          "PyTorch",
+          "Python"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": false,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "elegant",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.56,
+        "import": 0.47,
+        "match": 1.27,
+        "normalize_and_report": 0.18,
+        "plan": 0.65,
+        "verify": 0.01,
+        "render": 1574.24,
+        "extract": 10.88,
+        "poppler": 283.02,
+        "total": 1889.26
+      }
+    },
+    {
+      "case": "06-moderate",
+      "domain": "analytics",
+      "years": 4,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 58.33,
+        "writing": 46.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": true,
+        "summary_words": 9,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Airflow",
+          "SQL"
+        ],
+        "missing": [
+          "Snowflake"
+        ],
+        "skill_order": [
+          "Airflow",
+          "SQL",
+          "Airflow"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 58.33,
+        "writing": 46.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": true,
+        "summary_words": 9,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Airflow",
+          "SQL"
+        ],
+        "missing": [
+          "Snowflake"
+        ],
+        "skill_order": [
+          "Airflow",
+          "SQL"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": false,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "professional",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.08,
+        "import": 0.64,
+        "match": 1.94,
+        "normalize_and_report": 0.25,
+        "plan": 1.57,
+        "verify": 0.44,
+        "render": 2941.93,
+        "extract": 10.94,
+        "poppler": 324.58,
+        "total": 3297.94
+      }
+    },
+    {
+      "case": "06-strong",
+      "domain": "analytics",
+      "years": 4,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 81.67,
+        "writing": 50.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": true,
+        "summary_words": 9,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "Python"
+        ],
+        "supported": [
+          "Airflow",
+          "SQL",
+          "Python"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Airflow",
+          "SQL",
+          "Airflow"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 81.67,
+        "writing": 50.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": true,
+        "summary_words": 9,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "Python"
+        ],
+        "supported": [
+          "Airflow",
+          "SQL",
+          "Python"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Airflow",
+          "SQL"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": false,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "professional",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.3,
+        "import": 0.42,
+        "match": 1.18,
+        "normalize_and_report": 0.18,
+        "plan": 1.01,
+        "verify": 0.38,
+        "render": 3259.59,
+        "extract": 11.24,
+        "poppler": 320.42,
+        "total": 3640.58
+      }
+    },
+    {
+      "case": "06-weak",
+      "domain": "analytics",
+      "years": 4,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 30.0,
+        "writing": 37.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": true,
+        "summary_words": 9,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Scala",
+          "Snowflake"
+        ],
+        "skill_order": [
+          "Airflow",
+          "SQL",
+          "Airflow"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 30.0,
+        "writing": 37.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": true,
+        "summary_words": 9,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Scala",
+          "Snowflake"
+        ],
+        "skill_order": [
+          "Airflow",
+          "SQL"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": false,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "professional",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.41,
+        "import": 0.45,
+        "match": 1.15,
+        "normalize_and_report": 0.2,
+        "plan": 0.66,
+        "verify": 0.01,
+        "render": 3344.38,
+        "extract": 10.81,
+        "poppler": 308.01,
+        "total": 3682.61
+      }
+    },
+    {
+      "case": "07-moderate",
+      "domain": "document intelligence",
+      "years": 10,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 73.33,
+        "writing": 41.89,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.5263157894736842,
+          "credibility": 6.666666666666666,
+          "clarity": 9.82456140350877,
+          "verbs": 3.2009849184364416,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 5,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "assisted": 1,
+          "led": 1,
+          "reviewed": 6,
+          "checked": 6,
+          "tracked": 6,
+          "presented": 6,
+          "updated": 6,
+          "compared": 7,
+          "investigated": 6,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 15.9,
+        "duplicate_bullets": 21,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "PyTorch"
+        ],
+        "missing": [
+          "JAX"
+        ],
+        "skill_order": [
+          "Python",
+          "PyTorch",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 73.33,
+        "writing": 41.89,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.5263157894736842,
+          "credibility": 6.666666666666666,
+          "clarity": 9.82456140350877,
+          "verbs": 3.2009849184364416,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 5,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "assisted": 1,
+          "led": 1,
+          "reviewed": 6,
+          "checked": 6,
+          "tracked": 6,
+          "presented": 6,
+          "updated": 6,
+          "compared": 7,
+          "investigated": 6,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 15.9,
+        "duplicate_bullets": 21,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "PyTorch"
+        ],
+        "missing": [
+          "JAX"
+        ],
+        "skill_order": [
+          "Python",
+          "PyTorch"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.05,
+        "import": 1.29,
+        "match": 8.82,
+        "normalize_and_report": 0.24,
+        "plan": 2.64,
+        "verify": 0.49,
+        "render": 1252.31,
+        "extract": 41.25,
+        "poppler": 413.24,
+        "total": 1746.43
+      }
+    },
+    {
+      "case": "07-strong",
+      "domain": "document intelligence",
+      "years": 10,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 96.67,
+        "writing": 45.48,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.7894736842105263,
+          "credibility": 10.0,
+          "clarity": 9.82456140350877,
+          "verbs": 3.2009849184364416,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 5,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "assisted": 1,
+          "led": 1,
+          "reviewed": 6,
+          "checked": 6,
+          "tracked": 6,
+          "presented": 6,
+          "updated": 6,
+          "compared": 7,
+          "investigated": 6,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 15.9,
+        "duplicate_bullets": 21,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "AWS"
+        ],
+        "supported": [
+          "Python",
+          "PyTorch",
+          "AWS"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "PyTorch",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 96.67,
+        "writing": 45.48,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.7894736842105263,
+          "credibility": 10.0,
+          "clarity": 9.82456140350877,
+          "verbs": 3.2009849184364416,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 5,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "assisted": 1,
+          "led": 1,
+          "reviewed": 6,
+          "checked": 6,
+          "tracked": 6,
+          "presented": 6,
+          "updated": 6,
+          "compared": 7,
+          "investigated": 6,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 15.9,
+        "duplicate_bullets": 21,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "AWS"
+        ],
+        "supported": [
+          "Python",
+          "PyTorch",
+          "AWS"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "PyTorch"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.38,
+        "import": 0.86,
+        "match": 5.82,
+        "normalize_and_report": 0.21,
+        "plan": 2.64,
+        "verify": 0.39,
+        "render": 1336.51,
+        "extract": 39.01,
+        "poppler": 310.13,
+        "total": 1749.01
+      }
+    },
+    {
+      "case": "07-weak",
+      "domain": "document intelligence",
+      "years": 10,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 34.69,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 9.82456140350877,
+          "verbs": 3.2009849184364416,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 5,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "assisted": 1,
+          "led": 1,
+          "reviewed": 6,
+          "checked": 6,
+          "tracked": 6,
+          "presented": 6,
+          "updated": 6,
+          "compared": 7,
+          "investigated": 6,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 15.9,
+        "duplicate_bullets": 21,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "JAX",
+          "Kubeflow"
+        ],
+        "skill_order": [
+          "Python",
+          "PyTorch",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 34.69,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 9.82456140350877,
+          "verbs": 3.2009849184364416,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 5,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "assisted": 1,
+          "led": 1,
+          "reviewed": 6,
+          "checked": 6,
+          "tracked": 6,
+          "presented": 6,
+          "updated": 6,
+          "compared": 7,
+          "investigated": 6,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 15.9,
+        "duplicate_bullets": 21,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "JAX",
+          "Kubeflow"
+        ],
+        "skill_order": [
+          "Python",
+          "PyTorch"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.33,
+        "import": 0.93,
+        "match": 5.83,
+        "normalize_and_report": 0.22,
+        "plan": 0.96,
+        "verify": 0.01,
+        "render": 1172.66,
+        "extract": 42.73,
+        "poppler": 398.36,
+        "total": 1660.58
+      }
+    },
+    {
+      "case": "08-moderate",
+      "domain": "construction",
+      "years": 2,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 73.33,
+        "writing": 48.89,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.4,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "AutoCAD",
+          "RFIs"
+        ],
+        "missing": [
+          "Revit"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "RFIs",
+          "AutoCAD"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 73.33,
+        "writing": 48.89,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.4,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "AutoCAD",
+          "RFIs"
+        ],
+        "missing": [
+          "Revit"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "RFIs"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.3,
+        "import": 0.39,
+        "match": 1.26,
+        "normalize_and_report": 0.15,
+        "plan": 1.04,
+        "verify": 0.51,
+        "render": 1186.66,
+        "extract": 6.95,
+        "poppler": 282.54,
+        "total": 1489.9
+      }
+    },
+    {
+      "case": "08-strong",
+      "domain": "construction",
+      "years": 2,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 96.67,
+        "writing": 53.89,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 6.666666666666666,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.4,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 4,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "submittals"
+        ],
+        "supported": [
+          "AutoCAD",
+          "RFIs",
+          "submittals"
+        ],
+        "missing": [],
+        "skill_order": [
+          "AutoCAD",
+          "RFIs",
+          "AutoCAD"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 96.67,
+        "writing": 53.89,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 6.666666666666666,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.4,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 4,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "submittals"
+        ],
+        "supported": [
+          "AutoCAD",
+          "RFIs",
+          "submittals"
+        ],
+        "missing": [],
+        "skill_order": [
+          "AutoCAD",
+          "RFIs"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.28,
+        "import": 0.34,
+        "match": 0.88,
+        "normalize_and_report": 0.15,
+        "plan": 0.89,
+        "verify": 0.61,
+        "render": 1121.66,
+        "extract": 6.9,
+        "poppler": 305.04,
+        "total": 1462.67
+      }
+    },
+    {
+      "case": "08-weak",
+      "domain": "construction",
+      "years": 2,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 37.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.4,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "BIM",
+          "Primavera",
+          "Revit"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "RFIs",
+          "AutoCAD"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 37.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.4,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "BIM",
+          "Primavera",
+          "Revit"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "RFIs"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.35,
+        "import": 0.36,
+        "match": 1.09,
+        "normalize_and_report": 0.15,
+        "plan": 0.62,
+        "verify": 0.01,
+        "render": 1123.04,
+        "extract": 6.9,
+        "poppler": 292.54,
+        "total": 1437.15
+      }
+    },
+    {
+      "case": "09-moderate",
+      "domain": "commercial construction",
+      "years": 7,
+      "match": "moderate",
+      "mode": "local",
+      "original": {
+        "ats": 68.33,
+        "writing": 50.2,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.5555555555555556,
+          "credibility": 6.666666666666666,
+          "clarity": 9.62962962962963,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.4,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 1,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "RFIs",
+          "submittals"
+        ],
+        "missing": [
+          "Primavera"
+        ],
+        "skill_order": [
+          "RFIs",
+          "submittals",
+          "RFIs"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 68.33,
+        "writing": 50.2,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.5555555555555556,
+          "credibility": 6.666666666666666,
+          "clarity": 9.62962962962963,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.4,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 1,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "RFIs",
+          "submittals"
+        ],
+        "missing": [
+          "Primavera"
+        ],
+        "skill_order": [
+          "RFIs",
+          "submittals"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.42,
+        "import": 0.64,
+        "match": 3.29,
+        "normalize_and_report": 0.2,
+        "plan": 1.8,
+        "verify": 0.27,
+        "render": 1048.95,
+        "extract": 13.76,
+        "poppler": 424.81,
+        "total": 1518.67
+      }
+    },
+    {
+      "case": "09-strong",
+      "domain": "commercial construction",
+      "years": 7,
+      "match": "strong",
+      "mode": "local",
+      "original": {
+        "ats": 91.67,
+        "writing": 54.09,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 1.1111111111111112,
+          "credibility": 10.0,
+          "clarity": 9.62962962962963,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.4,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "change orders"
+        ],
+        "supported": [
+          "RFIs",
+          "submittals",
+          "change orders"
+        ],
+        "missing": [],
+        "skill_order": [
+          "RFIs",
+          "submittals",
+          "RFIs"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 91.67,
+        "writing": 54.09,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 1.1111111111111112,
+          "credibility": 10.0,
+          "clarity": 9.62962962962963,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "used": 1,
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.4,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "change orders"
+        ],
+        "supported": [
+          "RFIs",
+          "submittals",
+          "change orders"
+        ],
+        "missing": [],
+        "skill_order": [
+          "RFIs",
+          "submittals"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.73,
+        "import": 0.74,
+        "match": 3.46,
+        "normalize_and_report": 0.25,
+        "plan": 1.99,
+        "verify": 0.26,
+        "render": 1081.6,
+        "extract": 16.26,
+        "poppler": 302.09,
+        "total": 1450.39
+      }
+    },
+    {
+      "case": "09-weak",
+      "domain": "commercial construction",
+      "years": 7,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 42.98,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 9.62962962962963,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.4,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Primavera",
+          "Procore",
+          "Revit"
+        ],
+        "skill_order": [
+          "RFIs",
+          "submittals",
+          "RFIs"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 42.98,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 6.0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 9.62962962962963,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.4,
+        "duplicate_bullets": 7,
+        "generic": false,
+        "identity": true,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Primavera",
+          "Procore",
+          "Revit"
+        ],
+        "skill_order": [
+          "RFIs",
+          "submittals"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.59,
+        "import": 0.59,
+        "match": 2.95,
+        "normalize_and_report": 0.21,
+        "plan": 0.75,
+        "verify": 0.01,
+        "render": 1338.85,
+        "extract": 19.82,
+        "poppler": 327.33,
+        "total": 1712.44
+      }
+    },
+    {
+      "case": "10-moderate",
+      "domain": "manufacturing",
+      "years": 4,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 68.33,
+        "writing": 45.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "SolidWorks",
+          "AutoCAD"
+        ],
+        "missing": [
+          "CATIA"
+        ],
+        "skill_order": [
+          "SolidWorks",
+          "AutoCAD",
+          "SolidWorks"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 68.33,
+        "writing": 45.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "SolidWorks",
+          "AutoCAD"
+        ],
+        "missing": [
+          "CATIA"
+        ],
+        "skill_order": [
+          "SolidWorks",
+          "AutoCAD"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "base_template",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.52,
+        "import": 0.52,
+        "match": 1.54,
+        "normalize_and_report": 0.21,
+        "plan": 1.13,
+        "verify": 0.37,
+        "render": 1153.79,
+        "extract": 11.29,
+        "poppler": 311.27,
+        "total": 1498.43
+      }
+    },
+    {
+      "case": "10-strong",
+      "domain": "manufacturing",
+      "years": 4,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 91.67,
+        "writing": 51.13,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 4.615384615384616,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 4,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "FEA"
+        ],
+        "supported": [
+          "SolidWorks",
+          "AutoCAD",
+          "FEA"
+        ],
+        "missing": [],
+        "skill_order": [
+          "SolidWorks",
+          "AutoCAD",
+          "SolidWorks"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 91.67,
+        "writing": 51.13,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 4.615384615384616,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 4,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "FEA"
+        ],
+        "supported": [
+          "SolidWorks",
+          "AutoCAD",
+          "FEA"
+        ],
+        "missing": [],
+        "skill_order": [
+          "SolidWorks",
+          "AutoCAD"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "base_template",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.28,
+        "import": 0.41,
+        "match": 1.14,
+        "normalize_and_report": 0.18,
+        "plan": 1.02,
+        "verify": 0.53,
+        "render": 1185.95,
+        "extract": 12.68,
+        "poppler": 293.22,
+        "total": 1531.27
+      }
+    },
+    {
+      "case": "10-weak",
+      "domain": "manufacturing",
+      "years": 4,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 36.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "ANSYS",
+          "CATIA",
+          "Creo"
+        ],
+        "skill_order": [
+          "SolidWorks",
+          "AutoCAD",
+          "SolidWorks"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 36.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.3,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "ANSYS",
+          "CATIA",
+          "Creo"
+        ],
+        "skill_order": [
+          "SolidWorks",
+          "AutoCAD"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "base_template",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.38,
+        "import": 0.41,
+        "match": 1.33,
+        "normalize_and_report": 0.17,
+        "plan": 0.72,
+        "verify": 0.01,
+        "render": 1525.86,
+        "extract": 12.05,
+        "poppler": 400.84,
+        "total": 1957.93
+      }
+    },
+    {
+      "case": "11-moderate",
+      "domain": "energy",
+      "years": 3,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 58.33,
+        "writing": 37.22,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 0.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.7,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "AutoCAD",
+          "PCB"
+        ],
+        "missing": [
+          "ETAP"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "PCB",
+          "AutoCAD"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 46.67,
+        "writing": 33.89,
+        "ats_components": {
+          "mandatory": 8.333333333333332,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 3.3333333333333335,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.333333333333333,
+          "credibility": 3.333333333333333,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 0.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.7,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "AutoCAD"
+        ],
+        "missing": [
+          "ETAP",
+          "PCB"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "printed circuit boards"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": false,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "elegant",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.51,
+        "import": 0.47,
+        "match": 2.28,
+        "normalize_and_report": 0.22,
+        "plan": 1.75,
+        "verify": 0.4,
+        "render": 1639.29,
+        "extract": 10.13,
+        "poppler": 282.21,
+        "total": 1950.16
+      }
+    },
+    {
+      "case": "11-strong",
+      "domain": "energy",
+      "years": 3,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 81.67,
+        "writing": 42.22,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 10.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 0.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.7,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "load flow analysis"
+        ],
+        "supported": [
+          "AutoCAD",
+          "PCB",
+          "load flow analysis"
+        ],
+        "missing": [],
+        "skill_order": [
+          "AutoCAD",
+          "PCB",
+          "AutoCAD"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 70.0,
+        "writing": 38.89,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 3.3333333333333335,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 5.0,
+          "credibility": 6.666666666666666,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 0.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.7,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "load flow analysis"
+        ],
+        "supported": [
+          "AutoCAD",
+          "load flow analysis"
+        ],
+        "missing": [
+          "PCB"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "printed circuit boards"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": false,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "elegant",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.28,
+        "import": 0.36,
+        "match": 0.87,
+        "normalize_and_report": 0.15,
+        "plan": 0.99,
+        "verify": 0.37,
+        "render": 1618.28,
+        "extract": 11.27,
+        "poppler": 284.23,
+        "total": 1948.96
+      }
+    },
+    {
+      "case": "11-weak",
+      "domain": "energy",
+      "years": 3,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 30.0,
+        "writing": 27.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 0.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.7,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "ETAP",
+          "MATLAB",
+          "Revit"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "PCB",
+          "AutoCAD"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 30.0,
+        "writing": 27.22,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.88888888888889,
+          "verbs": 6.666666666666668,
+          "ownership": 5,
+          "format": 0.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.7,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "ETAP",
+          "MATLAB",
+          "Revit"
+        ],
+        "skill_order": [
+          "AutoCAD",
+          "printed circuit boards"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": false,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "elegant",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.27,
+        "import": 0.39,
+        "match": 1.9,
+        "normalize_and_report": 0.23,
+        "plan": 0.86,
+        "verify": 0.01,
+        "render": 1563.94,
+        "extract": 10.39,
+        "poppler": 310.02,
+        "total": 1903.07
+      }
+    },
+    {
+      "case": "12-moderate",
+      "domain": "banking",
+      "years": 4,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 58.33,
+        "writing": 40.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "SQL",
+          "process mapping"
+        ],
+        "missing": [
+          "SAP"
+        ],
+        "skill_order": [
+          "SQL",
+          "process mapping",
+          "SQL"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 58.33,
+        "writing": 40.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "SQL",
+          "process mapping"
+        ],
+        "missing": [
+          "SAP"
+        ],
+        "skill_order": [
+          "SQL",
+          "process mapping"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": false,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "professional",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.22,
+        "import": 0.46,
+        "match": 1.46,
+        "normalize_and_report": 0.18,
+        "plan": 1.16,
+        "verify": 0.36,
+        "render": 2781.42,
+        "extract": 10.56,
+        "poppler": 280.47,
+        "total": 3090.93
+      }
+    },
+    {
+      "case": "12-strong",
+      "domain": "banking",
+      "years": 4,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 81.67,
+        "writing": 44.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "requirements elicitation"
+        ],
+        "supported": [
+          "SQL",
+          "process mapping",
+          "requirements elicitation"
+        ],
+        "missing": [],
+        "skill_order": [
+          "SQL",
+          "process mapping",
+          "SQL"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 81.67,
+        "writing": 44.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "requirements elicitation"
+        ],
+        "supported": [
+          "SQL",
+          "process mapping",
+          "requirements elicitation"
+        ],
+        "missing": [],
+        "skill_order": [
+          "SQL",
+          "process mapping"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": false,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "professional",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.49,
+        "import": 0.4,
+        "match": 1.09,
+        "normalize_and_report": 0.17,
+        "plan": 1.03,
+        "verify": 0.34,
+        "render": 2742.83,
+        "extract": 10.75,
+        "poppler": 282.21,
+        "total": 3072.12
+      }
+    },
+    {
+      "case": "12-weak",
+      "domain": "banking",
+      "years": 4,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 30.0,
+        "writing": 31.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Oracle",
+          "SAP",
+          "Tableau"
+        ],
+        "skill_order": [
+          "SQL",
+          "process mapping",
+          "SQL"
+        ],
+        "pdf_ok": false
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 30.0,
+        "writing": 31.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 0
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 0.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 0,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Oracle",
+          "SAP",
+          "Tableau"
+        ],
+        "skill_order": [
+          "SQL",
+          "process mapping"
+        ],
+        "pdf_ok": false
+      },
+      "violations": {},
+      "issues": [
+        "layout",
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": false,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "professional",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.26,
+        "import": 0.64,
+        "match": 1.44,
+        "normalize_and_report": 0.18,
+        "plan": 0.61,
+        "verify": 0.01,
+        "render": 3360.64,
+        "extract": 11.75,
+        "poppler": 283.79,
+        "total": 3676.12
+      }
+    },
+    {
+      "case": "13-moderate",
+      "domain": "healthcare",
+      "years": 5,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 68.33,
+        "writing": 45.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "EHR",
+          "clinical documentation"
+        ],
+        "missing": [
+          "Epic"
+        ],
+        "skill_order": [
+          "EHR",
+          "clinical documentation",
+          "EHR"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 65.0,
+        "writing": 45.49,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 3.3333333333333335,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 2.307692307692308,
+          "credibility": 6.666666666666666,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "EHR"
+        ],
+        "supported": [
+          "EHR",
+          "clinical documentation"
+        ],
+        "missing": [
+          "Epic"
+        ],
+        "skill_order": [
+          "electronic health records",
+          "clinical documentation"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.47,
+        "import": 0.49,
+        "match": 1.87,
+        "normalize_and_report": 0.21,
+        "plan": 1.33,
+        "verify": 0.4,
+        "render": 1581.93,
+        "extract": 12.77,
+        "poppler": 298.59,
+        "total": 1912.1
+      }
+    },
+    {
+      "case": "13-strong",
+      "domain": "healthcare",
+      "years": 5,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 91.67,
+        "writing": 49.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "patient triage"
+        ],
+        "supported": [
+          "EHR",
+          "clinical documentation",
+          "patient triage"
+        ],
+        "missing": [],
+        "skill_order": [
+          "EHR",
+          "clinical documentation",
+          "EHR"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 88.33,
+        "writing": 49.98,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 3.3333333333333335,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 3.4615384615384617,
+          "credibility": 10.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "EHR",
+          "patient triage"
+        ],
+        "supported": [
+          "EHR",
+          "clinical documentation",
+          "patient triage"
+        ],
+        "missing": [],
+        "skill_order": [
+          "electronic health records",
+          "clinical documentation"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.37,
+        "import": 0.52,
+        "match": 1.3,
+        "normalize_and_report": 0.37,
+        "plan": 1.13,
+        "verify": 0.43,
+        "render": 1698.88,
+        "extract": 22.14,
+        "poppler": 365.15,
+        "total": 2125.49
+      }
+    },
+    {
+      "case": "13-weak",
+      "domain": "healthcare",
+      "years": 5,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 36.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Epic",
+          "Meditech",
+          "SAS"
+        ],
+        "skill_order": [
+          "EHR",
+          "clinical documentation",
+          "EHR"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 36.52,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.461538461538462,
+          "verbs": 6.390532544378699,
+          "ownership": 10,
+          "format": 5.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "reduced": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "compared": 1,
+          "analyzed": 1
+        },
+        "mean_words": 7.5,
+        "duplicate_bullets": 0,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Epic",
+          "Meditech",
+          "SAS"
+        ],
+        "skill_order": [
+          "electronic health records",
+          "clinical documentation"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs",
+        "visual review"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "classic",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.63,
+        "import": 0.52,
+        "match": 1.73,
+        "normalize_and_report": 0.24,
+        "plan": 0.78,
+        "verify": 0.01,
+        "render": 1645.82,
+        "extract": 22.34,
+        "poppler": 380.83,
+        "total": 2073.22
+      }
+    },
+    {
+      "case": "14-moderate",
+      "domain": "consumer products",
+      "years": 6,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 68.33,
+        "writing": 50.12,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 1.1111111111111112,
+          "credibility": 6.666666666666666,
+          "clarity": 10,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.5,
+        "duplicate_bullets": 7,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "user research",
+          "product discovery"
+        ],
+        "missing": [
+          "Amplitude"
+        ],
+        "skill_order": [
+          "user research",
+          "product discovery",
+          "user research"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 68.33,
+        "writing": 50.12,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 5.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 1.1111111111111112,
+          "credibility": 6.666666666666666,
+          "clarity": 10,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.5,
+        "duplicate_bullets": 7,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "user research",
+          "product discovery"
+        ],
+        "missing": [
+          "Amplitude"
+        ],
+        "skill_order": [
+          "user research",
+          "product discovery"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.5,
+        "import": 0.73,
+        "match": 3.97,
+        "normalize_and_report": 0.26,
+        "plan": 1.78,
+        "verify": 0.45,
+        "render": 1106.11,
+        "extract": 14.74,
+        "poppler": 331.23,
+        "total": 1480.47
+      }
+    },
+    {
+      "case": "14-strong",
+      "domain": "consumer products",
+      "years": 6,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 91.67,
+        "writing": 54.01,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 1.6666666666666665,
+          "credibility": 10.0,
+          "clarity": 10,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.5,
+        "duplicate_bullets": 7,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 1,
+        "hidden": [
+          "product roadmap"
+        ],
+        "supported": [
+          "user research",
+          "product discovery",
+          "product roadmap"
+        ],
+        "missing": [],
+        "skill_order": [
+          "user research",
+          "product discovery",
+          "user research"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 91.67,
+        "writing": 54.01,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 1.6666666666666665,
+          "credibility": 10.0,
+          "clarity": 10,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.5,
+        "duplicate_bullets": 7,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 1,
+        "skill_duplicates": 0,
+        "hidden": [
+          "product roadmap"
+        ],
+        "supported": [
+          "user research",
+          "product discovery",
+          "product roadmap"
+        ],
+        "missing": [],
+        "skill_order": [
+          "user research",
+          "product discovery"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 3.3,
+        "import": 0.64,
+        "match": 3.21,
+        "normalize_and_report": 0.31,
+        "plan": 2.05,
+        "verify": 0.44,
+        "render": 1806.57,
+        "extract": 14.34,
+        "poppler": 304.12,
+        "total": 2178.83
+      }
+    },
+    {
+      "case": "14-weak",
+      "domain": "consumer products",
+      "years": 6,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 40.0,
+        "writing": 42.35,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 10,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.5,
+        "duplicate_bullets": 7,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Amplitude",
+          "SQL",
+          "Salesforce"
+        ],
+        "skill_order": [
+          "user research",
+          "product discovery",
+          "user research"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 40.0,
+        "writing": 42.35,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 5.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 0,
+          "impact": 6.666666666666666,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 10,
+          "verbs": 5.679012345679012,
+          "ownership": 10,
+          "format": 10.0
+        },
+        "weak_verbs": 4,
+        "verb_counts": {
+          "helped": 1,
+          "developed": 1,
+          "improved": 1,
+          "worked": 2,
+          "responsible": 1,
+          "used": 1,
+          "reviewed": 2,
+          "checked": 2,
+          "tracked": 2,
+          "presented": 2,
+          "updated": 2,
+          "compared": 3,
+          "investigated": 2,
+          "documented": 1,
+          "prepared": 1,
+          "validated": 1,
+          "designed": 1,
+          "analyzed": 1
+        },
+        "mean_words": 13.5,
+        "duplicate_bullets": 7,
+        "generic": true,
+        "identity": false,
+        "summary_words": 8,
+        "collaboration": true,
+        "quantified": 1,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Amplitude",
+          "SQL",
+          "Salesforce"
+        ],
+        "skill_order": [
+          "user research",
+          "product discovery"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "modern_line",
+      "pages": 2,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.76,
+        "import": 0.66,
+        "match": 2.72,
+        "normalize_and_report": 0.22,
+        "plan": 0.87,
+        "verify": 0.02,
+        "render": 1213.5,
+        "extract": 16.8,
+        "poppler": 352.04,
+        "total": 1615.86
+      }
+    },
+    {
+      "case": "15-moderate",
+      "domain": "academic research",
+      "years": 0,
+      "match": "moderate",
+      "mode": "scripted",
+      "original": {
+        "ats": 68.33,
+        "writing": 42.42,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 0.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 3.0,
+          "impact": 0.0,
+          "relevance": 4.285714285714286,
+          "credibility": 6.666666666666666,
+          "clarity": 8.571428571428571,
+          "verbs": 4.897959183673469,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "evaluated": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 2
+        },
+        "mean_words": 6.6,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 0,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 2,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "SQL"
+        ],
+        "missing": [
+          "Kubernetes"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 68.33,
+        "writing": 42.42,
+        "ats_components": {
+          "mandatory": 16.666666666666664,
+          "responsibility": 20.0,
+          "context": 10.0,
+          "tenure": 0,
+          "skills": 6.666666666666667,
+          "industry": 0.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 3.0,
+          "impact": 0.0,
+          "relevance": 4.285714285714286,
+          "credibility": 6.666666666666666,
+          "clarity": 8.571428571428571,
+          "verbs": 4.897959183673469,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "evaluated": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 2
+        },
+        "mean_words": 6.6,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 0,
+        "technical_bullets": 2,
+        "project_metrics": 0,
+        "project_alignment": 2,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [
+          "Python",
+          "SQL"
+        ],
+        "missing": [
+          "Kubernetes"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 2,
+      "predicted": 2,
+      "expected": 2,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 4.47,
+        "import": 0.48,
+        "match": 3.33,
+        "normalize_and_report": 0.18,
+        "plan": 1.25,
+        "verify": 0.21,
+        "render": 1657.47,
+        "extract": 6.32,
+        "poppler": 293.72,
+        "total": 1974.16
+      }
+    },
+    {
+      "case": "15-strong",
+      "domain": "academic research",
+      "years": 0,
+      "match": "strong",
+      "mode": "scripted",
+      "original": {
+        "ats": 91.67,
+        "writing": 47.9,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 0.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 3.0,
+          "impact": 0.0,
+          "relevance": 6.428571428571428,
+          "credibility": 10.0,
+          "clarity": 8.571428571428571,
+          "verbs": 4.897959183673469,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "evaluated": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 2
+        },
+        "mean_words": 6.6,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 0,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 3,
+        "skill_duplicates": 1,
+        "hidden": [
+          "Java"
+        ],
+        "supported": [
+          "Python",
+          "SQL",
+          "Java"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "SQL",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 91.67,
+        "writing": 47.9,
+        "ats_components": {
+          "mandatory": 25.0,
+          "responsibility": 20.0,
+          "context": 15.0,
+          "tenure": 10,
+          "skills": 6.666666666666667,
+          "industry": 0.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 3.0,
+          "impact": 0.0,
+          "relevance": 6.428571428571428,
+          "credibility": 10.0,
+          "clarity": 8.571428571428571,
+          "verbs": 4.897959183673469,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "built": 1,
+          "evaluated": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 2
+        },
+        "mean_words": 6.6,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 0,
+        "technical_bullets": 3,
+        "project_metrics": 0,
+        "project_alignment": 3,
+        "skill_duplicates": 0,
+        "hidden": [
+          "Java"
+        ],
+        "supported": [
+          "Python",
+          "SQL",
+          "Java"
+        ],
+        "missing": [],
+        "skill_order": [
+          "Python",
+          "SQL"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 3,
+      "predicted": 3,
+      "expected": 3,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.24,
+        "import": 0.3,
+        "match": 0.76,
+        "normalize_and_report": 0.1,
+        "plan": 0.74,
+        "verify": 0.16,
+        "render": 1227.15,
+        "extract": 12.25,
+        "poppler": 462.47,
+        "total": 1730.43
+      }
+    },
+    {
+      "case": "15-weak",
+      "domain": "academic research",
+      "years": 0,
+      "match": "weak",
+      "mode": "local",
+      "original": {
+        "ats": 35.0,
+        "writing": 31.47,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 0.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 3.0,
+          "impact": 0.0,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.571428571428571,
+          "verbs": 4.897959183673469,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "evaluated": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 2
+        },
+        "mean_words": 6.6,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 0,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 1,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Kafka",
+          "Kubernetes"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL",
+          "Python"
+        ],
+        "pdf_ok": true
+      },
+      "legacy": null,
+      "v2": {
+        "ats": 35.0,
+        "writing": 31.47,
+        "ats_components": {
+          "mandatory": 0.0,
+          "responsibility": 20.0,
+          "context": 0.0,
+          "tenure": 0,
+          "skills": 0.0,
+          "industry": 0.0,
+          "credentials": 5.0,
+          "pdf": 10
+        },
+        "writing_components": {
+          "summary": 3.0,
+          "impact": 0.0,
+          "relevance": 0.0,
+          "credibility": 0.0,
+          "clarity": 8.571428571428571,
+          "verbs": 4.897959183673469,
+          "ownership": 5,
+          "format": 10.0
+        },
+        "weak_verbs": 3,
+        "verb_counts": {
+          "helped": 1,
+          "created": 1,
+          "evaluated": 1,
+          "worked": 1,
+          "responsible": 1,
+          "used": 2
+        },
+        "mean_words": 6.6,
+        "duplicate_bullets": 0,
+        "generic": false,
+        "identity": false,
+        "summary_words": 11,
+        "collaboration": true,
+        "quantified": 0,
+        "technical_bullets": 0,
+        "project_metrics": 0,
+        "project_alignment": 0,
+        "skill_duplicates": 0,
+        "hidden": [],
+        "supported": [],
+        "missing": [
+          "Azure",
+          "Kafka",
+          "Kubernetes"
+        ],
+        "skill_order": [
+          "Python",
+          "SQL"
+        ],
+        "pdf_ok": true
+      },
+      "violations": {},
+      "issues": [
+        "weak summary",
+        "weak verbs"
+      ],
+      "passed": true,
+      "tp": 0,
+      "predicted": 0,
+      "expected": 0,
+      "extracted": 3,
+      "template": "one_column",
+      "pages": 1,
+      "times": {
+        "database": null,
+        "gemini": null,
+        "jd": 2.83,
+        "import": 0.35,
+        "match": 0.71,
+        "normalize_and_report": 0.12,
+        "plan": 0.71,
+        "verify": 0.01,
+        "render": 1586.35,
+        "extract": 11.59,
+        "poppler": 338.49,
+        "total": 1952.14
+      }
+    }
+  ]
+}

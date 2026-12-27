@@ -1,0 +1,514 @@
+{
+  "case": "04-strong",
+  "annotation": {
+    "candidate": "04",
+    "domain": "insurance",
+    "years": 3,
+    "match": "strong",
+    "required": [
+      "Python",
+      "SQL",
+      "R"
+    ],
+    "supported": [
+      "Python",
+      "SQL",
+      "R"
+    ],
+    "task": "detect changes in claim volumes",
+    "minimum": 3,
+    "source": "Created claims forecasts using Python.",
+    "impact": "Reduced forecast error by 12% using seasonal features."
+  },
+  "template": "base_template",
+  "original": {
+    "summary": "",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 04",
+      "email": "fixture04@example.org",
+      "phone": "+91 90000 00004",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/04",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2022",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Data Scientist",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Created claims forecasts using Python.",
+          "Reduced forecast error by 12% using seasonal features.",
+          "Worked with the review team to detect changes in claim volumes.",
+          "Responsible for documentation of claims forecasts",
+          "Used R to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Claims Forecasts Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to detect changes in claim volumes.",
+          "Compared alternatives using Python and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed insurance case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "Python, SQL, Python"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Insurance Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 04",
+      "email": "fixture04@example.org",
+      "phone": "+91 90000 00004",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/04",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2022",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Data Scientist",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Built claims forecasts with Python.",
+          "Reduced forecast error by 12% using seasonal features.",
+          "Worked with the review team to detect changes in claim volumes.",
+          "Responsible for documentation of claims forecasts",
+          "Used R to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Claims Forecasts Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to detect changes in claim volumes.",
+          "Compared alternatives using Python and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed insurance case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Languages",
+        "value": "Python, SQL"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Insurance Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "scripted",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 2.32,
+    "import": 0.35,
+    "match": 0.86,
+    "normalize_and_report": 0.15,
+    "plan": 0.82,
+    "verify": 0.36,
+    "render": 1340.9,
+    "extract": 9.01,
+    "poppler": 279.88,
+    "total": 1662.52
+  },
+  "layout": {
+    "pdf": "04-strong.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": [
+      "Page 1 may have a single-word line ending."
+    ]
+  },
+  "baseline": {
+    "pdf": "04-original.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": [
+      "Page 1 may have a single-word line ending."
+    ]
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to detect changes in claim volumes",
+          "excerpt": "Collaborate with specialists to detect changes in claim volumes.",
+          "alternatives": [
+            "Collaborate with specialists to detect changes in claim volumes"
+          ],
+          "context": "Collaborate with specialists to detect changes in claim volumes.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.14",
+        "phrase": null,
+        "source_text": "Worked with the review team to detect changes in claim volumes.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Resolve feedback from frontline users",
+          "excerpt": "Resolve feedback from frontline users.",
+          "alternatives": [
+            "Resolve feedback from frontline users"
+          ],
+          "context": "Resolve feedback from frontline users.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "Python",
+          "excerpt": "Python, SQL, R required.",
+          "alternatives": [
+            "Python"
+          ],
+          "context": "Python, SQL, R required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.12",
+        "phrase": "Python",
+        "source_text": "Created claims forecasts using Python.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "SQL",
+          "excerpt": "Python, SQL, R required.",
+          "alternatives": [
+            "SQL"
+          ],
+          "context": "Python, SQL, R required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.23",
+        "phrase": "SQL",
+        "source_text": "Python, SQL, Python",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "R",
+          "excerpt": "Python, SQL, R required.",
+          "alternatives": [
+            "R"
+          ],
+          "context": "Python, SQL, R required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.16",
+        "phrase": "R",
+        "source_text": "Used R to review exceptions with colleagues.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "3 years of professional experience required.",
+          "excerpt": "3 years of professional experience required.",
+          "alternatives": [
+            "3 years of professional experience required."
+          ],
+          "context": "3 years of professional experience required.",
+          "minimum_months": 36,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.7",
+        "phrase": null,
+        "source_text": "Data Scientist",
+        "verified_months": 36
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.4",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Insurance Fundamentals certification",
+          "excerpt": "Insurance Fundamentals certification preferred.",
+          "alternatives": [
+            "Insurance Fundamentals certification"
+          ],
+          "context": "Insurance Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with quality audits",
+          "excerpt": "Experience with quality audits preferred.",
+          "alternatives": [
+            "Experience with quality audits"
+          ],
+          "context": "Experience with quality audits preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Data Scientist - Delivery",
+    "known_employment_months": 36,
+    "domains": [
+      "software",
+      "data"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 5,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [
+    {
+      "id": "fact.12",
+      "parent_id": "item.experience.0",
+      "evidence_ids": [
+        "fact.12"
+      ],
+      "text": "Built claims forecasts with Python."
+    },
+    {
+      "id": "fact.19",
+      "parent_id": "item.projects.0",
+      "evidence_ids": [
+        "fact.19"
+      ],
+      "text": "Compared alternatives with Python and shared results with the review team."
+    }
+  ],
+  "edits": {
+    "fact.12": "Built claims forecasts with Python."
+  },
+  "restored": {
+    "fact.19": "Review required. The wording could not be verified. Original retained."
+  },
+  "import_warnings": [],
+  "estimated_input": 3796,
+  "requests": 0
+}

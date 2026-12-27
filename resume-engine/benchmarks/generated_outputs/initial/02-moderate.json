@@ -1,0 +1,512 @@
+{
+  "case": "02-moderate",
+  "annotation": {
+    "candidate": "02",
+    "domain": "retail",
+    "years": 3,
+    "match": "moderate",
+    "required": [
+      "Java",
+      "React",
+      "Angular"
+    ],
+    "supported": [
+      "Java",
+      "React"
+    ],
+    "task": "recover abandoned carts",
+    "minimum": 4,
+    "source": "Developed checkout forms using React.",
+    "impact": "Reduced duplicate orders by 18% using idempotency keys."
+  },
+  "template": "modern_line",
+  "original": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 02",
+      "email": "fixture02@example.org",
+      "phone": "+91 90000 00002",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/02",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2022",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Java Full Stack Developer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Developed checkout forms using React.",
+          "Reduced duplicate orders by 18% using idempotency keys.",
+          "Worked with the review team to recover abandoned carts.",
+          "Responsible for documentation of checkout forms",
+          "Used Spring Boot to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Checkout Forms Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to recover abandoned carts.",
+          "Compared alternatives using Java and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed retail case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "Java, React, Java"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Retail Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 02",
+      "email": "fixture02@example.org",
+      "phone": "+91 90000 00002",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/02",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2022",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Java Full Stack Developer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2023",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Built checkout forms with React.",
+          "Reduced duplicate orders by 18% using idempotency keys.",
+          "Worked with the review team to recover abandoned carts.",
+          "Responsible for documentation of checkout forms",
+          "Used Spring Boot to review exceptions with colleagues."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Checkout Forms Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to recover abandoned carts.",
+          "Compared alternatives using Java and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed retail case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Languages",
+        "value": "Java"
+      },
+      {
+        "name": "Technical Skills",
+        "value": "React"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Retail Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "scripted",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 3.33,
+    "import": 0.42,
+    "match": 1.33,
+    "normalize_and_report": 0.3,
+    "plan": 1.16,
+    "verify": 0.36,
+    "render": 1139.15,
+    "extract": 7.38,
+    "poppler": 293.51,
+    "total": 1460.91
+  },
+  "layout": {
+    "pdf": "02-moderate.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "baseline": {
+    "pdf": "02-original.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to recover abandoned carts",
+          "excerpt": "Collaborate with specialists to recover abandoned carts.",
+          "alternatives": [
+            "Collaborate with specialists to recover abandoned carts"
+          ],
+          "context": "Collaborate with specialists to recover abandoned carts.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.15",
+        "phrase": null,
+        "source_text": "Worked with the review team to recover abandoned carts.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Coordinate cross-team migrations",
+          "excerpt": "Coordinate cross-team migrations.",
+          "alternatives": [
+            "Coordinate cross-team migrations"
+          ],
+          "context": "Coordinate cross-team migrations.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "Java",
+          "excerpt": "Java, React, Angular required.",
+          "alternatives": [
+            "Java"
+          ],
+          "context": "Java, React, Angular required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.20",
+        "phrase": "Java",
+        "source_text": "Compared alternatives using Java and shared results with the review team.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "React",
+          "excerpt": "Java, React, Angular required.",
+          "alternatives": [
+            "React"
+          ],
+          "context": "Java, React, Angular required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.13",
+        "phrase": "React",
+        "source_text": "Developed checkout forms using React.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "Angular",
+          "excerpt": "Java, React, Angular required.",
+          "alternatives": [
+            "Angular"
+          ],
+          "context": "Java, React, Angular required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "4 years of professional experience required.",
+          "excerpt": "4 years of professional experience required.",
+          "alternatives": [
+            "4 years of professional experience required."
+          ],
+          "context": "4 years of professional experience required.",
+          "minimum_months": 48,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "uncertain",
+        "source_id": "fact.8",
+        "phrase": null,
+        "source_text": "Java Full Stack Developer",
+        "verified_months": 36
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.5",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Retail Fundamentals certification",
+          "excerpt": "Retail Fundamentals certification preferred.",
+          "alternatives": [
+            "Retail Fundamentals certification"
+          ],
+          "context": "Retail Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with vendor governance",
+          "excerpt": "Experience with vendor governance preferred.",
+          "alternatives": [
+            "Experience with vendor governance"
+          ],
+          "context": "Experience with vendor governance preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Java Full Stack Developer - Integration",
+    "known_employment_months": 36,
+    "domains": [
+      "software"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 3,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [
+    {
+      "id": "fact.13",
+      "parent_id": "item.experience.0",
+      "evidence_ids": [
+        "fact.13"
+      ],
+      "text": "Built checkout forms with React."
+    },
+    {
+      "id": "fact.20",
+      "parent_id": "item.projects.0",
+      "evidence_ids": [
+        "fact.20"
+      ],
+      "text": "Compared alternatives with Java and shared results with the review team."
+    }
+  ],
+  "edits": {
+    "fact.13": "Built checkout forms with React."
+  },
+  "restored": {
+    "fact.20": "Review required. The wording could not be verified. Original retained."
+  },
+  "import_warnings": [],
+  "estimated_input": 3603,
+  "requests": 0
+}

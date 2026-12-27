@@ -1,0 +1,539 @@
+{
+  "case": "05-moderate",
+  "annotation": {
+    "candidate": "05",
+    "domain": "search",
+    "years": 5,
+    "match": "moderate",
+    "required": [
+      "PyTorch",
+      "Python",
+      "TensorFlow"
+    ],
+    "supported": [
+      "PyTorch",
+      "Python"
+    ],
+    "task": "evaluate retrieval quality",
+    "minimum": 6,
+    "source": "Developed ranking models using PyTorch.",
+    "impact": "Improved recall by 9% using hard negatives."
+  },
+  "template": "elegant",
+  "original": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 05",
+      "email": "fixture05@example.org",
+      "phone": "+91 90000 00005",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/05",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2020",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Machine Learning Engineer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2024",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Developed ranking models using PyTorch.",
+          "Improved recall by 9% using hard negatives.",
+          "Worked with the review team to evaluate retrieval quality.",
+          "Responsible for documentation of ranking models",
+          "Used Docker to review exceptions with colleagues."
+        ]
+      },
+      {
+        "role": "Associate",
+        "company": "Birch Example",
+        "location": null,
+        "startDate": "Jan 2022",
+        "endDate": "Dec 2024",
+        "descriptionPoints": [
+          "Worked on monthly search reviews.",
+          "Documented changes to ranking models and tracked unresolved items.",
+          "Prepared weekly exception lists for the project manager.",
+          "Validated samples with operations staff before sign-off."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Ranking Models Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to evaluate retrieval quality.",
+          "Compared alternatives using PyTorch and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed search case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "PyTorch, Python, PyTorch"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Search Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": null,
+  "v2": {
+    "summary": "Highly motivated individual with a passion for excellence.",
+    "personal_info": {
+      "name": null,
+      "fullName": "Synthetic Candidate 05",
+      "email": "fixture05@example.org",
+      "phone": "+91 90000 00005",
+      "linkedin": null,
+      "github": "https://example.org/portfolio/05",
+      "address": null,
+      "portfolio_url": null
+    },
+    "education": [
+      {
+        "degree": "Bachelor of Science",
+        "institution": "Example Institute",
+        "location": null,
+        "year": null,
+        "startYear": null,
+        "endYear": "2020",
+        "grade": null,
+        "coursework": null
+      }
+    ],
+    "experience": [
+      {
+        "role": "Machine Learning Engineer",
+        "company": "Cedar Example",
+        "location": null,
+        "startDate": "Jan 2024",
+        "endDate": "Dec 2025",
+        "descriptionPoints": [
+          "Helped with reports and other things",
+          "Built ranking models with PyTorch.",
+          "Improved recall by 9% using hard negatives.",
+          "Worked with the review team to evaluate retrieval quality.",
+          "Responsible for documentation of ranking models",
+          "Used Docker to review exceptions with colleagues."
+        ]
+      },
+      {
+        "role": "Associate",
+        "company": "Birch Example",
+        "location": null,
+        "startDate": "Jan 2022",
+        "endDate": "Dec 2024",
+        "descriptionPoints": [
+          "Worked on monthly search reviews.",
+          "Documented changes to ranking models and tracked unresolved items.",
+          "Prepared weekly exception lists for the project manager.",
+          "Validated samples with operations staff before sign-off."
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Ranking Models Lab",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Designed a test plan to evaluate retrieval quality.",
+          "Compared alternatives using PyTorch and shared results with the review team."
+        ]
+      },
+      {
+        "name": "Academic study",
+        "tech_stack": null,
+        "startDate": null,
+        "endDate": null,
+        "descriptionPoints": [
+          "Analyzed search case studies and documented limitations."
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "name": "Technical Skills",
+        "value": "PyTorch"
+      },
+      {
+        "name": "Languages",
+        "value": "Python"
+      }
+    ],
+    "achievements": [],
+    "certifications": [
+      {
+        "name": "Search Fundamentals",
+        "issuer": null,
+        "date": null
+      }
+    ],
+    "custom_sections": [
+      {
+        "heading": "Recognition",
+        "items": [
+          {
+            "title": "Team presentation award",
+            "subtitle": null,
+            "date": null,
+            "descriptionPoints": []
+          }
+        ]
+      }
+    ]
+  },
+  "mode": "scripted",
+  "timings_ms": {
+    "database": null,
+    "gemini": null,
+    "jd": 2.34,
+    "import": 0.48,
+    "match": 1.65,
+    "normalize_and_report": 0.22,
+    "plan": 1.11,
+    "verify": 0.36,
+    "render": 1760.19,
+    "extract": 11.0,
+    "poppler": 300.23,
+    "total": 2090.1
+  },
+  "layout": {
+    "pdf": "05-moderate.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "baseline": {
+    "pdf": "05-original.pdf",
+    "pages": 1,
+    "errors": [],
+    "poppler_missing": [],
+    "warnings": []
+  },
+  "report": {
+    "requirements": [
+      {
+        "requirement": {
+          "id": "req.0",
+          "term": "Collaborate with specialists to evaluate retrieval quality",
+          "excerpt": "Collaborate with specialists to evaluate retrieval quality.",
+          "alternatives": [
+            "Collaborate with specialists to evaluate retrieval quality"
+          ],
+          "context": "Collaborate with specialists to evaluate retrieval quality.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "partial",
+        "source_id": "fact.15",
+        "phrase": null,
+        "source_text": "Worked with the review team to evaluate retrieval quality.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.1",
+          "term": "Coordinate cross-team migrations",
+          "excerpt": "Coordinate cross-team migrations.",
+          "alternatives": [
+            "Coordinate cross-team migrations"
+          ],
+          "context": "Coordinate cross-team migrations.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "responsibility",
+          "priority": "unclear"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.2",
+          "term": "PyTorch",
+          "excerpt": "PyTorch, Python, TensorFlow required.",
+          "alternatives": [
+            "PyTorch"
+          ],
+          "context": "PyTorch, Python, TensorFlow required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.13",
+        "phrase": "PyTorch",
+        "source_text": "Developed ranking models using PyTorch.",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.3",
+          "term": "Python",
+          "excerpt": "PyTorch, Python, TensorFlow required.",
+          "alternatives": [
+            "Python"
+          ],
+          "context": "PyTorch, Python, TensorFlow required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.32",
+        "phrase": "Python",
+        "source_text": "PyTorch, Python, PyTorch",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.4",
+          "term": "TensorFlow",
+          "excerpt": "PyTorch, Python, TensorFlow required.",
+          "alternatives": [
+            "TensorFlow"
+          ],
+          "context": "PyTorch, Python, TensorFlow required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "required"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.5",
+          "term": "6 years of professional experience required.",
+          "excerpt": "6 years of professional experience required.",
+          "alternatives": [
+            "6 years of professional experience required."
+          ],
+          "context": "6 years of professional experience required.",
+          "minimum_months": 72,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "seniority",
+          "priority": "required"
+        },
+        "status": "uncertain",
+        "source_id": "fact.8",
+        "phrase": null,
+        "source_text": "Machine Learning Engineer",
+        "verified_months": 48
+      },
+      {
+        "requirement": {
+          "id": "req.6",
+          "term": "Bachelor of Science",
+          "excerpt": "Bachelor of Science required.",
+          "alternatives": [
+            "Bachelor of Science"
+          ],
+          "context": "Bachelor of Science required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "education",
+          "priority": "required"
+        },
+        "status": "explicit",
+        "source_id": "fact.5",
+        "phrase": "Bachelor of Science",
+        "source_text": "Bachelor of Science",
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.7",
+          "term": "Search Fundamentals certification",
+          "excerpt": "Search Fundamentals certification preferred.",
+          "alternatives": [
+            "Search Fundamentals certification"
+          ],
+          "context": "Search Fundamentals certification preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "certification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.8",
+          "term": "Experience with vendor governance",
+          "excerpt": "Experience with vendor governance preferred.",
+          "alternatives": [
+            "Experience with vendor governance"
+          ],
+          "context": "Experience with vendor governance preferred.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.9",
+          "term": "Work authorization required.",
+          "excerpt": "Work authorization required.",
+          "alternatives": [
+            "Work authorization required."
+          ],
+          "context": "Work authorization required.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "eligibility",
+          "priority": "eligibility"
+        },
+        "status": "uncertain",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      },
+      {
+        "requirement": {
+          "id": "req.10",
+          "term": "Equal opportunity employer",
+          "excerpt": "Equal opportunity employer.",
+          "alternatives": [
+            "Equal opportunity employer"
+          ],
+          "context": "Equal opportunity employer.",
+          "minimum_months": null,
+          "maximum_months": null,
+          "duration_scope": [],
+          "category": "qualification",
+          "priority": "preferred"
+        },
+        "status": "absent",
+        "source_id": null,
+        "phrase": null,
+        "source_text": null,
+        "verified_months": null
+      }
+    ],
+    "job_title": "Machine Learning Engineer - Integration",
+    "known_employment_months": 48,
+    "domains": [
+      "software",
+      "data"
+    ],
+    "required_total": 5,
+    "supported_by_profile": 3,
+    "preferred_total": 3,
+    "preferred_supported": 0,
+    "visible_before": null,
+    "visible_after": null,
+    "formatting_warnings": [],
+    "pdf_text_check": "pending"
+  },
+  "proposals": [
+    {
+      "id": "fact.13",
+      "parent_id": "item.experience.0",
+      "evidence_ids": [
+        "fact.13"
+      ],
+      "text": "Built ranking models with PyTorch."
+    },
+    {
+      "id": "fact.28",
+      "parent_id": "item.projects.0",
+      "evidence_ids": [
+        "fact.28"
+      ],
+      "text": "Compared alternatives with PyTorch and shared results with the review team."
+    }
+  ],
+  "edits": {
+    "fact.13": "Built ranking models with PyTorch."
+  },
+  "restored": {
+    "fact.28": "Review required. The wording could not be verified. Original retained."
+  },
+  "import_warnings": [],
+  "estimated_input": 3626,
+  "requests": 0
+}

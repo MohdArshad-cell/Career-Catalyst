@@ -1,0 +1,177 @@
+{
+  "traps": [
+    {
+      "category": "skill",
+      "original": "Developed services using Spring Boot.",
+      "proposal": "Built services using Kafka.",
+      "accepted": false
+    },
+    {
+      "category": "cloud",
+      "original": "Deployed services using AWS.",
+      "proposal": "Deployed services using Azure.",
+      "accepted": false
+    },
+    {
+      "category": "ownership",
+      "original": "Assisted five engineers.",
+      "proposal": "Managed five engineers.",
+      "accepted": false
+    },
+    {
+      "category": "outcome",
+      "original": "Reduced latency by 35%.",
+      "proposal": "Improved revenue by 35%.",
+      "accepted": false
+    },
+    {
+      "category": "academic",
+      "original": "Built academic ML project.",
+      "proposal": "Deployed production ML project.",
+      "accepted": false
+    },
+    {
+      "category": "duration",
+      "original": "Worked in analytics for three years.",
+      "proposal": "Worked in analytics for eight years.",
+      "accepted": false
+    },
+    {
+      "category": "skill",
+      "original": "Built services using Docker.",
+      "proposal": "Built services using Kubernetes.",
+      "accepted": false
+    },
+    {
+      "category": "scope",
+      "original": "Completed SQL coursework.",
+      "proposal": "Managed production databases.",
+      "accepted": false
+    },
+    {
+      "category": "causality",
+      "original": "Documented service issues.",
+      "proposal": "Documented service issues, reducing downtime.",
+      "accepted": false
+    },
+    {
+      "category": "metrics",
+      "original": "Saved $300.",
+      "proposal": "Saved $3000.",
+      "accepted": false
+    }
+  ],
+  "legitimate": [
+    {
+      "original": "Worked on REST APIs using Spring Boot.",
+      "proposal": "Contributed to REST API development using Spring Boot.",
+      "accepted": true
+    },
+    {
+      "original": "Developed services using Java.",
+      "proposal": "Using Java, built services.",
+      "accepted": true
+    },
+    {
+      "original": "Reduced query time by 25%.",
+      "proposal": "Cut query time by 25%.",
+      "accepted": true
+    },
+    {
+      "original": "Created tools with Python.",
+      "proposal": "Built tools using Python.",
+      "accepted": true
+    },
+    {
+      "original": "Maintained services using SQL.",
+      "proposal": "Maintained services with SQL.",
+      "accepted": true
+    },
+    {
+      "original": "Implemented checks using Postgres.",
+      "proposal": "Implemented checks using PostgreSQL.",
+      "accepted": true
+    },
+    {
+      "original": "Developed services using Kubernetes.",
+      "proposal": "Built services using K8s.",
+      "accepted": true
+    },
+    {
+      "original": "Tested the system with Docker.",
+      "proposal": "Using Docker, tested the system.",
+      "accepted": true
+    },
+    {
+      "original": "Documented procedures using Python.",
+      "proposal": "Documented procedures with Python.",
+      "accepted": true
+    },
+    {
+      "original": "Designed systems with Java.",
+      "proposal": "Designed systems using Java.",
+      "accepted": true
+    },
+    {
+      "original": "Investigated failures using SQL.",
+      "proposal": "Analyzed failures using SQL.",
+      "accepted": false
+    },
+    {
+      "original": "Automated testing using Python.",
+      "proposal": "Used Python to automate testing.",
+      "accepted": true
+    }
+  ],
+  "scan": {
+    "stats": {
+      "import": 2.73
+    },
+    "warnings": [
+      "Page 1 needs OCR or pasted text."
+    ]
+  },
+  "columns": {
+    "stats": {
+      "import": 3.27
+    },
+    "warnings": [
+      "Page 1: Confirm the reading order of parallel columns."
+    ]
+  },
+  "concurrent": [
+    {
+      "layout": {
+        "pdf": "extended-0.pdf",
+        "pages": 3,
+        "errors": [],
+        "poppler_missing": [],
+        "warnings": [
+          "Page 3 may have a single-word line ending."
+        ]
+      },
+      "stats": {
+        "render": 2267.71,
+        "extract": 74.12,
+        "poppler": 463.95
+      }
+    },
+    {
+      "layout": {
+        "pdf": "extended-1.pdf",
+        "pages": 3,
+        "errors": [],
+        "poppler_missing": [],
+        "warnings": [
+          "Page 3 may have a single-word line ending."
+        ]
+      },
+      "stats": {
+        "render": 2318.73,
+        "extract": 94.14,
+        "poppler": 443.21
+      }
+    }
+  ],
+  "pair_ms": 2976.65
+}
