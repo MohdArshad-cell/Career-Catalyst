@@ -246,7 +246,8 @@ class ResumeGenerator:
             f.write(latex_source)
 
         # 4. Run Tectonic
-        cmd = [self.compiler_cmd, "resume.tex"]
+        offline_letter = template_name == "cover_letter" and os.getenv("COVER_LETTER_OFFLINE") == "true"
+        cmd = [self.compiler_cmd, *(["--only-cached"] if offline_letter else []), "resume.tex"]
         
         def run_compiler():
             telemetry.count("renders")
@@ -257,6 +258,9 @@ class ResumeGenerator:
         except subprocess.CalledProcessError as e:
             err_output = e.stderr or e.stdout
             
+            if offline_letter:
+                raise RuntimeError("Offline cover letter compilation failed. Verify the image cache.") from None
+
             # Detect corrupted package cache (timeout or truncated file)
             if "File ended while scanning use of" in err_output or "downloading" in err_output.lower():
                 print("⚠️ Detected Tectonic cache corruption. Wiping cache and retrying...")
