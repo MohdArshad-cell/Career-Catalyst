@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Download, FileText, Upload } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness, Code2, Download, FileCheck2, FileText, LoaderCircle, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import './ToolPages.css';
 import './AiTailorPage.css';
@@ -35,7 +35,13 @@ function download(file: Blob, extension: string) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+function WordCount({ text }: { text: string }) {
+    const count = text.match(/\S+/g)?.length ?? 0;
+    return <small>{count.toLocaleString()} {count === 1 ? 'word' : 'words'}</small>;
+}
+
 export default function AiTailorPage() {
+    const workspace = useRef<HTMLDivElement>(null);
     const [saved, setSaved] = useState<Saved[]>([]);
     const [selected, setSelected] = useState('');
     const [text, setText] = useState('');
@@ -52,6 +58,10 @@ export default function AiTailorPage() {
     const [edited, setEdited] = useState(false);
     const [preview, setPreview] = useState('');
     const dirty = !!result && latex !== result.latex_code;
+
+    useEffect(() => {
+        if (result?.job_id) workspace.current?.scrollIntoView?.({ block: 'start' });
+    }, [result?.job_id]);
 
     useEffect(() => {
         let active = true;
@@ -149,43 +159,35 @@ export default function AiTailorPage() {
         });
     }
 
-    return <main className="page-container">
-        <div className="tool-page-container tailor">
+    const savedName = saved.find(item => item.id === selected)?.resume_name;
+    return <div className="page-container">
+        <div ref={workspace} className={`tool-page-container tailor${result ? ' tailor-review' : ''}`}>
             <header className="tool-header">
                 <h1 className="tool-header-title">Resume Tailor</h1>
                 <p className="tool-header-subtitle">{result ? 'Review your resume before downloading.' : 'Match your experience to the role you want.'}</p>
             </header>
             <fieldset disabled={!!busy}>
-                {!result && <div className="tailor-columns">
-                    <section className="panel glass-panel">
-                        <h2><FileText size={20} /> Your resume</h2>
-                        <div className="tailor-row">
-                            <label className="btn-outline tailor-upload"><Upload size={16} /> Upload resume
+                <div className="tailor-controls glass-panel">
+                    {result ? <button className="btn-outline tailor-back" onClick={() => {
+                        if (!(edited || dirty) || window.confirm('Return to inputs and discard your manual edits?')) reset();
+                    }}><ArrowLeft size={17} /> Back to inputs</button> : <>
+                        <div className="tailor-source">
+                            <span>Resume file</span>
+                            <label className="btn-outline tailor-upload"><Upload size={17} /> Upload resume
                                 <input type="file" accept=".pdf,.docx,.txt,.json,.tex,.latex" onChange={e => {
                                     const file = e.target.files?.[0];
                                     e.target.value = '';
                                     if (file) upload(file);
                                 }} />
                             </label>
-                            {saved.length > 0 && <select aria-label="Resume Vault" value={selected}
-                                onChange={e => { setSelected(e.target.value); setNotice(''); setPages(undefined); }}>
+                        </div>
+                        {saved.length > 0 && <label>Resume Vault
+                            <select value={selected} onChange={e => { setSelected(e.target.value); setNotice(''); setPages(undefined); }}>
                                 <option value="">Upload or paste</option>
                                 {saved.map(item => <option key={item.id} value={item.id}>{item.resume_name}</option>)}
-                            </select>}
-                        </div>
-                        <small>PDF, DOCX, TXT, JSON or LaTeX · Up to 10 MB</small>
-                        {selected ? <p>Using your saved resume from the vault.</p> :
-                            <textarea aria-label="Resume text" value={text} placeholder="Paste your resume text here"
-                                onChange={e => { setText(e.target.value); setNotice(''); setPages(undefined); }} />}
-                        {notice && <p>{notice}</p>}
-                    </section>
-                    <section className="panel glass-panel">
-                        <h2>Job description</h2>
-                        <textarea aria-label="Job description" placeholder="Paste the job description here" value={jd}
-                            onChange={e => setJd(e.target.value)} />
-                    </section>
-                </div>}
-                <div className="tailor-row tailor-options">
+                            </select>
+                        </label>}
+                    </>}
                     <label>Template
                         <select value={template} onChange={e => result ? generate(e.target.value) : setTemplate(e.target.value)}>
                             {Object.entries(templates).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
@@ -196,41 +198,78 @@ export default function AiTailorPage() {
                             {Object.entries(lengths).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                         </select>
                     </label>
-                    {result && <button className="btn-outline" onClick={() => {
-                        if (!(edited || dirty) || window.confirm('Return to inputs and discard your manual edits?')) reset();
-                    }}>Back to inputs</button>}
                 </div>
                 {!result && <>
-                    <label className="tailor-consent">
-                        <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-                        <span>I agree to send resume content and the job description to Gemini. Free-tier inputs may be used to improve Google products. A new verified PDF costs 3 app credits.</span>
-                    </label>
-                    <button className="btn-premium" disabled={!consent || !(selected || text.trim()) || !jd.trim()}
-                        onClick={() => generate()}>Tailor My Resume</button>
+                    <div className="tailor-columns">
+                        <section className="tailor-panel glass-panel">
+                            <div className="tailor-heading">
+                                <h2><FileText size={20} /> Your resume</h2>
+                                {!selected && <WordCount text={text} />}
+                            </div>
+                            {selected ? <div className="tailor-saved">
+                                <FileCheck2 size={32} />
+                                <strong>{savedName}</strong>
+                                <span>Using your saved resume from the vault.</span>
+                            </div> : <textarea aria-label="Resume text" value={text} placeholder="Paste your resume text here"
+                                onChange={e => { setText(e.target.value); setNotice(''); setPages(undefined); }} />}
+                            <small>{notice || (selected ? 'Choose “Upload or paste” to use a different file.' : 'PDF, DOCX, TXT, JSON or LaTeX · Up to 10 MB')}</small>
+                        </section>
+                        <section className="tailor-panel glass-panel">
+                            <div className="tailor-heading">
+                                <h2><BriefcaseBusiness size={20} /> Job description</h2>
+                                <WordCount text={jd} />
+                            </div>
+                            <textarea aria-label="Job description" placeholder="Paste the job description here" value={jd}
+                                onChange={e => setJd(e.target.value)} />
+                            <small>Include the role, responsibilities and required skills.</small>
+                        </section>
+                    </div>
+                    <div className="tailor-submit">
+                        <label className="tailor-consent">
+                            <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+                            <span>I agree to send resume content and the job description to Gemini.
+                                <small>Free-tier inputs may be used to improve Google products. A new verified PDF costs 3 app credits.</small>
+                            </span>
+                        </label>
+                        <button className="btn-premium" disabled={!consent || !(selected || text.trim()) || !jd.trim()}
+                            onClick={() => generate()}><Sparkles size={18} /> Tailor My Resume</button>
+                    </div>
                 </>}
-                {busy && <p role="status">{busy}</p>}
+                {busy && <p role="status"><LoaderCircle size={18} /> {busy}</p>}
                 {error && <p role="alert">{error}</p>}
                 {result && <>
-                    {result.warnings?.map(message => <p key={message}>{message}</p>)}
-                    <div className="tailor-row">
-                        <button className="btn-premium" disabled={dirty} onClick={() => download(decode(result.pdf_base64, 'application/pdf'), 'pdf')}>
-                            <Download size={16} /> Download PDF</button>
-                        <button className="btn-outline" onClick={() => download(new Blob([latex]), 'tex')}>Download LaTeX</button>
-                        <button className="btn-outline" disabled={dirty} onClick={docx}>Download DOCX</button>
-                    </div>
+                    {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
                     <div className="tailor-columns tailor-output">
-                        <section className="panel glass-panel">
-                            <h2>PDF preview</h2>
-                            {preview && <iframe title="Resume PDF" src={preview} />}
-                        </section>
-                        <section className="panel glass-panel">
-                            <h2>Edit LaTeX</h2>
+                        <section className="tailor-panel glass-panel" aria-labelledby="tailor-editor">
+                            <h2 id="tailor-editor"><Code2 size={20} /> LaTeX editor</h2>
+                            <div className="tailor-editor-actions">
+                                <span className={dirty ? 'tailor-unsaved' : ''}>
+                                    {dirty ? 'Preview needs updating' : 'Preview up to date'}
+                                </span>
+                                <button className="btn-outline" disabled={!dirty || !latex.trim()} onClick={compile}>
+                                    <RefreshCw size={16} /> Regenerate PDF
+                                </button>
+                            </div>
                             <textarea spellCheck={false} aria-label="Edit LaTeX" value={latex} onChange={e => setLatex(e.target.value)} />
-                            <button className="btn-outline" disabled={!dirty || !latex.trim()} onClick={compile}>Regenerate PDF</button>
+                        </section>
+                        <section className="tailor-panel glass-panel" aria-labelledby="tailor-preview">
+                            <h2 id="tailor-preview"><FileText size={20} /> Resume preview</h2>
+                            <div className="tailor-downloads" role="group" aria-label="Download resume">
+                                <button className="btn-premium" disabled={dirty} onClick={() => download(decode(result.pdf_base64, 'application/pdf'), 'pdf')}>
+                                    <Download size={16} /> Download PDF
+                                </button>
+                                <button className="btn-outline" disabled={dirty} onClick={docx}>
+                                    <Download size={16} /> Download DOCX
+                                </button>
+                                <button className="btn-outline" onClick={() => download(new Blob([latex]), 'tex')}>
+                                    <Download size={16} /> Download LaTeX
+                                </button>
+                            </div>
+                            {preview && <iframe title="Resume PDF" src={preview + '#toolbar=0&navpanes=0&view=FitH'} />}
                         </section>
                     </div>
                 </>}
             </fieldset>
         </div>
-    </main>;
+    </div>;
 }

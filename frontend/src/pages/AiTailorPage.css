@@ -1,27 +1,176 @@
-.tailor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; color: #e2e8f0; }
-.tailor .tailor-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
-.tailor .panel { display: flex; flex-direction: column; min-width: 0; gap: 1rem; padding: clamp(1rem, 2.5vw, 2rem); }
-.tailor h2, .tailor-row, .tailor .btn-premium, .tailor .btn-outline { display: flex; align-items: center; gap: .65rem; }
-.tailor h2 { font-size: 1.2rem; margin: 0; }
-.tailor .tailor-row { flex-wrap: wrap; gap: 1rem; }
-.tailor small, .tailor .tailor-options label { color: #b6c6dc; }
-.tailor textarea, .tailor select { color: #f1f5f9; background: #09111f; border: 1px solid #324156; border-radius: .6rem; padding: .75rem; font: inherit; max-width: 100%; }
-.tailor textarea { flex: 1; width: 100%; min-height: 17rem; line-height: 1.6; resize: vertical; box-sizing: border-box; }
-.tailor textarea:focus, .tailor select:focus, .tailor-upload:focus-within { outline: 2px solid #22d3ee; }
-.tailor .tailor-options { margin: 1.5rem 0; align-items: end; }
-.tailor-options label { display: grid; gap: .4rem; }
-.tailor .tailor-upload { position: relative; overflow: hidden; cursor: pointer; }
-.tailor-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
-.tailor .tailor-consent { display: flex; gap: .7rem; align-items: baseline; max-width: 70ch; margin: 0 0 1.5rem; line-height: 1.55; }
-.tailor-consent input { accent-color: #22d3ee; }
-.tailor .btn-premium, .tailor .btn-outline { width: fit-content; padding: .8rem 1.2rem; }
-.tailor button:disabled { opacity: .55; cursor: default; }
+.tool-page-container.tailor {
+    --gap: clamp(1rem, 1.6vw, 1.5rem);
+    --inset: clamp(1rem, 1.8vw, 1.75rem);
+    --control: 46px;
+    padding: 6.5rem clamp(1rem, 4vw, 4rem) 3rem;
+    color: #e2e8f0;
+}
+
+.tailor .tool-header { gap: .5rem; margin: 0 0 1.75rem; }
+.tailor .tool-header-title { font-size: clamp(2rem, 3.3vw, 3rem); line-height: 1.15; margin: 0; }
+.tailor .tool-header-subtitle { font-size: 1rem; }
+.tailor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.tailor fieldset > * + * { margin-top: var(--gap); }
+.tailor .glass-panel { padding: var(--inset); border-color: #94a3b82b; }
+.tailor .tailor-controls {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: 1rem;
+}
+.tailor .tailor-controls > label, .tailor-source {
+    display: grid;
+    gap: .5rem;
+    color: #c3d0e2;
+    font-size: .875rem;
+    font-weight: 500;
+    min-width: 0;
+}
+.tailor :is(textarea, select, button, .tailor-upload) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: .9375rem;
+    line-height: 1.45;
+}
+.tailor textarea, .tailor select {
+    color: #f1f5f9;
+    color-scheme: dark;
+    background: #090f1ccc;
+    border: 1px solid #324156;
+    font-weight: 400;
+}
+.tailor select {
+    height: var(--control);
+    padding-inline: .9rem 2.35rem;
+    appearance: none;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right .8rem center;
+    background-repeat: no-repeat;
+}
+.tailor select option { background: #101b2d; }
+.tailor textarea {
+    flex: 1;
+    padding: 1rem;
+    line-height: 1.65;
+    min-height: clamp(14rem, 31vh, 24rem);
+    resize: vertical;
+}
+.tailor textarea::placeholder { color: #8697ae; }
+.tailor :is(button, select, textarea):focus-visible, .tailor-upload:focus-within {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+}
+.tailor .btn-premium, .tailor .btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    min-height: var(--control);
+    padding: .65rem .9rem;
+    font-weight: 600;
+    letter-spacing: normal;
+    cursor: pointer;
+}
+.tailor .btn-outline { background: #142135; color: #dbeafe; border: 1px solid #33465e; }
+.tailor .tailor-upload, .tailor .btn-outline:hover:not(:disabled) {
+    color: #67e8f9;
+    background: #22d3ee12;
+    border-color: #22d3ee66;
+    box-shadow: none;
+}
+.tailor .tailor-upload { position: relative; overflow: hidden; }
+.tailor-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.tailor .btn-premium { background: linear-gradient(110deg, #7044d8, #246ac2 60%, #077e97); }
+.tailor button:disabled { background: #1e293b; color: #94a3b8; cursor: not-allowed; box-shadow: none; }
+.tailor .tailor-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.tailor-panel { display: flex; flex-direction: column; min-width: 0; gap: 1rem; }
+.tailor-heading, .tailor-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.tailor h2 { display: flex; align-items: center; gap: .65rem; font-size: 1.15rem; margin: 0; font-weight: 650; }
+.tailor h2 svg, .tailor-saved svg { color: #67e8f9; flex-shrink: 0; }
+.tailor small, .tailor-editor-actions span { color: #a4b5cb; font-size: .835rem; line-height: 1.5; }
+.tailor-heading small { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tailor-saved {
+    display: flex;
+    flex: 1;
+    min-height: 12rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .65rem;
+    padding: 1rem;
+    color: #b6c6dc;
+    text-align: center;
+    overflow-wrap: anywhere;
+    background: #14b8a614;
+    border: 1px dashed #14b8a67a;
+    border-radius: 10px;
+}
+.tailor-saved strong { color: #f1f5f9; }
+.tailor-submit { display: grid; justify-items: center; gap: 1.25rem; padding-block: .5rem; }
+.tailor-consent { display: flex; gap: .8rem; font-size: .9375rem; line-height: 1.5; cursor: pointer; }
+.tailor-consent input { flex: none; width: 18px; height: 18px; margin: .15rem 0 0; accent-color: #22d3ee; }
+.tailor-consent small { display: block; margin-top: .2rem; }
+.tailor-submit .btn-premium { width: min(100%, 20rem); min-height: 52px; border-radius: 26px; font-size: 1rem; }
+.tailor [role=alert], .tailor [role=status], .tailor-warning { text-align: center; overflow-wrap: anywhere; }
 .tailor [role=alert] { color: #fda4af; }
-.tailor [role=status] { color: #67e8f9; }
-.tailor-output { margin-top: 1.5rem; }
-.tailor .tailor-output textarea { font: .875rem/1.6 monospace; min-height: 30rem; }
-.tailor iframe { width: 100%; height: 70vh; min-height: 34rem; border: 0; background: white; }
-@media (max-width: 820px) {
+.tailor-warning { color: #fcd38c; }
+.tailor [role=status] { display: flex; justify-content: center; align-items: center; gap: .6rem; color: #67e8f9; }
+@media (prefers-reduced-motion: no-preference) {
+    .tailor [role=status] svg { animation: tailor-spin 1s linear infinite; }
+}
+@keyframes tailor-spin { to { transform: rotate(360deg); } }
+
+/* Keep both work surfaces at the same height with their controls above. */
+.tailor-review .tailor-controls { max-width: 56rem; margin-inline: auto; }
+.tailor-output .tailor-panel { container-type: inline-size; }
+.tailor-editor-actions .btn-outline { width: auto; }
+.tailor-editor-actions .tailor-unsaved { color: #fcd38c; }
+.tailor-downloads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.tailor .tailor-downloads button, .tailor .tailor-editor-actions button { padding-inline: .6rem; font-size: .875rem; gap: .4rem; }
+.tailor .tailor-output textarea, .tailor iframe {
+    width: 100%;
+    height: clamp(32rem, 72vh, 60rem);
+    flex: none;
+    border-radius: 10px;
+}
+.tailor .tailor-output textarea { font: .875rem/1.65 ui-monospace, Consolas, monospace; resize: none; }
+.tailor iframe { border: 0; background: white; }
+
+@media (min-width: 901px) {
+    .tailor-output .tailor-panel {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-row: span 3;
+    }
+}
+@container (max-width: 31rem) {
+    .tailor-downloads svg { display: none; }
+    .tailor .tailor-downloads button { font-size: .8rem; padding-inline: .25rem; }
+}
+@container (max-width: 26rem) {
+    .tailor-downloads { gap: .4rem; }
+    .tailor .tailor-downloads button { padding: .4rem; line-height: 1.3; }
+    .tailor-editor-actions { flex-wrap: wrap; }
+}
+@media (max-width: 900px) {
     .tailor .tailor-columns { grid-template-columns: minmax(0, 1fr); }
-    .tailor .tailor-options label { flex: 1 1 9rem; min-width: 0; }
+    .tailor .tailor-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+    .tailor-controls .tailor-back, .tailor-source:nth-last-child(3) { grid-column: 1 / -1; }
+    .tailor .tailor-output textarea { height: 22rem; min-height: 0; }
+    .tailor textarea, .tailor select { font-size: 1rem; }
+}
+@media (max-width: 480px) {
+    .tailor .tailor-controls { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+    .tailor .tool-header { margin-bottom: 1.25rem; }
+    .tailor h2 { font-size: 1.05rem; }
+    .tailor .tailor-panel { gap: .75rem; }
+    .tailor-heading { flex-wrap: wrap; }
+    .tailor .tailor-editor-actions .btn-outline { width: 100%; }
 }

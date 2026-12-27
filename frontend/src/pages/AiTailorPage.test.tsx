@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axios from 'axios';
 import AiTailorPage from './AiTailorPage';
 
@@ -51,6 +51,27 @@ test('vault selection sends an id, template changes only replay the verified job
     change('Template', 'classic');
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
     expect(post.mock.calls[1][1]).toMatchObject({ job_id: 'job', template_name: 'classic', review_only: true });
+});
+
+test('editor precedes the preview and downloads stay above the resume', async () => {
+    render(<AiTailorPage />);
+    await screen.findByText('Vault CV');
+    change('Resume text', 'Software engineer');
+    change('Job description', 'Engineer');
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(submit());
+    const editor = await screen.findByRole('region', { name: 'LaTeX editor' });
+    const preview = screen.getByRole('region', { name: 'Resume preview' });
+    expect(editor.compareDocumentPosition(preview)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const downloads = within(preview).getByRole('group', { name: 'Download resume' });
+    const pdf = await within(preview).findByTitle('Resume PDF');
+    expect(downloads.compareDocumentPosition(pdf)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(within(downloads).getAllByRole('button')).toHaveLength(3);
+    change('Edit LaTeX', 'Updated');
+    expect(within(editor).getByText('Preview needs updating')).toBeInTheDocument();
+    expect(within(downloads).getByText('Download LaTeX')).toBeEnabled();
+    expect(within(downloads).getByText('Download DOCX')).toBeDisabled();
+    expect(within(downloads).getByText('Download PDF')).toBeDisabled();
 });
 
 test('upload accepts reviewable text and Gemini failures surface without a preview', async () => {
