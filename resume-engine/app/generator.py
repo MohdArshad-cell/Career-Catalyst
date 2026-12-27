@@ -173,7 +173,9 @@ class ResumeGenerator:
         def plain(text):
             if not isinstance(text, str):
                 return text
-            return r"\textbackslash{}".join(piece.translate(escapes) for piece in text.split("\\"))
+            # Prevent TeX from merging literal hyphens (e.g. CLI flags) into dash glyphs.
+            escaped = r"\textbackslash{}".join(piece.translate(escapes) for piece in text.split("\\"))
+            return re.sub(r"-(?=-)", "-{}", escaped)
 
         def url_target(value):
             if not value:

@@ -10,6 +10,7 @@ from .links import destinations, pdf_destinations
 def normalize(text):
     text = unicodedata.normalize("NFKC", text).casefold()
     text = re.sub(r"[\u2018\u2019]", "'", text)
+    text = re.sub(r'[\u201c\u201d]', '"', text)
     text = re.sub(r"[\u2010-\u2015\u2212]+", "-", text)
     text = re.sub(r"-\s*\n\s*(?=[a-z])", "", text)
     return " ".join(text.replace("\u00ad", "").split())

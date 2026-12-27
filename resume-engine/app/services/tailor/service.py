@@ -44,6 +44,9 @@ def render(document, request):
                 # An optional layout pass should never invalidate a verified first pass.
                 pass
         if issues:
+            # check_pdf returns fixed field names and positions, never resume text.
+            telemetry.logger.warning("tailor_pdf_verification template=%s issues=%s",
+                                     request.template_name, issues[:4])
             raise HTTPException(422, "PDF verification failed. Try another template. " + issues[0])
         if limit and pages > limit:
             notes.append(f"Kept all your content on {pages} pages to maintain readable text.")

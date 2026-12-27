@@ -141,7 +141,9 @@
     \section*{\VAR{ section.heading | escape_tex }}
     \begin{itemize}[leftmargin=0pt, itemsep=4pt, label={}]
       \BLOCK{ for item in section['items'] }
-        \BLOCK{ if item.title }
+        \BLOCK{ if item.title and item.standalone }
+        \item[$\bullet$] {\small \VAR{item.title | escape_tex}}
+        \BLOCK{ elif item.title }
         \item
         \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
             \textbf{\VAR{ item.title | escape_tex }} & \VAR{ item.date | escape_tex } \\

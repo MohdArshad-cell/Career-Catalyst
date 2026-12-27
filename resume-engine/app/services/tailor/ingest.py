@@ -13,7 +13,7 @@ from .links import normalize_legacy_links, pdf_destinations, with_link_row
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "9"
+PARSER_VERSION = "10"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$€£₹]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
@@ -89,9 +89,10 @@ def flatten(value):
 def import_text(text):
     if not text.strip() or len(text) > MAX_TEXT:
         raise ValueError("Provide nonblank resume text within 200,000 characters.")
-    if "\\begin{document}" in text:
+    document = "\\begin{document}" in text
+    if document or re.search(r"(?m)^[ \t]*\\resume(?:Subheading|ProjectHeading|Item)\b", text):
         from .additional_formats import read_latex
-        text, _ = read_latex(text)
+        text, _ = read_latex(text, fragment=not document)
     if not text.strip():
         raise ValueError("The resume contains no readable text.")
     if text.lstrip().startswith(("{", "[")):
@@ -168,7 +169,7 @@ def import_file(filename, data, *, advanced=False, ocr=False):
         if extension == "json" and not text.lstrip().startswith(("{", "[")):
             raise ValueError("A JSON resume must be an object or list.")
         return import_text(text)
-    if advanced and extension in {"docx", "tex"}:
+    if advanced and extension in {"docx", "tex", "latex"}:
         from .additional_formats import read_docx, read_latex
         try:
             raw_source = None if extension == "docx" else data.decode("utf-8-sig")

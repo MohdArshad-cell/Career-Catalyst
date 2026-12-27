@@ -256,7 +256,12 @@ def parse_text(lines):
             fact.kind = "credential"
             resume.setdefault("certifications", []).append({"name": content})
         elif section == "custom":
-            if current is not None and BULLET.match(line):
+            if current is None and BULLET.match(line):
+                # Unheaded awards and similar list entries need a wrapping paragraph.
+                custom["items"].append({"title": content, "standalone": True, "descriptionPoints": []})
+                fact.kind = "custom"
+                fact.text_value = content
+            elif current is not None and BULLET.match(line):
                 current["descriptionPoints"].append(content)
                 fact.kind = "custom"
                 fact.text_value = content
