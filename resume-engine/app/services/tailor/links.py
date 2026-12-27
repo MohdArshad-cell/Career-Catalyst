@@ -20,6 +20,36 @@ def pdf_destinations(document):
                               if valid_destination(uri := link.get("uri"))))
 
 
+def with_link_row(text, urls):
+    """Keep PDF annotations in the metadata format understood by both Tailor paths."""
+    return text + "\nLinks: " + " | ".join(urls) if urls and text.strip() else text
+
+
+def normalize_legacy_links(text):
+    """Recover per-page link lists from old Vault entries and their PDF exports."""
+    marker = "links found on this page"
+    if marker not in text.casefold():
+        return text
+    lines = text.splitlines()
+    body, urls = [], []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if line.strip().rstrip(":").casefold() == marker:
+            end = index
+            while end < len(lines) and valid_destination(lines[end].strip()):
+                urls.append(lines[end].strip())
+                end += 1
+            if end > index:
+                index = end
+                continue
+        body.append(line)
+    if not urls:
+        return text
+    return with_link_row("\n".join(body), list(dict.fromkeys(urls)))
+
+
 def link_row(line):
     if not line.startswith("Links: "):
         return []

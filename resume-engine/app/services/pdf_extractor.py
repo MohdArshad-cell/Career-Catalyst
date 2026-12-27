@@ -6,6 +6,8 @@ Handles multi-page PDFs and preserves section structure.
 import re
 import pymupdf
 
+from .tailor.links import pdf_destinations, with_link_row
+
 
 def extract_text_from_pdf(pdf_bytes: bytes) -> str:
     """
@@ -33,17 +35,10 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
         page = doc[page_num]
         # Use "text" mode for clean extraction preserving line breaks
         page_text = page.get_text("text")
-        
-        # Extract links so AI can see URLs that are hidden behind text
-        links = page.get_links()
-        link_urls = [link.get("uri") for link in links if link.get("uri")]
-        
-        if link_urls:
-            page_text += "\n\nLinks found on this page:\n" + "\n".join(link_urls)
-
         if page_text.strip():
             full_text.append(page_text.strip())
 
+    urls = pdf_destinations(doc)
     doc.close()
 
     combined_text = "\n\n".join(full_text).strip()
@@ -58,4 +53,4 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
     # Basic cleanup: remove excessive blank lines
     combined_text = re.sub(r'\n{3,}', '\n\n', combined_text)
 
-    return combined_text
+    return with_link_row(combined_text, urls)
