@@ -21,6 +21,11 @@ class Jobs:
     def __init__(self):
         self.by_key = {}
         self.events = []
+        self.logs = []
+
+    def table(self, name):
+        assert name == "generation_logs"
+        return SimpleNamespace(insert=lambda row: SimpleNamespace(execute=lambda: self.logs.append(row)))
 
     def rpc(self, name, params):
         def result(value):
@@ -72,6 +77,8 @@ def app(monkeypatch):
     def respond(request):
         payload = json.loads(request.content)
         state.calls.append(json.loads(payload["contents"][0]["parts"][0]["text"]))
+        if state.status == "timeout":
+            raise httpx.ReadTimeout("private", request=request)
         if state.status != 200:
             return httpx.Response(state.status, json={"error":{"code":state.status,"message":"private"}})
         return httpx.Response(200, json={
@@ -107,6 +114,7 @@ def test_one_call_cache_and_replay(app):
     manual = app.client.post("/api/ai/compile-only", json={"latex_code":result["latex_code"], "export_docx":True})
     assert base64.b64decode(manual.json()["docx_base64"]).startswith(b"PK")
     assert app.db.events == ["hold","dispatch","checkpoint","verified_ready"]
+    assert [row["tokens_deducted"] for row in app.db.logs] == [3]
     assert len(app.calls) == 1
     assert "fixture@example.org" not in str(app.calls) and "Example Candidate" not in str(app.calls)
     app.owner = "another"
@@ -116,13 +124,22 @@ def test_one_call_cache_and_replay(app):
     assert len(app.calls) == 3
 
 
-@pytest.mark.parametrize("status,expected", [(429,429), (503,503), (200,502)])
+@pytest.mark.parametrize("status,expected", [(429,429), (503,503), (200,502), ("timeout",504)])
 def test_failure_no_retry_or_charge(app, status, expected):
     app.status, app.proposal = status, {"bad": "response"}
     response = app.submit()
     assert response.status_code == expected, response.text
     assert len(app.calls) == 1 and app.db.events == ["hold","dispatch","fail"]
     assert "private" not in response.text
+
+
+def test_failed_request_history_is_not_a_credit_deduction(app, monkeypatch):
+    def unavailable(*args):
+        raise RuntimeError("private")
+    monkeypatch.setattr(service, "generate", unavailable)
+    assert app.submit().status_code == 503
+    assert [row["tokens_deducted"] for row in app.db.logs] == [0]
+    assert "private" not in str(app.db.logs)
 
 
 def test_consent_and_quota(app, monkeypatch):
@@ -161,6 +178,46 @@ def test_paraphrasing_and_attribution():
     assert not safe_edit(source, edit.replace("team", "team using Redis"))
     assert not safe_edit("Assisted team with scheduling.", "Led team scheduling.")
     assert not safe_summary(source, "Senior developer with 10 years of experience.")
+
+
+@pytest.mark.parametrize("rewrite,accepted", [
+    ("Increased API latency by 35% using Redis.", False),
+    ("Reduced API costs by 35% using Redis.", False),
+    ("Reduced API latency by -35% using Redis.", False),
+    ("Reduced API latency by 35 ms using Redis.", False),
+    ("Reduced API latency to 35% using Redis.", False),
+    ("Cut API latency by 35% using Redis.", True),
+    ("Using Redis, lowered API response times by 35 percent.", True),
+    ("Delivered a 35% reduction in API latency using Redis.", True),
+])
+def test_contextual_metrics(rewrite, accepted):
+    source = "Reduced API latency by 35% using Redis."
+    assert safe_edit(source, rewrite) is accepted
+    assert safe_summary(source, rewrite) is accepted
+
+
+def test_metrics_stay_with_their_outcomes_and_owners():
+    source = "Reduced costs by 15% and increased revenue by 25%."
+    assert safe_edit(source, "Grew revenue by 25% and cut costs by 15%.")
+    assert not safe_edit(source, "Reduced costs by 25% and increased revenue by 15%.")
+    assert not safe_edit("Cut latency from 80 ms to 60 ms.", "Cut latency from 60 ms to 80 ms.")
+    assert not safe_edit("Supported 100+ users.", "Supported 100 users.")
+    assert not safe_edit("Led testing at Acme.", "Performed testing at Acme.")
+    assert not safe_edit("Built services for Acme.", "Built services for Delta.")
+    assert not safe_edit("Built services for Project Atlas.", "Built services.")
+    assert safe_edit("Developed REST APIs using Spring Boot.", "Built REST APIs with Spring Boot.")
+
+
+def test_bad_outcome_only_restores_affected_bullet():
+    points = ["Reduced API latency by 35% using Redis.", "Developed REST APIs using Spring Boot."]
+    proposal = generation.Proposal(summary="", edits=[
+        {"id": 0, "text": "Reduced API costs by 35% using Redis."},
+        {"id": 1, "text": "Built REST APIs with Spring Boot."},
+    ])
+    result = generation.apply_proposal({"experience": [{"descriptionPoints": points}]},
+                                       points, {"edit_limit": 2}, proposal)
+    assert result["warnings"]
+    assert result["resume"]["experience"][0]["descriptionPoints"] == [proposal.edits[1].text, points[0]]
 
 
 def test_failed_pdf_resumes_checkpoint_without_new_gemini_call(app, monkeypatch):

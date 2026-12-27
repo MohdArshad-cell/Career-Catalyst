@@ -154,9 +154,10 @@ def apply_proposal(resume, sources, data, proposal):
     restored = 0
     raw = "lines" in data
     body = {k: v for k, v in data.items() if k != "job"}
-    evidence = " ".join(value for value in flatten(body) if isinstance(value, str))
+    # Keep unrelated bullets separate when checking a proposed summary's metrics.
+    evidence = "\n".join(value for value in flatten(body) if isinstance(value, str))
     if raw:
-        evidence = " ".join(row for _, row in data["lines"])
+        evidence = "\n".join(row for _, row in data["lines"])
     for edit in proposal.edits:
         if len(accepted) >= data["edit_limit"]:
             break

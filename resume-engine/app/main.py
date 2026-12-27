@@ -216,7 +216,8 @@ def deduct_token_and_log(user_id: str, current_tokens: int, action_name: str, co
         print(f"🚨 [CRITICAL DB ERROR]: Failed to deduct/log token for {user_id}. Error: {str(db_error)}")
         raise HTTPException(status_code=500, detail="Database ledger error during token deduction.")
 
-def log_generation(user_id: str, action: str, status: str, latency_ms: int, error_message: str = None):
+def log_generation(user_id: str, action: str, status: str, latency_ms: int, error_message: str = None,
+                   *, tokens_deducted: Optional[int] = None):
     """Safely log the generation to Supabase generation_logs table."""
     try:
         log_data = {
@@ -227,6 +228,8 @@ def log_generation(user_id: str, action: str, status: str, latency_ms: int, erro
         }
         if error_message:
             log_data["error_message"] = error_message[:500]  # truncate to avoid huge logs
+        if tokens_deducted is not None:
+            log_data["tokens_deducted"] = tokens_deducted
             
         supabase.table("generation_logs").insert(log_data).execute()
     except Exception as e:
@@ -469,10 +472,12 @@ def tailor(payload: dict = Body(...), user_auth: dict = Depends(verify_user_only
     except (ValueError, RecursionError):
         raise HTTPException(422, "Check the resume text or file format and try again.") from None
     except Exception as error:
-        log_generation(owner, "ai_tailor", "failed", int((time.monotonic()-start)*1000), type(error).__name__)
+        log_generation(owner, "ai_tailor", "failed", int((time.monotonic()-start)*1000),
+                       type(error).__name__, tokens_deducted=0)
         raise HTTPException(503, "Tailoring is temporarily unavailable. Retry with the same resume and job.") from None
     if result.get("charged_credits"):
-        log_generation(owner, "ai_tailor", "success", int((time.monotonic()-start)*1000))
+        log_generation(owner, "ai_tailor", "success", int((time.monotonic()-start)*1000),
+                       tokens_deducted=result["charged_credits"])
     return result
 
 
