@@ -1,5 +1,6 @@
 """Map unambiguous text sections while retaining review locations for uncertain entries."""
 import re
+from .links import add_links, link_row
 
 HEADINGS = {
     "summary": "summary", "professional summary": "summary", "profile": "summary",
@@ -31,6 +32,8 @@ def header_lines(lines, index):
     previous = None
     for fact in lines[index:index + 4]:
         line = fact.text.strip()
+        if link_row(line):
+            break
         if previous is not None and fact.start - previous.end > 2:
             break
         if line.rstrip(":").casefold() in HEADINGS or BULLET.match(line) or line.endswith(":") or "|" in line:
@@ -100,10 +103,15 @@ def parse_text(lines):
     custom = None
     skip_until = 0
     active_bullet = None
+    link_labels = set()
     for index, fact in enumerate(lines):
         if index < skip_until:
             continue
         line = fact.text.strip()
+        if urls := link_row(line):
+            add_links(resume, urls)
+            fact.kind = "contact"
+            continue
         if index and fact.start - lines[index - 1].end > 2:
             active_bullet = None
         heading = line.rstrip(":").strip()
@@ -130,7 +138,7 @@ def parse_text(lines):
                 elif PHONE.fullmatch(part) and not DATE_RANGE.fullmatch(part) and "phone" not in personal:
                     personal["phone"] = part
                 elif part.casefold() in {"linkedin", "github", "portfolio"}:
-                    # Text copied from a PDF can retain the label but lose its URL.
+                    link_labels.add(part.casefold())
                     continue
                 elif re.fullmatch(r"https?://[^\s|]+", part, re.I):
                     key = "portfolio_url"
@@ -200,9 +208,17 @@ def parse_text(lines):
                 current.update(startDate=dates["start"], endDate=dates["end"])
                 active_bullet = None
             elif not BULLET.match(line):
-                if current and line[0].islower() and continue_bullet(current, active_bullet, line):
+                # A wrapped sentence can start with a name, acronym or number.
+                # Keep standalone titles and pipe-delimited headers distinct.
+                if (current and active_bullet and
+                        (line[0].islower() or line.endswith((".", "!", "?")) or
+                         re.match(r"^\d+(?:[.,]\d+)?%", line) or
+                         current["descriptionPoints"][-1].endswith((",", " and", " with", " using"))) and
+                        continue_bullet(current, active_bullet, line)):
                     continue
                 current = {"name": content, "descriptionPoints": []}
+                if len(parts) == 2 and all(parts):
+                    current["name"], current["tech_stack"] = parts
                 active_bullet = None
                 resume.setdefault("projects", []).append(current)
                 fact.kind = "project"
@@ -219,7 +235,7 @@ def parse_text(lines):
                 current["descriptionPoints"].append(content)
                 active_bullet = fact
         elif section == "education":
-            coursework = COURSEWORK.fullmatch(line)
+            coursework = COURSEWORK.fullmatch(content)
             if coursework and current is not None and "coursework" not in current:
                 current["coursework"] = coursework["courses"]
                 continue
@@ -254,4 +270,8 @@ def parse_text(lines):
                 custom["items"].append(current)
                 active_bullet = None
                 fact.kind = "custom"
+    missing = [label for label in sorted(link_labels)
+               if not resume["personal_info"].get("portfolio_url" if label == "portfolio" else label)]
+    if missing:
+        resume["missing_link_labels"] = missing
     return resume, warnings

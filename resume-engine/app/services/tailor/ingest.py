@@ -9,10 +9,11 @@ from pydantic import AliasChoices, BaseModel, ValidationError
 from app.models import ResumeData
 from .contracts import SourceFact
 from .text_profile import parse_text
+from .links import pdf_destinations
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "7"
+PARSER_VERSION = "8"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$€£₹]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
@@ -227,6 +228,12 @@ def import_file(filename, data, *, advanced=False, ocr=False):
             if not ignored:
                 visible_blocks.append(block["text"])
         text = "\n".join(visible_blocks)
+        # The UI and Vault store only "source". Preserve URI annotations even
+        # when the visible PDF contains just "LinkedIn" or a project label.
+        if text.strip():
+            urls = pdf_destinations(doc)
+            if urls:
+                text += "\nLinks: " + " | ".join(urls)
         result = import_text(text) if text.strip() else {
             "parser_version": PARSER_VERSION, "source": "", "facts": [], "warnings": []}
         result["page_count"] = len(doc)

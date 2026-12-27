@@ -220,6 +220,20 @@ def test_bad_outcome_only_restores_affected_bullet():
     assert result["resume"]["experience"][0]["descriptionPoints"] == [proposal.edits[1].text, points[0]]
 
 
+def test_keep_technical_details_and_group_qualified_skills_once():
+    assert not safe_edit("Monitored p99 latency via Micrometer and Grafana.",
+                         "Monitored latency using Grafana.")
+    assert not safe_edit("Integrated OpenTelemetry with Zipkin.", "Integrated tracing with Zipkin.")
+    assert not safe_edit("Used HikariCP connection pooling.", "Used connection pooling.")
+    skills = [{"name": "Backend", "value": "Spring Boot 3, Redis (Caching/Locks), PostgreSQL"},
+              {"name": "Languages", "value": "JavaScript (ES6+), SQL"}]
+    groups = [generation.Group(name="Backend", skills=["Redis", "Spring Boot", "Redis"]),
+              generation.Group(name="Languages", skills=["JavaScript"])]
+    assert generation.group_skills(skills, groups, str(skills)) == [
+        {"name": "Backend", "value": "Redis (Caching/Locks), Spring Boot 3, PostgreSQL"},
+        {"name": "Languages", "value": "JavaScript (ES6+), SQL"}]
+
+
 def test_failed_pdf_resumes_checkpoint_without_new_gemini_call(app, monkeypatch):
     original = service.render
     with monkeypatch.context() as patch:

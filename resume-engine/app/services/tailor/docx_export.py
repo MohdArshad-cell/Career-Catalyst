@@ -2,6 +2,11 @@
 from io import BytesIO
 
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+
+from .links import destinations, valid_destination
 
 
 def render_docx(resume):
@@ -18,10 +23,26 @@ def render_docx(resume):
         for text in item.get("descriptionPoints") or []:
             paragraph(text, "List Bullet")
 
+    def hyperlink(uri):
+        text = uri.removeprefix("mailto:")
+        if not valid_destination(uri):
+            paragraph(text)
+            return
+        row = document.add_paragraph()
+        link = OxmlElement("w:hyperlink")
+        link.set(qn("r:id"), row.part.relate_to(uri, RT.HYPERLINK, is_external=True))
+        run = row.add_run(text)
+        run.underline = True
+        link.append(run._r)
+        row._p.append(link)
+        approved.append(text)
+
     contact = resume.get("personal_info") or {}
     paragraph(contact.get("fullName") or contact.get("name"), "Title")
-    for key in ("email", "phone", "address", "linkedin", "github", "portfolio_url"):
+    for key in ("phone", "address"):
         paragraph(contact.get(key))
+    for uri in destinations(resume):
+        hyperlink(uri)
     if resume.get("summary"):
         paragraph("Summary", "Heading 1")
         paragraph(resume["summary"])

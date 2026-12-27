@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 import pymupdf
+from .links import destinations, pdf_destinations
 
 
 def normalize(text):
@@ -34,6 +35,8 @@ def check_pdf(pdf, resume):
     issues = []
     with pymupdf.open(stream=pdf, filetype="pdf") as document:
         pages = len(document)
+        if set(destinations(resume)) - set(pdf_destinations(document)):
+            issues.append("A contact or source link is missing or changed.")
         segments = []
         for page in document:
             segments.append(page.get_text())

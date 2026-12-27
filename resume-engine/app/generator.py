@@ -9,7 +9,8 @@ import shutil
 import sys
 from pathlib import Path
 from threading import BoundedSemaphore
-from urllib.parse import quote
+from urllib.parse import urlsplit
+from app.services.tailor.links import web_target, valid_destination, destinations
 from jinja2 import Environment, FileSystemLoader
 
 from app.services.latex_validator import validate_and_fix_latex
@@ -177,8 +178,8 @@ class ResumeGenerator:
         def url_target(value):
             if not value:
                 return ""
-            url = value if re.match(r"^https?://", value, re.I) else f"https://{value}"
-            return quote(url, safe=":/?=@+.-").replace("%", r"\%")
+            url = value if value.startswith("mailto:") and valid_destination(value) else web_target(value)
+            return url.replace("%", r"\%").replace("#", r"\#").replace("&", r"\&")
 
         environment = self.env.overlay(finalize=lambda value: '' if value is None else value)
         environment.filters = {**self.env.filters, "escape_tex": plain, "safe_tex": plain,
@@ -186,8 +187,16 @@ class ResumeGenerator:
         template = environment.get_template(f"{template_name}/{template_name}.tex")
         source = template.render(resume_data=data)
         contact = data.get("personal_info") or {}
-        if not contact.get("fullName") and any(contact.values()):
-            values = [plain(value) for value in contact.values() if value]
+        values = []
+        links = data.get("extra_links", [])
+        if not contact.get("fullName"):
+            values = [plain(contact[key]) for key in ("address", "phone") if contact.get(key)]
+            links = destinations(data)
+        for url in links:
+            if valid_destination(url):
+                label = urlsplit(url).hostname or url[7:]
+                values.append(r"\href{" + url_target(url) + r"}{\underline{" + plain(label) + "}}")
+        if values:
             header = r"\begin{center}\small " + " $|$ ".join(values) + r"\end{center}"
             source = source.replace(r"\begin{document}", r"\begin{document}" + "\n" + header, 1)
         # Leave room to break long technical terms and discourage single-line page breaks.

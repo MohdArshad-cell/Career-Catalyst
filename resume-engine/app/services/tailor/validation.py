@@ -67,7 +67,8 @@ SPECIALIZED = re.compile(r"(?<![\w+#])(?:[A-Z]{2,}[a-z]*|[A-Za-z]+[A-Z]\w*|[A-Za
 # Additional high-risk terms supplement detection of names from any domain.
 TOOLS = re.compile(r"\b(?:python|java|golang|rust|react|kubernetes|docker|terraform|angular|kotlin|swift|"
                    r"tableau|excel|salesforce|sap|oracle|postgresql|mysql|spring boot|redis|figma|linux|azure|"
-                   r"spark|django|flask|jenkins|kafka|git|pandas|pytorch|snowflake|databricks|revit|autocad)\b", re.I)
+                   r"spark|django|flask|jenkins|kafka|git|pandas|pytorch|snowflake|databricks|revit|autocad|"
+                   r"micrometer|groq|gemini)\b", re.I)
 
 
 def supported_skill(term, evidence):
@@ -109,7 +110,13 @@ def safe_edit(source, text):
         return False
     if len(text) < len(source) * .45 or len(text) > max(120, len(source) * 2):
         return False
-    if any(not supported_skill(term, text) for term in TOOLS.findall(source)):
+    # Keep named technologies, initialisms and percentile identifiers in their
+    # original bullet. A project-level stack is not a substitute for this evidence.
+    for term in TOOLS.findall(source) + SPECIALIZED.findall(source):
+        if not supported_skill(term, text) and not supported_skill(term + "s", text) and not (
+                term.endswith("s") and supported_skill(term[:-1], text)):
+            return False
+    if any(token not in text for token in re.findall(r"(?<!\w)@\w+", source)):
         return False
     return True
 

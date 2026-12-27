@@ -55,6 +55,7 @@ def test_multiline_resume_tailor_endpoint_returns_verified_pdf(monkeypatch):
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["mode"] == "local", result["warnings"]
+    assert any("Missing URLs" in message for message in result["warnings"])
     assert result["charged_credits"] == 0
     assert result["report"]["pdf_text_check"] == "passed"
     with pymupdf.open(stream=base64.b64decode(result["pdf_base64"]), filetype="pdf") as document:
@@ -105,6 +106,60 @@ def test_pdf_page_coordinates_and_scan_warning():
     assert imported["blocks"][0]["page"] == 1
     assert len(imported["blocks"][0]["box"]) == 4
     assert any("Page 2" in warning for warning in imported["warnings"])
+
+
+def test_project_wrapping_keeps_acronyms_numbers_and_proper_names_in_bullets():
+    from app.services.tailor.ingest import import_text
+    data = import_text("""Example Person
+Projects
+Store | Python, Redis
+- Prevented double booking using
+Distributed Locks with Redis.
+- Removed
+80% of duplicate requests.
+- Handled payments with
+Stripe webhooks and a queue.
+Second Project
+- Tracked errors
+Third Project
+- Built a website.""")
+    first, second, third = data["resume"]["projects"]
+    assert first == {"name": "Store", "tech_stack": "Python, Redis", "descriptionPoints": [
+        "Prevented double booking using Distributed Locks with Redis.",
+        "Removed 80% of duplicate requests.", "Handled payments with Stripe webhooks and a queue."]}
+    assert second["name"] == "Second Project" and third["name"] == "Third Project"
+    assert all(fact.kind != "project" for fact in data["facts"] if fact.text.startswith("80%"))
+
+
+def test_pdf_destinations_survive_upload_text_vault_and_word_without_remote_disclosure():
+    from io import BytesIO
+    from docx import Document
+    from app.services.tailor.docx_export import render_docx
+    from app.services.tailor.generation import prepare
+    from app.services.tailor.ingest import import_text
+
+    urls = ["mailto:sam@example.org", "https://www.linkedin.com/in/sample/",
+            "https://github.com/sample", "https://work.example.org/?a=b&x=1#work",
+            "https://github.com/sample/project"]
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((40, 40), "Sam Hill\nsam@example.org | LinkedIn | GitHub | Portfolio\nSummary\nEngineer")
+        for i, uri in enumerate(urls + [urls[1], "javascript:invalid", "file:///invalid"]):
+            page.insert_link({"kind": pymupdf.LINK_URI, "uri": uri,
+                              "from": pymupdf.Rect(40+i*40, 43, 78+i*40, 54)})
+        source = import_file("cv.pdf", pdf.tobytes())["source"]
+    assert "javascript:" not in source and "file:" not in source
+    assert source.count(urls[1]) == 1
+    imported = import_text(source)
+    assert not imported["warnings"]
+    assert not imported["resume"].get("missing_link_labels")
+    for warnings in ([], ["Use raw lines"]):
+        resume, _, prompt = prepare({**imported, "warnings": warnings}, "Engineer")
+        assert all(uri not in str(prompt) for uri in urls)
+        assert resume["personal_info"]["github"] == urls[2]
+        assert resume["extra_links"] == [urls[4]]
+        doc = Document(BytesIO(render_docx(resume)))
+        assert {link.url for row in doc.paragraphs for link in row.hyperlinks} == set(urls)
 
 
 @pytest.mark.parametrize("name,data", [

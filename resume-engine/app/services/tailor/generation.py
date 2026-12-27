@@ -15,6 +15,7 @@ from redis.exceptions import RedisError
 from app.config import GOOGLE_API_KEYS, TAILOR_MODEL
 from . import telemetry
 from .ingest import flatten
+from .links import link_row
 from .text_profile import DATE_RANGE
 from .dates import known_employment_months
 from .quota import Limits, ProviderBudget
@@ -93,7 +94,7 @@ def prepare(profile, jd):
         rows = original.splitlines() if isinstance(original, str) else list(json_lines(original))
         for row in rows:
             row = row.strip()
-            if not row or row in sensitive:
+            if not row or row in sensitive or link_row(row):
                 continue
             if DATE_RANGE.fullmatch(row):
                 sources.append(row)
@@ -117,7 +118,8 @@ def prepare(profile, jd):
                     contact["address"] = " | ".join(filter(None, (contact.get("address"), row)))
                 continue
             sources.append(row)
-        resume = {"personal_info": contact}
+        resume = {"personal_info": contact, "extra_links": resume.get("extra_links", []),
+                  "missing_link_labels": resume.get("missing_link_labels", [])}
         data["lines"] = [[i, row if DATE_RANGE.fullmatch(row) else redact(row)] for i, row in enumerate(sources)]
     else:
         data["summary"] = redact(resume.get("summary") or "")
@@ -147,6 +149,46 @@ def prepare(profile, jd):
     average_cost = 14 + sum(len(s) for s in sources) // max(1, len(sources) * 3)
     data["edit_limit"] = min(len(sources), max(1, available // average_cost))
     return resume, sources, data
+
+
+def group_skills(original, proposed, evidence):
+    """Use the proposed ordering without listing both a skill and its fuller source name."""
+    qualified = {}
+    rows = []
+    for item in original:
+        terms = [s.strip() for s in re.split(r",\s*(?![^()]*\))", item.get("value") or "") if s.strip()]
+        rows.append((item, terms))
+        for term in terms:
+            base = re.sub(r"\s+(?:\([^)]+\)|v?\d+(?:\.\d+)*\+?)$", "", term, flags=re.I)
+            if base != term:
+                qualified.setdefault(base.casefold(), term)
+            if re.fullmatch(r"[\w+#.-]+/[\w+#.-]+", term):
+                for part in term.split("/"):
+                    qualified.setdefault(part.casefold(), term)
+
+    groups, seen = {}, set()
+
+    def add(name, term):
+        term = qualified.get(term.casefold(), term)
+        if term.casefold() in seen:
+            return
+        seen.add(term.casefold())
+        group = groups.setdefault(name.casefold(), {"name": name, "value": ""})
+        group["value"] = ", ".join(filter(None, (group["value"], term)))
+
+    for group in proposed:
+        name = group.name.strip()
+        if not re.fullmatch(r"[\w &/,+.-]{1,50}", name) or re.search(r"(?i)certified|expert|advanced|senior", name):
+            continue
+        for term in group.skills:
+            if supported_skill(term.strip(), evidence):
+                add(name, term.strip())
+    if not groups:
+        return original
+    for item, terms in rows:
+        for term in terms:
+            add(item.get("name") or "Skills", term)
+    return list(groups.values()) + [item for item, terms in rows if not terms]
 
 
 def apply_proposal(resume, sources, data, proposal):
@@ -210,25 +252,8 @@ def apply_proposal(resume, sources, data, proposal):
         resume["summary"] = proposal.summary
     elif proposal.summary:
         restored += 1
-    groups, seen = [], set()
-    for group in proposal.skills:
-        if not re.fullmatch(r"[\w &/,+.-]{1,50}", group.name) or re.search(r"(?i)certified|expert|advanced|senior", group.name):
-            continue
-        values = []
-        for term in group.skills:
-            term = term.strip()
-            if term.casefold() not in seen and supported_skill(term, evidence):
-                seen.add(term.casefold())
-                values.append(term)
-        if values:
-            groups.append({"name": group.name, "value": ", ".join(values)})
+    groups = group_skills(resume.get("skills") or [], proposal.skills, evidence)
     if groups:
-        for item in resume.get("skills") or []:
-            extras = [s.strip() for s in (item.get("value") or "").split(",")
-                      if s.strip() and s.strip().casefold() not in seen]
-            if extras or not item.get("value"):
-                groups.append({**item, "value": ", ".join(extras)})
-                seen.update(s.casefold() for s in extras)
         changed |= groups != resume.get("skills")
         resume["skills"] = groups
     if not changed:

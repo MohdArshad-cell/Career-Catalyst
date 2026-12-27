@@ -414,11 +414,13 @@ def compile_latex_only(request: CompileRequest, user_auth: dict = Depends(verify
         if request.export_docx:
             import pymupdf
             from app.services.tailor.docx_export import render_docx
+            from app.services.tailor.links import pdf_destinations
             with pymupdf.open(stream=pdf, filetype="pdf") as doc:
                 lines = [line for page in doc for line in page.get_text().splitlines() if line.strip()]
+                links = pdf_destinations(doc)
             if not lines:
                 raise HTTPException(422, "The edited document contains no extractable text.")
-            word = render_docx({"source_sections": [{"heading": "", "lines": lines}]})
+            word = render_docx({"source_sections": [{"heading": "", "lines": lines}], "extra_links": links})
             return {"docx_base64": base64.b64encode(word).decode()}
         return {"pdf_base64": base64.b64encode(pdf).decode()}
     except PreviewError:

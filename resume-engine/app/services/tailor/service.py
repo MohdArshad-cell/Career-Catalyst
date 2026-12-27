@@ -21,6 +21,10 @@ from .profile import get_profile
 def render(document, request):
     content = document["resume"]
     notes = list(document["warnings"])
+    missing = content.get("missing_link_labels")
+    if missing:
+        notes.append("Missing URLs for " + ", ".join(missing) +
+                     ". Upload the original PDF or paste the full links in your contact details.")
     if request.export_format == "docx":
         return {"docx_base64": base64.b64encode(render_docx(content)).decode(), "warnings": notes}
     generator = ResumeGenerator()
