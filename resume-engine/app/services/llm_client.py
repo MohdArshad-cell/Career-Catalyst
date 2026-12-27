@@ -318,7 +318,6 @@ def call_llm_structured(
 def parse_ai_json(raw_text: str) -> dict:
     """
     Parse AI-generated JSON, handling markdown code fences and other quirks.
-    Replaces extract_and_parse_ai_json() from tailor_service.
     """
     # Try direct parse first (fastest path)
     try:

@@ -2,29 +2,7 @@ from pydantic import BaseModel, Field, AliasChoices
 from typing import List, Optional
 
 # ==========================================
-# STEP 1: JOB DESCRIPTION ANALYSIS SCHEMA
-# ==========================================
-# Forces Gemini to extract and categorize the JD perfectly before we tailor.
-class JobDescriptionAnalysis(BaseModel):
-    target_job_title: str = Field(
-        ..., 
-        description="The primary job title of the open role. Default to 'Software Engineer' if not explicitly stated."
-    )
-    must_have_tech_skills: List[str] = Field(
-        [], 
-        description="Array of absolute required technical skills, programming languages, or software tools."
-    )
-    sdlc_and_practices: List[str] = Field(
-        [], 
-        description="Array of required methodologies, frameworks, or concepts (e.g., Agile, CI/CD, Microservices, REST APIs)."
-    )
-    good_to_have_skills: List[str] = Field(
-        [], 
-        description="Array of preferred or 'nice to have' skills."
-    )
-
-# ==========================================
-# STEP 2: STRICT RESUME SCHEMAS (AI-OPTIMIZED)
+# RESUME SCHEMA
 # ==========================================
 class PersonalInfo(BaseModel):
     name: Optional[str] = None
@@ -145,13 +123,6 @@ class GenerationRequest(BaseModel):
     resume_data: ResumeData = Field(..., validation_alias=AliasChoices('resume_data', 'resumeData'))
     ai_model: Optional[str] = None
     model_config = {"extra": "ignore"} 
-
-class TailorRequest(BaseModel):
-    resume_text: str = Field(..., validation_alias=AliasChoices('resume_text', 'resumeText'))
-    job_description: str = Field(..., validation_alias=AliasChoices('job_description', 'jobDescription'))
-    template_name: str = Field("modern_line", validation_alias=AliasChoices('template_name', 'templateName'))
-    ai_model: Optional[str] = None
-    model_config = {"extra": "ignore"}
 
 class EvaluateRequest(BaseModel):
     resume_text: str = Field(..., validation_alias=AliasChoices('resume_text', 'resumeText', 'resume'))

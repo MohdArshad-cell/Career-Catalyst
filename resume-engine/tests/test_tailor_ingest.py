@@ -4,7 +4,7 @@ import pytest
 import pymupdf
 from pydantic import ValidationError
 
-from app.services.tailor.contracts import LocalRequest
+from app.services.tailor.contracts import TailorRequest
 from app.services.tailor.ingest import import_file
 
 
@@ -43,9 +43,7 @@ def test_multiline_resume_tailor_endpoint_returns_verified_pdf(monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("Local tailoring must not use Gemini or deduct credits")
 
-    monkeypatch.setattr(main, "TAILOR_V2_ENABLED", True)
-    monkeypatch.setattr(main, "verify_user_only", lambda _: {"user_id": "synthetic"})
-    monkeypatch.setattr(main, "execute_tailor_chain", unexpected)
+    monkeypatch.setitem(main.app.dependency_overrides, main.verify_user_only, lambda: {"user_id": "synthetic"})
     monkeypatch.setattr(main, "deduct_token_and_log", unexpected)
     payload = {"resume_text": MULTILINE_RESUME, "template_name": "one_column",
                "job_description": "## Required Technical Skills\nPython\n"
@@ -59,8 +57,6 @@ def test_multiline_resume_tailor_endpoint_returns_verified_pdf(monkeypatch):
     assert result["mode"] == "local", result["warnings"]
     assert result["charged_credits"] == 0
     assert result["report"]["pdf_text_check"] == "passed"
-    assert result["report"]["required_total"] == result["report"]["supported_by_profile"] == 1
-    assert [item["requirement"]["term"] for item in result["report"]["requirements"]] == ["Python"]
     with pymupdf.open(stream=base64.b64decode(result["pdf_base64"]), filetype="pdf") as document:
         text = " ".join(" ".join(page.get_text().split()) for page in document)
     assert "Example Startup" in text and "by 40% using Python" in text
@@ -79,11 +75,11 @@ def test_multiline_facts_keep_source_offsets_and_metrics():
 
 
 def test_old_aliases_and_conflicting_sources():
-    assert LocalRequest(resumeText="Resume", jobDescription="JD").resume_text == "Resume"
+    assert TailorRequest(resumeText="Resume", jobDescription="JD").resume_text == "Resume"
     with pytest.raises(ValidationError):
-        LocalRequest(resumeText="Text", selectionMode="auto", jobDescription="JD")
+        TailorRequest(resumeText="Text", resumeId="ff3040a0-9841-41c9-8a52-a191db26a136", jobDescription="JD")
     with pytest.raises(ValidationError):
-        LocalRequest(resumeText="Text", jobDescription=" ")
+        TailorRequest(resumeText="Text", jobDescription=" ")
 
 
 def test_source_paths_and_unmapped_sections_are_retained():
@@ -121,7 +117,7 @@ def test_invalid_import(name, data):
 
 
 
-def test_import_api_requires_flag_and_authentication(monkeypatch):
+def test_import_api_requires_authentication(monkeypatch):
     from fastapi.testclient import TestClient
     from app import main
 
@@ -130,9 +126,6 @@ def test_import_api_requires_flag_and_authentication(monkeypatch):
     assert client.post("/api/tailor/import", files=files).status_code in (401, 403)
     monkeypatch.setitem(main.app.dependency_overrides, main.verify_user_only,
                         lambda: {"user_id": "synthetic"})
-    monkeypatch.setattr(main, "TAILOR_V2_ENABLED", False)
-    assert client.post("/api/tailor/import", files=files).status_code == 404
-    monkeypatch.setattr(main, "TAILOR_V2_ENABLED", True)
     result = client.post("/api/tailor/import", files=files)
     assert result.status_code == 200
     assert result.json()["source"] == "Example Employer"

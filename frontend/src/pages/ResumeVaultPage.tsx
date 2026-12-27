@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { supabase } from '../supabaseClient';
-import { FaUpload, FaSave, FaCheck, FaTrash, FaEdit, FaPlus, FaFileAlt } from 'react-icons/fa';
+import { FaSave, FaCheck, FaTrash, FaEdit, FaPlus, FaFileAlt } from 'react-icons/fa';
 import './ToolPages.css';
 import PdfUploadButton from '../components/PdfUploadButton';
 import { useToast } from '../components/Toast';
@@ -18,8 +18,6 @@ interface SavedResume {
 const ResumeVaultPage: React.FC = () => {
     const { showToast } = useToast();
     const [resumes, setResumes] = useState<SavedResume[]>([]);
-    const [structuredImport, setStructuredImport] = useState(false);
-    const [extendedFormats, setExtendedFormats] = useState(false);
     const [importWarnings, setImportWarnings] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -30,16 +28,8 @@ const ResumeVaultPage: React.FC = () => {
     const [currentName, setCurrentName] = useState('');
     const [currentText, setCurrentText] = useState('');
     
-    const fileInputRef = useRef<HTMLInputElement>(null);
-
     useEffect(() => {
         fetchResumes();
-        axios.get(API_BASE_URL + '/api/tailor/capabilities')
-            .then(({ data }) => {
-                setStructuredImport(data.v2_enabled === true);
-                setExtendedFormats(data.extended_formats === true);
-            })
-            .catch(() => setStructuredImport(false));
     }, []);
 
     const fetchResumes = async () => {
@@ -112,35 +102,6 @@ const ResumeVaultPage: React.FC = () => {
         } catch (error) {
             console.error("Error deleting resume:", error);
             showToast("Failed to delete resume.", "error");
-        }
-    };
-
-    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-
-        setIsSaving(true);
-        showToast("Extracting text from PDF...", "info");
-        
-        const formData = new FormData();
-        formData.append('file', file);
-
-        try {
-            const res = await axios.post(`${API_BASE_URL}/api/upload-pdf`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
-            
-            setCurrentText(res.data.extracted_text);
-            if (!currentName) {
-                setCurrentName(file.name.replace('.pdf', ''));
-            }
-            showToast("PDF extracted successfully! Review and save.", "success");
-        } catch (err) {
-            console.error("PDF upload error:", err);
-            showToast("Failed to read PDF file.", "error");
-        } finally {
-            setIsSaving(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
         }
     };
 
@@ -241,32 +202,14 @@ const ResumeVaultPage: React.FC = () => {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                                 <label style={{ color: '#94a3b8' }}>Resume Content (Text or LaTeX)</label>
                                 
-                                {structuredImport ? (
-                                    <PdfUploadButton structured extended={extendedFormats} disabled={isSaving} onTextExtracted={(text, warnings) => {
-                                        setCurrentText(text);
-                                        setImportWarnings(warnings || []);
-                                    }} />
-                                ) : <div>
-                                    <input 
-                                        type="file" 
-                                        accept=".pdf" 
-                                        ref={fileInputRef}
-                                        style={{ display: 'none' }}
-                                        onChange={handleFileUpload}
-                                    />
-                                    <button 
-                                        className="btn-outline"
-                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
-                                        onClick={() => fileInputRef.current?.click()}
-                                        disabled={isSaving}
-                                    >
-                                        <FaUpload /> {isSaving ? 'Extracting...' : 'Upload PDF'}
-                                    </button>
-                                </div>}
+                                <PdfUploadButton structured extended disabled={isSaving} onTextExtracted={(text, warnings) => {
+                                    setCurrentText(text);
+                                    setImportWarnings(warnings || []);
+                                }} />
                             </div>
                             {importWarnings.length > 0 && (
                                 <div role="alert">
-                                    <p>Review and correct these import fields before saving.</p>
+                                    <p>Check the extracted text before saving.</p>
                                     <ul>{importWarnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
                                 </div>
                             )}
@@ -284,7 +227,7 @@ const ResumeVaultPage: React.FC = () => {
                             <button className="glass-button" onClick={() => setIsEditing(false)} disabled={isSaving}>
                                 Cancel
                             </button>
-                            <button className="btn-premium pulse-glow" onClick={handleSaveResume} disabled={isSaving || importWarnings.length > 0 || !currentName || !currentText}>
+                            <button className="btn-premium pulse-glow" onClick={handleSaveResume} disabled={isSaving || !currentName || !currentText}>
                                 {isSaving ? 'Saving...' : 'Save to Vault'}
                             </button>
                         </div>

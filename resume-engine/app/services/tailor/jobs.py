@@ -3,7 +3,6 @@ import hashlib
 import json
 
 from .ingest import PARSER_VERSION
-from .requirements import DICTIONARY_VERSION
 
 POLICY_VERSION = "1"
 
@@ -19,15 +18,14 @@ def job_keys(owner, request, profile_digest, revision, model, prompt_version, re
         "jd": request.job_description.replace("\r\n", "\n").strip(),
         "local_only": request.local_only, "language": "en", "parser": PARSER_VERSION,
         "model": model, "prompt": prompt_version, "policy": POLICY_VERSION,
-        "dictionary": DICTIONARY_VERSION,
     })
     export = digest({"rewrite": rewrite, "template": request.template_name,
-                     "layout": request.layout_mode, "renderer": renderer_version})
+                     "layout": request.layout_mode, "pages": request.original_pages, "renderer": renderer_version})
     return rewrite, export
 
 
 def claim(database, owner, content_key, idempotency_key, payload):
-    return database.rpc("claim_tailor_job", {
+    return database.rpc("claim_resume_generation", {
         "p_owner": owner, "p_content_key": content_key,
         "p_idempotency_key": idempotency_key, "p_payload_digest": digest(payload),
     }).execute().data

@@ -1,0 +1,144 @@
+"""Owner-scoped single generation, checkpoint, offline render and atomic debit."""
+import base64
+from uuid import uuid4
+
+from fastapi import HTTPException
+from redis.exceptions import RedisError
+
+from app.config import TAILOR_MODEL, TAILOR_REMOTE_ALLOWED, TAILOR_ATOMIC_CREDITS_ENABLED
+from app.generator import ResumeGenerator, PreviewError
+from app.services.llm_client import get_redis_client
+from . import telemetry
+from .docx_export import render_docx
+from .export_checks import check_pdf
+from .generation import apply_proposal, generate, prepare, PROMPT_VERSION
+from .ingest import import_text
+from .jobs import claim, digest, job_keys, transition
+from .layout import PAGE_LIMIT
+from .profile import get_profile
+
+
+def render(document, request):
+    content = document["resume"]
+    notes = list(document["warnings"])
+    if request.export_format == "docx":
+        return {"docx_base64": base64.b64encode(render_docx(content)).decode(), "warnings": notes}
+    generator = ResumeGenerator()
+    limit = PAGE_LIMIT.get(request.layout_mode)
+    if request.layout_mode == "preserve":
+        limit = request.original_pages
+    try:
+        source, pdf = generator.render_preview(request.template_name, content)
+        pages, _, issues = check_pdf(pdf, content)
+        if limit and pages > limit:
+            try:
+                compact, smaller = generator.render_preview(request.template_name, content, compact=True)
+                count, _, problems = check_pdf(smaller, content)
+                if count < pages and not problems:
+                    source, pdf, pages, issues = compact, smaller, count, problems
+            except PreviewError:
+                # An optional layout pass should never invalidate a verified first pass.
+                pass
+        if issues:
+            raise HTTPException(422, "PDF verification failed. Try another template. " + issues[0])
+        if limit and pages > limit:
+            notes.append(f"Kept all your content on {pages} pages to maintain readable text.")
+    except PreviewError:
+        raise HTTPException(503, "PDF compilation failed. Try another template.") from None
+    return {"latex_code": source, "pdf_base64": base64.b64encode(pdf).decode(),
+            "warnings": notes, "report": {"pdf_text_check": "passed"}}
+
+
+def rpc(database, name, **params):
+    return database.rpc(name, params).execute().data
+
+
+def new_document(request, database, owner, job, profile, redis):
+    try:
+        resume, sources, data = prepare(profile, request.job_description)
+        if transition(database, owner, job, "hold") != "held":
+            raise HTTPException(402, "You need 3 available credits to tailor a resume.")
+
+        def dispatch():
+            return transition(database, owner, job, "dispatch") == "dispatched"
+
+        proposal = generate(data, redis, owner, dispatch)
+        approved = apply_proposal(resume, sources, data, proposal)
+    except Exception as error:
+        reason = "quota" if getattr(error, "status_code", None) == 429 else "provider"
+        if getattr(error, "status_code", None) in {422, 502}:
+            reason = "validation"
+        transition(database, owner, job, "fail", {"reason": reason})
+        raise
+    if not rpc(database, "checkpoint_tailor_edits", p_owner=owner, p_job=job["job_id"],
+               p_lease=job["lease_token"], p_edits=[approved]):
+        raise HTTPException(503, "Could not save the verified changes. Please check your connection.")
+    return approved
+
+
+def run_tailoring_request(request, database, owner, idempotency_key=None):
+    if request.local_only:
+        # Older clients explicitly prohibit remote processing.
+        profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
+                   if request.resume_id else import_text(request.resume_text))
+        if profile["warnings"]:
+            raise HTTPException(422, "Check the source text before local export.")
+        return {**render(profile, request), "mode": "local", "charged_credits": 0}
+    if not request.processing_consent:
+        raise HTTPException(422, "Confirm that Gemini may process your resume and job description.")
+
+    replay = request.job_id or request.review_only or request.export_format == "docx"
+    if not replay and not (TAILOR_REMOTE_ALLOWED and TAILOR_ATOMIC_CREDITS_ENABLED):
+        raise HTTPException(503, "AI tailoring is disabled. Please contact the site administrator.")
+    profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
+               if request.resume_id else import_text(request.resume_text))
+    content_key, export_key = job_keys(owner, request, digest(profile["source"]),
+                                        profile.get("revision"), TAILOR_MODEL, PROMPT_VERSION, "3")
+    redis = get_redis_client()
+    if redis is None:
+        raise HTTPException(503, "Tailoring is temporarily unavailable. Please try again later.")
+    if replay:
+        job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
+        if not job or (request.job_id and str(request.job_id) != job["job_id"]):
+            raise HTTPException(409, "This preview is unavailable. Check the original resume and job.")
+    else:
+        payload = request.model_dump(mode="json")
+        job = claim(database, owner, content_key, idempotency_key or str(uuid4()), payload)
+    if not job or job["status"] in {"failed", "conflict"}:
+        raise HTTPException(409, "This request could not be completed. Start a new request.")
+    job_id = job["job_id"]
+    lock = redis.lock(f"tailor:render:{job_id}", timeout=110)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "Your resume is already being prepared. Please wait.")
+    try:
+        fresh = job["status"] == "claimed" and not replay
+        charge = fresh
+        if fresh:
+            approved = new_document(request, database, owner, job, profile, redis)
+        else:
+            if request.export_format == "pdf":
+                cached = rpc(database, "get_tailor_result", p_owner=owner, p_job=job_id)
+                if cached and cached.get("export_key") == export_key:
+                    return {**cached, "verified_edits": [], "charged_credits": 0, "cached": True,
+                            "job_id": job_id}
+            checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
+            if not checkpoint or not checkpoint["edits"]:
+                raise HTTPException(409, "The preview expired or is still processing. Check your request.")
+            charge = checkpoint["state"] == "dispatched"
+            if charge and replay:
+                raise HTTPException(409, "Complete the original PDF export first.")
+            job["lease_token"] = checkpoint["lease_token"]
+            approved = checkpoint["edits"][0]
+        result = {**render(approved, request), "mode": "ai_verified", "job_id": job_id,
+                  "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision")}
+        if charge:
+            verified = {**result, "export_key": export_key, "verified_edits": [approved]}
+            if transition(database, owner, job, "verified_ready", verified) != "ready":
+                raise HTTPException(503, "Could not finalize the export. Please retry the same request.")
+            telemetry.count("credit_delta", -3)
+        return {**result, "charged_credits": 3 if charge else 0, "cached": not fresh}
+    finally:
+        try:
+            lock.release()
+        except RedisError:
+            telemetry.count("lock_expiry")

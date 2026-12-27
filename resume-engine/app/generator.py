@@ -185,11 +185,30 @@ class ResumeGenerator:
                                "safe_url": url_target, "email_target": plain}
         template = environment.get_template(f"{template_name}/{template_name}.tex")
         source = template.render(resume_data=data)
+        contact = data.get("personal_info") or {}
+        if not contact.get("fullName") and any(contact.values()):
+            values = [plain(value) for value in contact.values() if value]
+            header = r"\begin{center}\small " + " $|$ ".join(values) + r"\end{center}"
+            source = source.replace(r"\begin{document}", r"\begin{document}" + "\n" + header, 1)
+        # Leave room to break long technical terms and discourage single-line page breaks.
+        if template_name != "cover_letter":
+            source = source.replace(r"\begin{document}", r"\begin{document}" + "\n"
+                                    + r"\emergencystretch=2em\clubpenalty=10000\widowpenalty=10000", 1)
+        if data.get("source_sections"):
+            blocks = []
+            for section in data["source_sections"]:
+                blocks.append(r"\section*{" + plain(section["heading"]) + "}")
+                for line in section["lines"]:
+                    blocks.append(r"\noindent " + plain(line) + r"\par")
+            source = source.replace(r"\end{document}", "\n".join(blocks) + "\n" + r"\end{document}")
         if compact:
             source = source.replace(
                 r"\begin{document}", r"\begin{document}" + "\n" + r"\setlength{\parskip}{0pt}"
                 + "\n" + r"\setlist{itemsep=0pt,topsep=2pt}", 1
             )
+        return self.compile_preview(source, prewarm)
+
+    def compile_preview(self, source, prewarm=False):
         if not PREVIEW_COMPILERS.acquire(timeout=2):
             raise PreviewError("compiler_busy")
         try:

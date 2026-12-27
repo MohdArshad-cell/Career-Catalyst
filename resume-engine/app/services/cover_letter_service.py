@@ -8,7 +8,29 @@ from datetime import datetime
 from app.services.llm_client import call_llm, load_prompt, parse_ai_json
 from app.generator import ResumeGenerator
 from app.models import CoverLetterData
-from app.services.tailor_service import clean_data_for_template
+
+
+def clean_data_for_template(data):
+    """
+    Clean data for template rendering WITHOUT LaTeX escaping.
+    LaTeX escaping is handled by the template's escape_tex filter (single pass).
+    This only handles None stripping and n/a removal.
+    """
+    if data is None:
+        return ""
+    elif isinstance(data, dict):
+        cleaned = {k: clean_data_for_template(v) for k, v in data.items()}
+        if all(v == "" for v in cleaned.values()):
+            return ""
+        return cleaned
+    elif isinstance(data, list):
+        cleaned = [clean_data_for_template(v) for v in data]
+        return [item for item in cleaned if item != ""]
+    elif isinstance(data, str):
+        if data.strip().lower() in ["none", "n/a", "null", ""]:
+            return ""
+        return data
+    return data
 
 
 # ==========================================

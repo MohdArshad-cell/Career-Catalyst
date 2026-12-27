@@ -1,4 +1,4 @@
-"""Request-local legacy baseline. Only numeric measurements and fixed labels leave here."""
+"""Request-local provider and rendering measurements. Only numeric measurements and fixed labels leave here."""
 import logging
 from collections import Counter
 from contextlib import contextmanager
@@ -6,7 +6,7 @@ from contextvars import ContextVar
 from threading import Lock
 from time import perf_counter
 
-active = ContextVar("tailor_baseline", default=None)
+active = ContextVar("tailor_metrics", default=None)
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -45,7 +45,7 @@ def baseline(operation):
         status = "success"
     finally:
         active.reset(token)
-        logger.info("tailor_baseline operation=%s status=%s duration_ms=%d measurements=%s",
+        logger.info("tailor_metrics operation=%s status=%s duration_ms=%d measurements=%s",
                     operation, status, (perf_counter() - started) * 1000, dict(measurements.values))
 
 

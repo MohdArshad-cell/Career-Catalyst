@@ -61,7 +61,7 @@ Access to these tools is gated behind the internal **Token Economy**. Users spen
 
 | Feature | Description | Underlying Technology |
 | :--- | :--- | :--- |
-| **AI Resume Tailor** | Rewrites an entire resume to perfectly match a target Job Description. | RapidFuzz + LLM Orchestration + LaTeX Compiler |
+| **AI Resume Tailor** | Tailors a pasted, uploaded or saved resume to a job description. | Gemini structured output, local LaTeX and DOCX export |
 | **Brutal ATS Scanner** | Mathematical evaluation of ATS compatibility with actionable Roasts. | Keyword extraction + AI Critique |
 | **ATS X-Ray Vision** | Live split-screen highlighting of missing keywords from a JD. | NLP text parsing + React Highlighting |
 | **Cover Letter AI** | Dynamically generates targeted, markdown-stripped cover letters. | LLM + Dynamic Prompting |

@@ -3,8 +3,6 @@ import json
 import uuid
 import base64
 import shutil
-import tempfile
-import subprocess
 import traceback
 import time
 from typing import Dict, Any, Optional
@@ -29,11 +27,11 @@ from supabase import create_client, Client
 
 # Local Imports
 from .models import (
-    GenerationRequest, TailorRequest, EvaluateRequest, CoverLetterRequest, InterviewRequest, LinkedInRequest, OutreachRequest, RoadmapRequest, BulletRewriteRequest, ResignationRequest, AtsXrayRequest, ProjectVisualizerRequest, SaveResumeRequest
+    GenerationRequest, EvaluateRequest, CoverLetterRequest, InterviewRequest, LinkedInRequest, OutreachRequest, RoadmapRequest, BulletRewriteRequest, ResignationRequest, AtsXrayRequest, ProjectVisualizerRequest, SaveResumeRequest
 )
 from .generator import ResumeGenerator
 from app.services.tailor import telemetry
-from app.services.tailor_service import execute_tailor_chain
+from app.generator import PreviewError
 from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
 from app.services.cover_letter_service import execute_cover_letter_chain
@@ -42,17 +40,14 @@ from app.services.linkedin_service import execute_linkedin_chain
 from app.services.outreach_service import execute_outreach_chain
 from app.services.roadmap_service import execute_roadmap_chain
 from app.services.pdf_extractor import extract_text_from_pdf
-from app.config import (
-    LLM_MODEL_LITE, TAILOR_V2_ENABLED, TAILOR_ATOMIC_CREDITS_ENABLED,
-    TAILOR_EXTENDED_IMPORTS_ENABLED, TAILOR_OCR_ENABLED,
-)
+from app.config import LLM_MODEL_LITE, TAILOR_ATOMIC_CREDITS_ENABLED
 from app.services.tailor.ingest import MAX_BYTES, import_file
 from app.services.tailor.import_worker import extract_document
-from app.services.tailor.contracts import LocalRequest
-from app.services.tailor.staging import pilot_settings, run_tailoring_request
+from app.services.tailor.contracts import TailorRequest
+from app.services.tailor.service import run_tailoring_request
 from app.services.tailor.profile import ProfileConflict, ProfileNotFound
 from starlette.concurrency import run_in_threadpool
-from app.services.llm_client import ProviderUnavailable, call_llm, parse_ai_json, load_prompt
+from app.services.llm_client import call_llm, parse_ai_json, load_prompt
 
 # ==========================================
 # 1. INITIALIZATION & CONFIGURATION
@@ -243,6 +238,7 @@ def log_generation(user_id: str, action: str, status: str, latency_ms: int, erro
 # ==========================================
 class CompileRequest(BaseModel):
     latex_code: str
+    export_docx: bool = False
 
 class CheckoutRequest(BaseModel):
     user_id: str
@@ -406,143 +402,79 @@ async def download_files(task_id: str, background_tasks: BackgroundTasks):
 # 6. AI TOOL ROUTES (SECURED & TRANSACTIONAL)
 # ==========================================
 @app.post("/api/ai/compile-only")
-async def compile_latex_only(request: CompileRequest):
-    """Compiles raw LaTeX to PDF instantly without invoking AI."""
+def compile_latex_only(request: CompileRequest, user_auth: dict = Depends(verify_user_only)):
+    check_user_rate_limit(user_auth["user_id"], max_requests=15)
+    if not 0 < len(request.latex_code) <= 300_000:
+        raise HTTPException(422, "Choose a nonempty LaTeX document within 300,000 characters.")
     try:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            tex_path = os.path.join(temp_dir, "resume.tex")
-            pdf_path = os.path.join(temp_dir, "resume.pdf")
+        _, pdf = ResumeGenerator().compile_preview(request.latex_code)
+        if request.export_docx:
+            import pymupdf
+            from app.services.tailor.docx_export import render_docx
+            with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+                lines = [line for page in doc for line in page.get_text().splitlines() if line.strip()]
+            if not lines:
+                raise HTTPException(422, "The edited document contains no extractable text.")
+            word = render_docx({"source_sections": [{"heading": "", "lines": lines}]})
+            return {"docx_base64": base64.b64encode(word).decode()}
+        return {"pdf_base64": base64.b64encode(pdf).decode()}
+    except PreviewError:
+        raise HTTPException(422, "Could not compile your edits. Check the LaTeX syntax and packages.") from None
 
-            with open(tex_path, "w", encoding="utf-8") as f:
-                f.write(request.latex_code)
-
-            subprocess.run(["tectonic", "resume.tex"], cwd=temp_dir, capture_output=True, text=True, check=True)
-
-            with open(pdf_path, "rb") as f:
-                pdf_b64 = base64.b64encode(f.read()).decode('utf-8')
-
-            return {"pdf_base64": pdf_b64}
-
-    except subprocess.CalledProcessError:
-        raise HTTPException(status_code=400, detail="LaTeX Compilation Error: Check your syntax.")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Server Error: {str(e)}")
 
 @app.post("/api/tailor/import")
 async def import_tailor_resume(file: UploadFile = File(...), user_auth: dict = Depends(verify_user_only)):
-    if not TAILOR_V2_ENABLED:
-        raise HTTPException(status_code=404, detail="Route unavailable.")
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Choose a file up to 10 MB.")
+        raise HTTPException(413, "Choose a file up to 10 MB.")
+    extension = (file.filename or "").lower().rsplit(".", 1)[-1]
+    if extension not in {"pdf", "tex", "latex", "docx", "txt", "json"}:
+        raise HTTPException(422, "Choose PDF, DOCX, TXT, JSON or LaTeX.")
     try:
-        extension = (file.filename or "").lower().rsplit(".", 1)[-1]
-        if extension == "pdf" or (TAILOR_EXTENDED_IMPORTS_ENABLED and extension in {"docx", "tex"}):
-            return await run_in_threadpool(extract_document, data, extension, ocr=TAILOR_OCR_ENABLED)
-        return await run_in_threadpool(import_file, file.filename or "", data)
-    except (ValueError, RuntimeError) as error:
-        raise HTTPException(status_code=422, detail="Unreadable resume. Check the file or paste text.") from error
-
-
-@app.get("/api/tailor/capabilities")
-def tailor_capabilities():
-    return {"v2_enabled": TAILOR_V2_ENABLED,
-            "ai_pilot_available": TAILOR_V2_ENABLED and pilot_settings(os.environ) is not None,
-            "extended_formats": TAILOR_V2_ENABLED and TAILOR_EXTENDED_IMPORTS_ENABLED}
-
-
-@app.get("/api/tailor/status")
-def tailor_status(request_key: str, user_auth: dict = Depends(verify_user_only)):
-    if not TAILOR_V2_ENABLED or pilot_settings(os.environ) is None:
-        raise HTTPException(status_code=404, detail="Tailor status is unavailable.")
-    if not 1 <= len(request_key) <= 200:
-        raise HTTPException(status_code=422, detail="Invalid request key.")
-    state = supabase.rpc("tailor_request_status", {
-        "p_owner": user_auth["user_id"], "p_request_key": request_key,
-    }).execute().data
-    return {"state": state or "analyzing"}
-
-
-
-def tailor_auth(payload: dict = Body(...), credentials: HTTPAuthorizationCredentials = Security(security)):
-    if TAILOR_V2_ENABLED:
-        return verify_user_only(credentials)
-    from pydantic import TypeAdapter
-    for key in ("local_only", "localOnly"):
-        if key in payload:
-            try:
-                local = TypeAdapter(bool).validate_python(payload[key])
-            except ValidationError as error:
-                raise HTTPException(status_code=422, detail="Local-only must be a boolean.") from error
-            if local:
-                verify_user_only(credentials)
-                raise HTTPException(status_code=503, detail="Local tailoring is unavailable. No AI processing was started.")
-    return verify_user_and_tokens(credentials)
+        if extension in {"pdf", "tex", "latex", "docx"}:
+            result = await run_in_threadpool(extract_document, data, "tex" if extension == "latex" else extension,
+                                             ocr=extension == "pdf" and bool(shutil.which("tesseract")))
+        else:
+            result = await run_in_threadpool(import_file, file.filename or "", data)
+        if not result["source"]:
+            raise ValueError
+        return {"source": result["source"], "page_count": result.get("page_count"),
+                "warnings": [item for item in result["warnings"]
+                             if item.startswith(("Page ", "A text box", "Confirm whether"))]}
+    except (ValueError, RuntimeError):
+        raise HTTPException(422, "Unable to read this file. Upload a searchable copy or paste its text.") from None
 
 
 @app.post("/api/ai/tailor")
-def tailor(background_tasks: BackgroundTasks, payload: dict = Body(...),
-           user_auth: dict = Depends(tailor_auth),
+def tailor(payload: dict = Body(...), user_auth: dict = Depends(verify_user_only),
            idempotency_key: Optional[str] = Header(None, max_length=200)):
-    model = LocalRequest if TAILOR_V2_ENABLED else TailorRequest
     try:
-        request = model.model_validate(payload)
-    except ValidationError as error:
-        detail = [{**item, "loc": ["body", *item["loc"]]}
-                  for item in error.errors(include_url=False, include_context=False, include_input=False)]
-        raise HTTPException(status_code=422, detail=detail) from error
-    if TAILOR_V2_ENABLED:
-        if request.export_format == "docx" and not TAILOR_EXTENDED_IMPORTS_ENABLED:
-            raise HTTPException(status_code=422, detail="DOCX export is unavailable in this deployment.")
-        try:
-            if any(str(payload.get(key)).lower() in {"true", "1", "yes", "on", "t", "y"}
-                   for key in ("local_only", "localOnly")):
-                request.local_only = True
-            if request.processing_consent and not request.local_only and pilot_settings(os.environ) is not None:
-                with telemetry.baseline("tailor_pilot"):
-                    return run_tailoring_request(request, supabase, user_auth["user_id"], idempotency_key)
-            return run_tailoring_request(request, supabase, user_auth["user_id"], idempotency_key)
-        except ProfileNotFound as error:
-            raise HTTPException(status_code=404, detail="Saved resume unavailable.") from error
-        except ProfileConflict as error:
-            raise HTTPException(status_code=409, detail="The resume has changed. Reload and confirm the latest version.") from error
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+        request = TailorRequest.model_validate(payload)
+        # An explicit privacy opt-out wins even if a stale client sends both spellings.
+        if any(str(payload.get(k)).lower() in {"true","1","yes","on","t","y"} for k in ("local_only","localOnly")):
+            request.local_only = True
+    except ValidationError:
+        raise HTTPException(422, "Choose one resume, a job description and a supported layout.") from None
+    start = time.monotonic()
+    owner = user_auth["user_id"]
+    try:
+        with telemetry.baseline("tailor"):
+            result = run_tailoring_request(request, supabase, owner, idempotency_key)
+    except ProfileNotFound:
+        raise HTTPException(404, "Saved resume unavailable.") from None
+    except ProfileConflict:
+        raise HTTPException(409, "The saved resume changed. Reload the page and select it again.") from None
+    except HTTPException:
+        raise
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "Check the resume text or file format and try again.") from None
+    except Exception as error:
+        log_generation(owner, "ai_tailor", "failed", int((time.monotonic()-start)*1000), type(error).__name__)
+        raise HTTPException(503, "Tailoring is temporarily unavailable. Retry with the same resume and job.") from None
+    if result.get("charged_credits"):
+        log_generation(owner, "ai_tailor", "success", int((time.monotonic()-start)*1000))
+    return result
 
-    if user_auth["current_tokens"] < 3:
-        raise HTTPException(status_code=402, detail="This tool requires 3 tokens.")
-    
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    with telemetry.baseline("tailor"):
-        # 1. Execute AI Logic FIRST
-        start_time = time.time()
-        try:
-            result = execute_tailor_chain(request.resume_text, request.job_description, request.template_name, model=request.ai_model)
-            latency_ms = int((time.time() - start_time) * 1000)
-            log_generation(user_auth["user_id"], "ai_tailor", "success", latency_ms)
-        except Exception as ai_error:
-            latency_ms = int((time.time() - start_time) * 1000)
-            log_generation(user_auth["user_id"], "ai_tailor", "failed", latency_ms, type(ai_error).__name__)
-            print(f"❌ [AI ERROR]: {type(ai_error).__name__}")
-            if isinstance(ai_error, ProviderUnavailable):
-                message = {504: "The AI service timed out.", 429: "The AI service is rate limited."}.get(
-                    ai_error.status, "The AI service is temporarily unavailable.")
-                raise HTTPException(status_code=ai_error.status,
-                                    detail=message + " No credits were deducted. Please try again later.") from None
-            raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
-
-        # Handle ephemeral directory cleanup cleanly
-        session_dir = result.pop("session_dir", None)
-        if session_dir:
-            background_tasks.add_task(cleanup_session_and_task, "ephemeral_tailor_task", session_dir)
-
-        # 2. Deduct Token and Log SECOND
-        telemetry.timed("billing", deduct_token_and_log, user_auth["user_id"],
-                        user_auth["current_tokens"], "ai_tailor", cost=3)
-        telemetry.count("credit_delta", -3)
-        return result
 
 @app.post("/api/ai/evaluate")
 async def evaluate(request: EvaluateRequest, user_auth: dict = Depends(verify_user_and_tokens)): 
@@ -811,49 +743,14 @@ Keep it concise (1-2 paragraphs max) unless the question implies otherwise.
         raise HTTPException(status_code=500, detail=f"Failed to generate answer: {str(e)}")
 
 @app.post("/api/ai/select-best-resume")
-async def select_best_resume(req: SelectBestResumeRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    start_time = time.time()
-    user_id = user_auth["user_id"]
-    try:
-        # Construct the resumes text for the prompt
-        resumes_context = ""
-        for idx, resume in enumerate(req.resumes):
-            resumes_context += f"--- Resume {idx + 1} (ID: {resume.id}, Title: {resume.title}) ---\n"
-            resumes_context += f"{resume.content[:2000]}...\n\n" # Send first 2000 chars to save tokens, it's enough to judge
+def select_best_resume(req: SelectBestResumeRequest, user_auth: dict = Depends(verify_user_only)):
+    """Compatibility for earlier callers. Selection never uses a provider."""
+    import re
+    terms = set(re.findall(r"[\w+#.]{3,}", req.job_description.casefold()))
+    best = max(req.resumes, key=lambda r: len(terms.intersection(
+        re.findall(r"[\w+#.]{3,}", r.content.casefold()))), default=None)
+    return {"best_id": best.id if best else "", "reason": "Shared terms with the job description."}
 
-        prompt = f"""You are an expert AI Applicant Tracking System.
-You have been provided with a Job Description and a list of Resumes.
-Your task is to determine WHICH resume is the BEST FIT for this specific job description.
-
-Job Description:
-{req.job_description}
-
-Available Resumes:
-{resumes_context}
-
-Analyze the skills, experiences, and overall match of each resume against the job description.
-Return a JSON object containing ONLY the 'best_id' (the exact string ID of the best matching resume) and a 'reason' (brief 1-sentence explanation).
-Example:
-{{"best_id": "abc-123", "reason": "Resume 1 has more relevant frontend React experience."}}
-"""
-        with telemetry.baseline("select_resume"):
-            raw = telemetry.timed("selection", call_llm, prompt, model=LLM_MODEL_LITE, force_json=True)
-        parsed = parse_ai_json(raw)
-        best_id = parsed.get("best_id")
-        
-        if not best_id:
-            best_id = req.resumes[0].id
-
-        latency = int((time.time() - start_time) * 1000)
-        log_generation(user_id, "select_best_resume", "success", latency)
-
-        return {"best_id": best_id, "reason": parsed.get("reason", "")}
-    except Exception as e:
-        print(f"❌ [AI ERROR] Auto-select best resume: {type(e).__name__}")
-        latency = int((time.time() - start_time) * 1000)
-        log_generation(user_id, "select_best_resume", "error", latency, type(e).__name__)
-        # Fallback to first resume on error
-        return {"best_id": req.resumes[0].id if req.resumes else "", "reason": "Fallback due to AI error."}
 
 @app.get("/api/referral/stats")
 async def get_referral_stats(user_auth: dict = Depends(verify_user_and_tokens)):

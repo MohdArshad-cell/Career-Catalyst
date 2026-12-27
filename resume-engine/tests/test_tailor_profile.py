@@ -3,8 +3,6 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.tailor import profile
-from app.services.tailor.requirements import extract_requirements
-from app.services.tailor.selection import select_profile
 
 RESUME = '{"skills":[{"name":"Languages","value":"Python"}]}'
 OWNER = "synthetic-owner"
@@ -83,50 +81,3 @@ def test_owned_backfill_reuse_and_stale_revision(monkeypatch):
     updated = profile.get_profile(db, OWNER, "saved")
     assert updated["revision"] == 2 and updated["resume"]["skills"][0]["value"] == "C++"
     assert db.backfills == 2
-
-
-def test_auto_selection_requires_scope_identity_and_unique_winner(monkeypatch):
-    from app.services.tailor import selection
-    from app.services.tailor.ingest import import_text
-    base = '{"personal_info":{"fullName":"Maya Rao","email":"maya@example.com"},'
-    first = import_text(base + RESUME[1:])
-    best = import_text(base + RESUME[1:].replace("Python", "PostgreSQL"))
-    profiles = {"first": first, "best": best}
-    monkeypatch.setattr(selection, "get_profile", lambda database, owner, identifier: profiles[identifier])
-    criteria = extract_requirements("PostgreSQL required")
-    assert select_profile(None, OWNER, ["first", "best"], criteria)[0] == best
-    with pytest.raises(ValueError, match="no verified candidate grouping"):
-        select_profile(None, OWNER, None, criteria)
-    with pytest.raises(ValueError, match="match equally"):
-        select_profile(None, OWNER, ["first", "best"], extract_requirements("Kafka required"))
-    best["resume"]["personal_info"]["email"] = "a-different-user@example.com"
-    with pytest.raises(ValueError, match="identity"):
-        select_profile(None, OWNER, ["first", "best"], criteria)
-
-
-def test_api_flag_preserves_legacy_and_gates_local_calls(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app import main
-
-    monkeypatch.setattr(main, "verify_user_and_tokens", lambda credentials: {"user_id": OWNER, "current_tokens": 3})
-    monkeypatch.setattr(main, "verify_user_only", lambda credentials: {"user_id": OWNER})
-    monkeypatch.setattr(main, "check_user_rate_limit", lambda *_: None)
-    monkeypatch.setattr(main, "log_generation", lambda *_: None)
-    debits = []
-    monkeypatch.setattr(main, "deduct_token_and_log", lambda *a, cost: debits.append(cost))
-    monkeypatch.setattr(main, "execute_tailor_chain", lambda *a, **kw: {"latex_code": "legacy"})
-    client = TestClient(main.app)
-    headers = {"Authorization": "Bearer mock", "Idempotency-Key": "test-key"}
-    payload = {"resumeText": "Experience\nExample Corp\n- Built an API", "jobDescription": "Python required"}
-    monkeypatch.setattr(main, "TAILOR_V2_ENABLED", False)
-    assert client.post("/api/ai/tailor", json=payload, headers=headers).json() == {"latex_code": "legacy"}
-
-    monkeypatch.setattr(main, "TAILOR_V2_ENABLED", True)
-    reply = client.post("/api/ai/tailor", json=payload, headers=headers)
-    assert reply.status_code == 200
-    assert reply.json()["mode"] == "review_required"
-    assert debits == [3]
-
-    response = client.post("/api/ai/tailor", json={**payload, "jobDescription": " "}, headers=headers)
-    assert response.status_code == 422
-    assert payload["resumeText"] not in response.text

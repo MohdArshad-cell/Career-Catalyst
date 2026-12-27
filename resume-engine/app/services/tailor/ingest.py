@@ -12,10 +12,10 @@ from .text_profile import parse_text
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "6"
+PARSER_VERSION = "7"
 
 
-METRIC = re.compile(r"(?<!\w)(?:[$??]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
+METRIC = re.compile(r"(?<!\w)(?:[$€£₹]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
 VERB = re.compile(r"^\s*(\w+)")
 
 
@@ -68,18 +68,44 @@ def _json_facts(parsed, source):
     return facts, warnings
 
 
+def unmapped_json(source):
+    if not any(isinstance(value, str) and value.strip() for value in flatten(source)):
+        raise ValueError("The resume contains no readable facts.")
+    return {"parser_version": PARSER_VERSION, "source": source, "resume": {},
+            "facts": [], "warnings": ["Use original JSON fields."]}
+
+
+def flatten(value):
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, list):
+        yield value
+        return
+    for child in value:
+        yield from flatten(child)
+
+
 def import_text(text):
     if not text.strip() or len(text) > MAX_TEXT:
         raise ValueError("Provide nonblank resume text within 200,000 characters.")
+    if "\\begin{document}" in text:
+        from .additional_formats import read_latex
+        text, _ = read_latex(text)
+    if not text.strip():
+        raise ValueError("The resume contains no readable text.")
     if text.lstrip().startswith(("{", "[")):
         try:
             source = json.loads(text)
+            if not isinstance(source, (dict, list)) or not source:
+                raise ValueError
             parsed = ResumeData.model_validate(source)
             facts, warnings = _json_facts(parsed, source)
-        except (ValueError, ValidationError, RecursionError):
+        except ValidationError:
+            return unmapped_json(source)
+        except (ValueError, RecursionError):
             raise ValueError("The resume JSON could not be mapped. Check field types and structure.") from None
         if not facts:
-            raise ValueError("The resume contains no readable facts.")
+            return unmapped_json(source)
         resume = parsed.model_dump()
         for index, role in enumerate(parsed.experience or []):
             if not all((role.company, role.role, role.startDate, role.endDate)):
@@ -108,6 +134,28 @@ def import_text(text):
             "facts": facts, "warnings": warnings}
 
 
+def reading_order(items, width):
+    """Read each column top to bottom between full-width headings."""
+    midpoint = width / 2
+    left = [item for item in items if item[2] < midpoint]
+    right = [item for item in items if item[0] > midpoint]
+    if not any(l[1] < r[3] and r[1] < l[3] for l in left for r in right):
+        return items, False
+    # Isolated right-aligned dates belong to the preceding row.
+    if min(len(left), len(right)) < 2 or not any(len(i[4].split()) >= 6 for i in right):
+        return items, True
+    result, columns = [], []
+    for block in items:
+        if block[0] <= midpoint <= block[2]:
+            result.extend(sorted(columns, key=lambda b: (b[0] > midpoint, b[1])))
+            columns = []
+            result.append(block)
+        else:
+            columns.append(block)
+    result.extend(sorted(columns, key=lambda b: (b[0] > midpoint, b[1])))
+    return result, True
+
+
 def import_file(filename, data, *, advanced=False, ocr=False):
     if not data or len(data) > MAX_BYTES:
         raise ValueError("Choose a nonempty file up to 10 MB.")
@@ -116,8 +164,8 @@ def import_file(filename, data, *, advanced=False, ocr=False):
         if b"\x00" in data:
             raise ValueError("The upload contains binary data.")
         text = data.decode("utf-8-sig")
-        if extension == "json" and not text.lstrip().startswith("{"):
-            raise ValueError("A JSON resume must be an object.")
+        if extension == "json" and not text.lstrip().startswith(("{", "[")):
+            raise ValueError("A JSON resume must be an object or list.")
         return import_text(text)
     if advanced and extension in {"docx", "tex"}:
         from .additional_formats import read_docx, read_latex
@@ -132,7 +180,7 @@ def import_file(filename, data, *, advanced=False, ocr=False):
             imported["raw_source"] = raw_source
         return imported
     if extension != "pdf" or not data.startswith(b"%PDF-"):
-        raise ValueError("Choose a PDF, UTF-8 TXT, or JSON file.")
+        raise ValueError("Choose a supported resume file.")
     with pymupdf.open(stream=data, filetype="pdf") as doc:
         if doc.needs_pass or not 1 <= len(doc) <= 20:
             raise ValueError("Choose an unlocked PDF with 1 to 20 pages.")
@@ -142,10 +190,8 @@ def import_file(filename, data, *, advanced=False, ocr=False):
             items = [block for block in page.get_text("blocks", sort=True) if block[6] == 0]
             if len(items) > 2000 or page.rect.width * page.rect.height > 4_000_000:
                 raise ValueError("This PDF page exceeds the supported processing limits.")
-            midpoint = page.rect.width / 2
-            left = [item for item in items if item[2] < midpoint]
-            right = [item for item in items if item[0] > midpoint]
-            if any(l[1] < r[3] and r[1] < l[3] for l in left for r in right):
+            items, parallel = reading_order(items, page.rect.width)
+            if parallel:
                 warnings.append(f"Page {page.number + 1}: Confirm the reading order of parallel columns.")
             if not items and ocr:
                 try:

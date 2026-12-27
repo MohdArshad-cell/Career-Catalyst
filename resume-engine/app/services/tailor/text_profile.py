@@ -41,7 +41,7 @@ def header_lines(lines, index):
 
 
 def multiline_role(fields):
-    if len(fields) < 3 or not ROLE.search(fields[0]):
+    if len(fields) < 3:
         return None
     second, third = fields[1:3]
     if DATE_RANGE.fullmatch(second) and not DATE_RANGE.fullmatch(third):
@@ -50,10 +50,13 @@ def multiline_role(fields):
         company, dates = second, third
     else:
         return None
-    if LOCATION.fullmatch(company):
+    title = fields[0]
+    if not ROLE.search(title) and ROLE.search(company):
+        title, company = company, title
+    if not ROLE.search(title) or LOCATION.fullmatch(company):
         return None
     location = fields[3] if len(fields) == 4 and LOCATION.fullmatch(fields[3]) else None
-    return [fields[0], company, dates], location, 4 if location else 3
+    return [title, company, dates], location, 4 if location else 3
 
 
 def multiline_education(fields):
@@ -124,7 +127,7 @@ def parse_text(lines):
             for part in parts:
                 if EMAIL.fullmatch(part) and "email" not in personal:
                     personal["email"] = part
-                elif PHONE.fullmatch(part) and "phone" not in personal:
+                elif PHONE.fullmatch(part) and not DATE_RANGE.fullmatch(part) and "phone" not in personal:
                     personal["phone"] = part
                 elif part.casefold() in {"linkedin", "github", "portfolio"}:
                     # Text copied from a PDF can retain the label but lose its URL.
@@ -162,6 +165,8 @@ def parse_text(lines):
                 skip_until = index + count
             dates = DATE_RANGE.fullmatch(parts[-1]) if len(parts) == 3 else None
             if dates and all(parts) and not BULLET.match(line):
+                if ROLE.search(parts[1]) and not ROLE.search(parts[0]):
+                    parts[0], parts[1] = parts[1], parts[0]
                 current = {"role": parts[0], "company": parts[1],
                            "startDate": dates["start"], "endDate": dates["end"], "descriptionPoints": []}
                 resume.setdefault("experience", []).append(current)
@@ -190,8 +195,15 @@ def parse_text(lines):
             if fact.kind == "role":
                 current_parent = fact.id
         elif section == "projects":
-            if not BULLET.match(line):
+            if current and DATE_RANGE.fullmatch(line) and not current.get("startDate"):
+                dates = DATE_RANGE.fullmatch(line)
+                current.update(startDate=dates["start"], endDate=dates["end"])
+                active_bullet = None
+            elif not BULLET.match(line):
+                if current and line[0].islower() and continue_bullet(current, active_bullet, line):
+                    continue
                 current = {"name": content, "descriptionPoints": []}
+                active_bullet = None
                 resume.setdefault("projects", []).append(current)
                 fact.kind = "project"
                 current_parent = fact.id
@@ -205,6 +217,7 @@ def parse_text(lines):
                     "/descriptionPoints/" + str(len(current["descriptionPoints"]))
                 )
                 current["descriptionPoints"].append(content)
+                active_bullet = fact
         elif section == "education":
             coursework = COURSEWORK.fullmatch(line)
             if coursework and current is not None and "coursework" not in current:

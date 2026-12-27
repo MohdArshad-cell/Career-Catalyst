@@ -51,12 +51,7 @@ APP_DIR = BASE_DIR / "app"
 PROMPTS_DIR = APP_DIR / "prompts"
 TEMPLATES_DIR = APP_DIR / "templates"
 
-# Keep structured imports private until explicitly enabled for a deployment.
-TAILOR_V2_ENABLED = os.getenv("TAILOR_V2_ENABLED", "false").strip().lower() == "true"
-
+# One key and one model per request. No key rotation or fallback during tailoring.
+TAILOR_MODEL = os.getenv("TAILOR_MODEL", LLM_MODEL_LITE)
 TAILOR_REMOTE_ALLOWED = os.getenv("TAILOR_REMOTE_ALLOWED", "false").strip().lower() == "true"
-TAILOR_MODEL = os.getenv("TAILOR_MODEL", "gemini-3.5-flash-lite")
-TAILOR_MAX_ATTEMPTS = 1
 TAILOR_ATOMIC_CREDITS_ENABLED = os.getenv("TAILOR_ATOMIC_CREDITS_ENABLED", "false").strip().lower() == "true"
-TAILOR_EXTENDED_IMPORTS_ENABLED = os.getenv("TAILOR_EXTENDED_IMPORTS_ENABLED", "false").strip().lower() == "true"
-TAILOR_OCR_ENABLED = os.getenv("TAILOR_OCR_ENABLED", "false").strip().lower() == "true"

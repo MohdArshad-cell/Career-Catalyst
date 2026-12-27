@@ -25,7 +25,7 @@ def verify():
                       "-v", "ON_ERROR_STOP=1", data=statement)
 
     def claim(key, attempt=None):
-        return json.loads(sql(f"SELECT claim_tailor_job('{OWNER}', repeat('{key}',64), "
+        return json.loads(sql(f"SELECT claim_resume_generation('{OWNER}', repeat('{key}',64), "
                               f"'{attempt or key}', repeat('{key}',64))"))
 
     def transition(job, action, result=None):
@@ -50,7 +50,7 @@ def verify():
                CREATE TABLE user_resumes(id uuid PRIMARY KEY, user_id uuid, resume_text text);
                CREATE TABLE token_ledger(user_id uuid PRIMARY KEY, tokens_balance int,
                    transaction_type text, action text, amount int);""")
-        for migration in sorted(MIGRATIONS.glob("00[1-5]_*.sql")):
+        for migration in sorted(MIGRATIONS.glob("00[1-6]_*.sql")):
             sql(migration.read_text(encoding="utf-8"))
         sql(f"INSERT INTO token_ledger VALUES ('{OWNER}', 3, NULL, NULL, NULL)")
         with ThreadPoolExecutor(max_workers=8) as pool:
@@ -84,12 +84,15 @@ def verify():
             assert transition(resumed, "hold") == "held"
             assert transition(resumed, "dispatch") == "dispatched"
             assert transition(resumed, "fail", {"reason":"provider"}) == "failed"
-            assert claim("c", "after-dispatch")["status"] == "failed"
+            assert claim("c", "after-quota")["status"] == "failed"
+            assert claim("c", "after-dispatch")["status"] == "claimed"
+            assert claim("c", "after-quota")["status"] == "conflict"
             invalid = claim("d")
             assert transition(invalid, "hold") == "held"
             assert transition(invalid, "dispatch") == "dispatched"
             assert transition(invalid, "fail", {"reason":"validation"}) == "failed"
-            assert claim("d","invalid")["failure_reason"] == "validation"
+            assert claim("d")["failure_reason"] == "validation"
+            assert claim("d", "invalid")["status"] == "claimed"
             interrupted = claim("e")
             sql(f"UPDATE tailor_jobs SET lease_until=now()-interval '1 second' WHERE id='{interrupted['job_id']}'")
             assert claim("e","resume")["status"] == "claimed"
@@ -108,6 +111,9 @@ def verify():
             sql(f"UPDATE tailor_jobs SET result_expires_at=now()-interval '1 second' WHERE id='{jid}'")
             assert claim("f","expired")["status"] == "expired"
             assert transition(checkpoint,"fail") == "unavailable"
+            sql(f"UPDATE tailor_jobs SET approved_edits_expires_at=now()-interval '1 second' WHERE id='{jid}'")
+            assert claim("f","expired")["status"] == "expired"
+            assert claim("f","new-generation")["status"] == "claimed"
             assert sql("SELECT count(*) FROM tailor_billing_events") == "2"
         print("PASS: 20 claims, 2 competing holds, 8 finalizations, exactly one debit")
     finally:

@@ -1,0 +1,27 @@
+.tailor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; color: #e2e8f0; }
+.tailor .tailor-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.tailor .panel { display: flex; flex-direction: column; min-width: 0; gap: 1rem; padding: clamp(1rem, 2.5vw, 2rem); }
+.tailor h2, .tailor-row, .tailor .btn-premium, .tailor .btn-outline { display: flex; align-items: center; gap: .65rem; }
+.tailor h2 { font-size: 1.2rem; margin: 0; }
+.tailor .tailor-row { flex-wrap: wrap; gap: 1rem; }
+.tailor small, .tailor .tailor-options label { color: #b6c6dc; }
+.tailor textarea, .tailor select { color: #f1f5f9; background: #09111f; border: 1px solid #324156; border-radius: .6rem; padding: .75rem; font: inherit; max-width: 100%; }
+.tailor textarea { flex: 1; width: 100%; min-height: 17rem; line-height: 1.6; resize: vertical; box-sizing: border-box; }
+.tailor textarea:focus, .tailor select:focus, .tailor-upload:focus-within { outline: 2px solid #22d3ee; }
+.tailor .tailor-options { margin: 1.5rem 0; align-items: end; }
+.tailor-options label { display: grid; gap: .4rem; }
+.tailor .tailor-upload { position: relative; overflow: hidden; cursor: pointer; }
+.tailor-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.tailor .tailor-consent { display: flex; gap: .7rem; align-items: baseline; max-width: 70ch; margin: 0 0 1.5rem; line-height: 1.55; }
+.tailor-consent input { accent-color: #22d3ee; }
+.tailor .btn-premium, .tailor .btn-outline { width: fit-content; padding: .8rem 1.2rem; }
+.tailor button:disabled { opacity: .55; cursor: default; }
+.tailor [role=alert] { color: #fda4af; }
+.tailor [role=status] { color: #67e8f9; }
+.tailor-output { margin-top: 1.5rem; }
+.tailor .tailor-output textarea { font: .875rem/1.6 monospace; min-height: 30rem; }
+.tailor iframe { width: 100%; height: 70vh; min-height: 34rem; border: 0; background: white; }
+@media (max-width: 820px) {
+    .tailor .tailor-columns { grid-template-columns: minmax(0, 1fr); }
+    .tailor .tailor-options label { flex: 1 1 9rem; min-width: 0; }
+}

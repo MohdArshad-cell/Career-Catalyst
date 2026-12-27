@@ -45,6 +45,11 @@ def render_docx(resume):
         for item in section["items"]:
             entry(item, ("title", "subtitle", "date"))
 
+    for section in resume.get("source_sections") or []:
+        paragraph(section["heading"], "Heading 1")
+        for line in section["lines"]:
+            paragraph(line)
+
     stream = BytesIO()
     document.save(stream)
     stream.seek(0)

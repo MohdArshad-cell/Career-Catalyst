@@ -4,6 +4,7 @@ import re
 from zipfile import ZipFile
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.table import Table
 
 
@@ -40,10 +41,16 @@ def read_docx(data):
                 prefix = "- " if name.startswith("List Bullet") else ""
                 suffix = ":" if name.startswith("Heading") and not text.endswith(":") else ""
                 lines.append(prefix + text + suffix)
-    if document.element.xpath(".//w:txbxContent"):
-        warnings.append("A text box may contain resume text. Copy its contents into the review.")
-    if any(paragraph.text.strip() for section in document.sections for paragraph in section.footer.paragraphs):
-        warnings.append("Confirm whether the document footer contains resume facts.")
+    for box in document.element.xpath(".//w:txbxContent"):
+        for paragraph in box.iter(qn("w:p")):
+            text = "".join(node.text or "" for node in paragraph.iter(qn("w:t"))).strip()
+            if text and text not in lines:
+                lines.append(text)
+    for section in document.sections:
+        for paragraph in section.footer.paragraphs:
+            text = paragraph.text.strip()
+            if text and not text.isnumeric() and text not in lines:
+                lines.append(text)
     return "\n".join(lines), warnings
 
 

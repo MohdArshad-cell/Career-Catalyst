@@ -130,6 +130,10 @@ def check_pdf(pdf, resume):
                 check(item.get(field), f"Custom section {field}")
             for text in item.get("descriptionPoints") or []:
                 check(text, "Custom section bullet")
+    for section in resume.get("source_sections") or []:
+        check(section["heading"], "Original section")
+        for line in section["lines"]:
+            check(line, "Original entry")
     return pages, visible, list(dict.fromkeys(issues))
 
 
