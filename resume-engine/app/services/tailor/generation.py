@@ -219,25 +219,31 @@ def apply_proposal(resume, sources, data, proposal):
 
 
 def generate(data, redis, owner, dispatch):
+    return generate_structured(data, redis, owner, instructions=INSTRUCTIONS,
+                               response_model=Proposal, dispatch=dispatch)
+
+
+def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None):
+    """All Tailor operations share the configured model, quota counters and single-attempt policy."""
     contents = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    schema = Proposal.model_json_schema()
-    estimate = len(contents.encode()) + len(INSTRUCTIONS) + len(json.dumps(schema))
-    output = min(16384, max(1600, len(contents) // 2 + 900))
+    schema = response_model.model_json_schema()
+    estimate = len(contents.encode()) + len(instructions) + len(json.dumps(schema))
+    output = output_limit or min(16384, max(1600, len(contents) // 2 + 900))
     limits = Limits(int(os.getenv("TAILOR_RPM", "5")), int(os.getenv("TAILOR_INPUT_TPM", "60000")),
                     int(os.getenv("TAILOR_RPD", "20")))
     budget = ProviderBudget(redis, "tailor", limits, Limits(2, limits.input_tpm, limits.rpd))
     if estimate > limits.input_tpm:
-        raise HTTPException(413, "This resume and job exceed the configured input budget. Remove unrelated material.")
+        raise HTTPException(413, "The request exceeds the input budget. Shorten the job description or resume.")
     reason, reservation = budget.admit(owner, estimate, output_tokens=output)
     if not reservation:
         if reason == "unavailable":
             raise HTTPException(503, "The quota service is unavailable. Please try again later.")
         raise HTTPException(429, "The tailoring quota is in use. Please try again later.")
     config = types.GenerateContentConfig(
-        system_instruction=INSTRUCTIONS, response_mime_type="application/json", response_json_schema=schema,
+        system_instruction=instructions, response_mime_type="application/json", response_json_schema=schema,
         max_output_tokens=output, temperature=0.25,
         http_options=types.HttpOptions(timeout=30000, retry_options=types.HttpRetryOptions(attempts=1)))
-    if not dispatch():
+    if dispatch is not None and not dispatch():
         raise HTTPException(409, "This request is already in progress.")
     telemetry.count("logical_calls")
     try:
@@ -264,8 +270,8 @@ def generate(data, redis, owner, dispatch):
         except RedisError:
             telemetry.count("usage_reconciliation_failed")
     if not response.candidates or response.candidates[0].finish_reason != types.FinishReason.STOP:
-        raise HTTPException(502, "Gemini could not finish the resume. No credits were charged.")
+        raise HTTPException(502, "Gemini could not finish the response. No credits were charged.")
     try:
-        return Proposal.model_validate_json(response.text or "")
+        return response_model.model_validate_json(response.text or "")
     except (ValueError, ValidationError):
-        raise HTTPException(502, "Gemini returned an incomplete document. No credits were charged.") from None
+        raise HTTPException(502, "Gemini returned an incomplete response. No credits were charged.") from None

@@ -15,6 +15,10 @@ const Navbar = () => {
             setIsScrolled(window.scrollY > 20);
         };
         window.addEventListener('scroll', handleScroll);
+        const handleCreditBalance = event => {
+            if (Number.isInteger(event.detail)) setTokens(event.detail);
+        };
+        window.addEventListener('credit-balance', handleCreditBalance);
 
         supabase.auth.getSession().then(({ data: { session } }) => {
             const currentUser = session?.user ?? null;
@@ -39,6 +43,7 @@ const Navbar = () => {
 
         return () => {
             window.removeEventListener('scroll', handleScroll);
+            window.removeEventListener('credit-balance', handleCreditBalance);
             subscription.unsubscribe();
         };
     }, []);

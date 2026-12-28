@@ -44,6 +44,7 @@ from app.config import LLM_MODEL_LITE, TAILOR_ATOMIC_CREDITS_ENABLED
 from app.services.tailor.ingest import MAX_BYTES, import_file
 from app.services.tailor.import_worker import extract_document
 from app.services.tailor.contracts import TailorRequest
+from app.services.tailor.application_question import ApplicationQuestionRequest, draft_answer
 from app.services.tailor.service import run_tailoring_request
 from app.services.tailor.profile import ProfileConflict, ProfileNotFound
 from starlette.concurrency import run_in_threadpool
@@ -246,12 +247,6 @@ class CompileRequest(BaseModel):
 class CheckoutRequest(BaseModel):
     user_id: str
     price_id: str
-
-class ApplicationQuestionRequest(BaseModel):
-    tailored_latex: str
-    job_description: str
-    question: str
-    ai_model: Optional[str] = None
 
 from typing import List
 
@@ -713,41 +708,23 @@ def generate_random_code(length=8):
     return ''.join(random.choice(chars) for _ in range(length))
 
 @app.post("/api/ai/application-question")
-async def answer_application_question(req: ApplicationQuestionRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    start_time = time.time()
-    user_id = user_auth["user_id"]
+def answer_application_question(req: ApplicationQuestionRequest, user_auth: dict = Depends(verify_user_and_tokens)):
+    started = time.monotonic()
+    owner = user_auth["user_id"]
     try:
-        prompt = f"""You are an expert career coach helping a user answer a specific job application question.
-You have their tailored resume (in LaTeX format) and the Job Description.
-
-Job Description:
-{req.job_description}
-
-Tailored Resume:
-{req.tailored_latex}
-
-Application Question:
-{req.question}
-
-Using ONLY the context from the user's resume and tailoring it towards the Job Description, write a strong, professional answer to the application question. 
-Write it from the perspective of the user applying for the job. 
-IMPORTANT: Make the answer sound completely human and natural, not like an AI generated it. 
-CRITICAL: Do NOT use any markdown formatting whatsoever (no **bold**, no italics, no bullet points). Output plain text only.
-Keep it concise (1-2 paragraphs max) unless the question implies otherwise.
-"""
-        answer = call_llm(prompt, model=req.ai_model, force_json=False)
-
-        # Deduct 1 token for this action
-        new_tokens = deduct_token_and_log(user_id, user_auth["current_tokens"], "application_question", cost=1)
-        
-        latency = int((time.time() - start_time) * 1000)
-        log_generation(user_id, "application_question", "success", latency)
-
-        return {"answer": answer, "tokens_left": new_tokens}
-    except Exception as e:
-        latency = int((time.time() - start_time) * 1000)
-        log_generation(user_id, "application_question", "error", latency, str(e))
-        raise HTTPException(status_code=500, detail=f"Failed to generate answer: {str(e)}")
+        with telemetry.baseline("application_question"):
+            answer = draft_answer(req, owner)
+            balance = deduct_token_and_log(owner, user_auth["current_tokens"], "application_question", cost=1)
+            telemetry.count("credit_delta", -1)
+    except HTTPException:
+        raise
+    except Exception as error:
+        log_generation(owner, "application_question", "failed", int((time.monotonic() - started) * 1000),
+                       type(error).__name__, tokens_deducted=0)
+        raise HTTPException(503, "Application answers are temporarily unavailable.") from None
+    log_generation(owner, "application_question", "success", int((time.monotonic() - started) * 1000),
+                   tokens_deducted=1)
+    return {"answer": answer, "tokens_left": balance}
 
 @app.post("/api/ai/select-best-resume")
 def select_best_resume(req: SelectBestResumeRequest, user_auth: dict = Depends(verify_user_only)):

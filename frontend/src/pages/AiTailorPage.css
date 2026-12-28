@@ -140,6 +140,43 @@
 .tailor .tailor-output textarea { font: .875rem/1.65 ui-monospace, Consolas, monospace; resize: none; }
 .tailor iframe { border: 0; background: white; }
 
+.tailor-question-link {
+    display: block;
+    color: #67e8f9;
+    text-align: center;
+    font-weight: 500;
+    text-underline-offset: .22rem;
+}
+.tailor-question-link:hover { text-decoration: underline; }
+.tailor-questions { scroll-margin-top: 6.5rem; overflow-wrap: anywhere; }
+.tailor-questions form, .tailor-answer { display: grid; gap: .8rem; }
+.tailor-questions .tailor-heading, .tailor-question-actions, .tailor-examples {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+.tailor-question-actions { justify-content: space-between; }
+.tailor-question-actions small { flex: 1 1 22rem; max-width: 66ch; }
+.tailor .tailor-questions textarea { min-height: 6.5rem; padding: .85rem 1rem; }
+.tailor .tailor-answer textarea { min-height: 11rem; scroll-margin-top: 7rem; }
+.tailor .tailor-questions button { width: auto; padding-inline: 1.2rem; }
+.tailor .tailor-examples button {
+    min-height: 36px;
+    padding: .45rem .85rem;
+    font-size: .85rem;
+    font-weight: 500;
+    border-radius: 1.25rem;
+}
+.tailor-answer, .tailor-questions article {
+    padding-block: 1rem;
+    border-top: 1px solid #94a3b82b;
+}
+.tailor-answer { border-bottom: 1px solid #94a3b82b; }
+.tailor-questions summary { cursor: pointer; color: #67e8f9; margin-bottom: .5rem; }
+.tailor-questions article p { white-space: pre-wrap; margin: .5rem 0 0; line-height: 1.65; }
+.tailor-questions .tailor-unsaved { color: #fcd38c; }
+
 @media (min-width: 901px) {
     .tailor-output .tailor-panel {
         display: grid;
@@ -165,6 +202,7 @@
     .tailor textarea, .tailor select { font-size: 1rem; }
 }
 @media (max-width: 480px) {
+    .tailor .tailor-questions button { width: 100%; }
     .tailor .tailor-controls { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
     .tailor .tool-header { margin-bottom: 1.25rem; }
     .tailor h2 { font-size: 1.05rem; }

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { ArrowLeft, BriefcaseBusiness, Code2, Download, FileCheck2, FileText, LoaderCircle, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import ApplicationQuestions, { ApplicationDraft } from './ApplicationQuestions';
 import './ToolPages.css';
 import './AiTailorPage.css';
 
@@ -55,6 +56,8 @@ export default function AiTailorPage() {
     const [result, setResult] = useState<Result>();
     const [latex, setLatex] = useState('');
     const [edited, setEdited] = useState(false);
+    const [asking, setAsking] = useState(false);
+    const [previewRevision, setPreviewRevision] = useState(0);
     const [preview, setPreview] = useState('');
     const dirty = !!result && latex !== result.latex_code;
 
@@ -136,6 +139,7 @@ export default function AiTailorPage() {
             setLayout(nextLayout);
             setResult(data);
             setLatex(data.latex_code);
+            if (edited) setPreviewRevision(version => version + 1);
             setEdited(false);
         });
     }
@@ -146,7 +150,29 @@ export default function AiTailorPage() {
             const { data } = await axios.post(api + '/api/ai/compile-only', { latex_code: latex }, { headers, timeout: 30000 });
             setResult({ ...result, pdf_base64: data.pdf_base64, latex_code: latex, warnings: [] });
             setEdited(true);
+            setPreviewRevision(version => version + 1);
         });
+    }
+
+    async function askApplicationQuestion(question: string, previous?: ApplicationDraft) {
+        if (!result || dirty) throw new Error('Update the resume preview first.');
+        setAsking(true);
+        try {
+            const { data } = await axios.post(api + '/api/ai/application-question', {
+                tailored_latex: result.latex_code,
+                job_description: jd,
+                question,
+                previous_question: previous?.originalQuestion,
+                previous_answer: previous?.answer,
+            }, { headers: await auth(), timeout: 45000 });
+            if (typeof data.answer !== 'string' || !data.answer.trim()) {
+                throw new Error('The answer was empty. Please try again.');
+            }
+            window.dispatchEvent(new CustomEvent('credit-balance', { detail: data.tokens_left }));
+            return data.answer.trim();
+        } finally {
+            setAsking(false);
+        }
     }
 
     function docx() {
@@ -165,7 +191,7 @@ export default function AiTailorPage() {
                 <h1 className="tool-header-title">Resume Tailor</h1>
                 <p className="tool-header-subtitle">{result ? 'Review your resume before downloading.' : 'Match your experience to the role you want.'}</p>
             </header>
-            <fieldset disabled={!!busy}>
+            <fieldset disabled={!!busy || asking}>
                 <div className="tailor-controls glass-panel">
                     {result ? <button className="btn-outline tailor-back" onClick={() => {
                         if (!(edited || dirty) || window.confirm('Return to inputs and discard your manual edits?')) reset();
@@ -238,6 +264,7 @@ export default function AiTailorPage() {
                 {error && <p role="alert">{error}</p>}
                 {result && <>
                     {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
+                    <a className="tailor-question-link" href="#application-questions">Answer an application question ↓</a>
                     <div className="tailor-columns tailor-output">
                         <section className="tailor-panel glass-panel" aria-labelledby="tailor-editor">
                             <h2 id="tailor-editor"><Code2 size={20} /> LaTeX editor</h2>
@@ -267,6 +294,8 @@ export default function AiTailorPage() {
                             {preview && <iframe title="Resume PDF" src={preview + '#toolbar=0&navpanes=0&view=FitH'} />}
                         </section>
                     </div>
+                    <ApplicationQuestions key={result.job_id + '-' + previewRevision} dirty={dirty}
+                        asking={asking} onAsk={askApplicationQuestion} />
                 </>}
             </fieldset>
         </div>
