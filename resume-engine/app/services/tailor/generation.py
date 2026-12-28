@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 import os
 import re
+import time
 
 from fastapi import HTTPException
 from google import genai
@@ -223,8 +224,13 @@ def generate(data, redis, owner, dispatch):
                                response_model=Proposal, dispatch=dispatch)
 
 
-def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None):
-    """All Tailor operations share the configured model, quota counters and single-attempt policy."""
+class ProviderRejected(HTTPException):
+    """A provider request failed before any model output was returned."""
+
+
+def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None,
+                        retry_transient=False):
+    """Keep one model and key, reserving shared capacity before each provider request."""
     contents = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     schema = response_model.model_json_schema()
     estimate = len(contents.encode()) + len(instructions) + len(json.dumps(schema))
@@ -234,30 +240,53 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
     budget = ProviderBudget(redis, "tailor", limits, Limits(2, limits.input_tpm, limits.rpd))
     if estimate > limits.input_tpm:
         raise HTTPException(413, "The request exceeds the input budget. Shorten the job description or resume.")
-    reason, reservation = budget.admit(owner, estimate, output_tokens=output)
-    if not reservation:
-        if reason == "unavailable":
-            raise HTTPException(503, "The quota service is unavailable. Please try again later.")
-        raise HTTPException(429, "The tailoring quota is in use. Please try again later.")
+    # Leave time for one application-answer retry inside the browser's 45s timeout.
+    timeout = 16000 if retry_transient else 30000
     config = types.GenerateContentConfig(
         system_instruction=instructions, response_mime_type="application/json", response_json_schema=schema,
         max_output_tokens=output, temperature=0.25,
-        http_options=types.HttpOptions(timeout=30000, retry_options=types.HttpRetryOptions(attempts=1)))
-    if dispatch is not None and not dispatch():
-        raise HTTPException(409, "This request is already in progress.")
-    telemetry.count("logical_calls")
-    try:
-        with genai.Client(api_key=GOOGLE_API_KEYS[0]) as client:
-            response = client.models.generate_content(model=TAILOR_MODEL, contents=contents, config=config)
-    except APIError as error:
-        if error.code == 429:
-            budget.suspend(60)
-            raise HTTPException(429, "Gemini is rate limited. Please try again later.") from None
-        raise HTTPException(503, "Gemini is unavailable. Please try again later.") from None
-    except (httpx.TimeoutException, TimeoutError):
-        raise HTTPException(504, "Gemini timed out. Please try again later.") from None
-    except (httpx.HTTPError, ValueError, RuntimeError):
-        raise HTTPException(503, "Could not connect to Gemini. Please try again later.") from None
+        http_options=types.HttpOptions(timeout=timeout, retry_options=types.HttpRetryOptions(attempts=1)))
+    for attempt in range(2 if retry_transient else 1):
+        if attempt:
+            time.sleep(1.5)
+        reason, reservation = budget.admit(owner, estimate, output_tokens=output)
+        if not reservation:
+            if reason == "unavailable":
+                raise HTTPException(503, "The quota service is unavailable. Please try again later.")
+            raise HTTPException(429, "The tailoring quota is in use. Please try again later.")
+        if not attempt:
+            if dispatch is not None and not dispatch():
+                raise HTTPException(409, "This request is already in progress.")
+            telemetry.count("logical_calls")
+        try:
+            with genai.Client(api_key=GOOGLE_API_KEYS[0]) as client:
+                telemetry.count("provider_attempts")
+                response = client.models.generate_content(model=TAILOR_MODEL, contents=contents, config=config)
+            break
+        except APIError as error:
+            code = error.code if isinstance(error.code, int) else 0
+            telemetry.logger.warning("tailor_provider status=%d attempt=%d", code, attempt + 1)
+            if code == 429:
+                try:
+                    budget.suspend(60)
+                except RedisError:
+                    telemetry.count("quota_cooldown_failed")
+                raise HTTPException(429, "Gemini is rate limited. Please try again later.") from None
+            if code in {408, 500, 502, 503, 504} and retry_transient and not attempt:
+                continue
+            if code in {400, 401, 403, 404}:
+                raise ProviderRejected(502, "Gemini rejected the request. Please contact support.") from None
+            raise HTTPException(503, "Gemini is temporarily unavailable. Please try again later.") from None
+        except (httpx.TransportError, TimeoutError) as error:
+            telemetry.logger.warning("tailor_provider transport=%s attempt=%d", type(error).__name__, attempt + 1)
+            if retry_transient and not attempt:
+                continue
+            if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+                raise HTTPException(504, "Gemini timed out. Please try again later.") from None
+            raise HTTPException(503, "Could not connect to Gemini. Please try again later.") from None
+        except (httpx.HTTPError, ValueError, RuntimeError) as error:
+            telemetry.logger.warning("tailor_provider failure=%s", type(error).__name__)
+            raise HTTPException(503, "Could not connect to Gemini. Please try again later.") from None
     usage = response.usage_metadata
     if usage:
         prompt, generated = usage.prompt_token_count or 0, usage.candidates_token_count or 0

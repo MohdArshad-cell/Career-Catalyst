@@ -7,8 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.config import TAILOR_ATOMIC_CREDITS_ENABLED, TAILOR_REMOTE_ALLOWED
 from app.services.llm_client import get_redis_client
 from .additional_formats import read_latex
-from .generation import PERSONAL, generate_structured
+from .emphasis import Emphasis, RESULT
+from .generation import PERSONAL, ProviderRejected, generate_structured
 from .links import link_row
+from .text_profile import BULLET, HEADINGS
 from .validation import metrics
 
 
@@ -58,6 +60,55 @@ def resume_context(latex):
     return "\n".join(lines)
 
 
+def resume_example(data):
+    """Use existing accomplishments for the three starter prompts when Gemini is busy."""
+    if "previous_answer" in data:
+        return None
+    question = data["question"].casefold().rstrip("?.!")
+    if question not in {"what makes you a good fit", "why are you interested in this role",
+                        "describe a relevant project and its impact"}:
+        return None
+
+    skills, points = [], []
+    section = None
+    for line in data["resume"].splitlines():
+        heading = HEADINGS.get(line.rstrip(":").casefold())
+        if heading or line.endswith(":"):
+            section = heading
+            continue
+        if section == "skills":
+            skills.append({"value": line.split(":", 1)[-1]})
+        if section not in {"experience", "projects"}:
+            continue
+        if question.startswith("describe") and section != "projects":
+            continue
+        point = BULLET.sub("", line).strip()
+        if (not 25 <= len(point) <= 500 or "[private]" in point or "\\" in point or "|" in point
+                or not re.match(r"^(?:\w+ed|Built|Led|Wrote|Drove|Ran|Cut|Grew|Won|Taught|Oversaw)\s", point)):
+            continue
+        points.append(point)
+
+    matches = Emphasis(data["job"], skills, []).pattern
+    if not matches or not points:
+        return None
+    def relevance(point):
+        return (len(set(matches.findall(point))), bool(RESULT.search(point)))
+
+    best = max(points, key=relevance)
+    terms = matches.findall(best)
+    if not terms and not question.startswith("describe"):
+        terms = matches.findall(" ".join(item["value"] for item in skills))
+    if not terms:
+        return None
+    topic = " and ".join(list(dict.fromkeys(terms))[:2])
+    action = best[0].lower() + best[1:].rstrip(".")
+    if question.startswith("describe"):
+        return f"In one of my projects, I {action}."
+    if question.startswith("why"):
+        return f"I'm interested in the opportunity to work with {topic}. I {action}."
+    return f"My experience with {topic} aligns with this role. For example, I {action}."
+
+
 def draft_answer(request, owner):
     if request.local_only or not (TAILOR_REMOTE_ALLOWED and TAILOR_ATOMIC_CREDITS_ENABLED):
         raise HTTPException(503, "Application answers are currently disabled.")
@@ -68,8 +119,16 @@ def draft_answer(request, owner):
     if request.previous_question and request.previous_answer:
         fields.update(previous_question=request.previous_question, previous_answer=request.previous_answer)
     data = {key: PERSONAL.sub("[private]", value) for key, value in fields.items()}
-    draft = generate_structured(data, get_redis_client(), owner, instructions=INSTRUCTIONS,
-                                response_model=Draft, output_limit=1200)
+    try:
+        draft = generate_structured(data, get_redis_client(), owner, instructions=INSTRUCTIONS,
+                                    response_model=Draft, output_limit=1200, retry_transient=True)
+    except HTTPException as error:
+        if error.status_code not in {429, 503, 504} and not isinstance(error, ProviderRejected):
+            raise
+        example = resume_example(data)
+        if not example:
+            raise
+        return example, 0
     if draft.clarification.strip():
         raise HTTPException(422, "Add this detail to your question and try again. " + draft.clarification.strip()[:300])
     answer = draft.answer.strip()
@@ -81,4 +140,4 @@ def draft_answer(request, owner):
     amounts = {metric[:5] for metric in metrics(evidence)}
     if any(metric[:5] not in amounts for metric in metrics(answer)):
         raise HTTPException(422, "The draft included an unsupported number. Add the exact figures to your question.")
-    return answer
+    return answer, 1

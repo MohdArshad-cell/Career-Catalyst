@@ -713,9 +713,13 @@ def answer_application_question(req: ApplicationQuestionRequest, user_auth: dict
     owner = user_auth["user_id"]
     try:
         with telemetry.baseline("application_question"):
-            answer = draft_answer(req, owner)
-            balance = deduct_token_and_log(owner, user_auth["current_tokens"], "application_question", cost=1)
-            telemetry.count("credit_delta", -1)
+            answer, cost = draft_answer(req, owner)
+            balance = user_auth["current_tokens"]
+            if cost:
+                balance = deduct_token_and_log(owner, balance, "application_question", cost=cost)
+                telemetry.count("credit_delta", -cost)
+            else:
+                telemetry.count("resume_drafts")
     except HTTPException:
         raise
     except Exception as error:
@@ -723,8 +727,8 @@ def answer_application_question(req: ApplicationQuestionRequest, user_auth: dict
                        type(error).__name__, tokens_deducted=0)
         raise HTTPException(503, "Application answers are temporarily unavailable.") from None
     log_generation(owner, "application_question", "success", int((time.monotonic() - started) * 1000),
-                   tokens_deducted=1)
-    return {"answer": answer, "tokens_left": balance}
+                   tokens_deducted=cost)
+    return {"answer": answer, "tokens_left": balance, "charged_credits": cost}
 
 @app.post("/api/ai/select-best-resume")
 def select_best_resume(req: SelectBestResumeRequest, user_auth: dict = Depends(verify_user_only)):

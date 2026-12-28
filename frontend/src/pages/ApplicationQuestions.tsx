@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Check, Copy, LoaderCircle, MessageSquare, Plus, Sparkles } from 'lucide-react';
 
-export type ApplicationDraft = { question: string; originalQuestion: string; answer: string };
+type Answer = { answer: string; fromResume: boolean };
+export type ApplicationDraft = Answer & { question: string; originalQuestion: string };
 
 type Props = {
     dirty: boolean;
     asking: boolean;
-    onAsk: (question: string, previous?: ApplicationDraft) => Promise<string>;
+    onAsk: (question: string, previous?: ApplicationDraft) => Promise<Answer>;
 };
 
 const examples = [
@@ -48,9 +49,9 @@ export default function ApplicationQuestions({ dirty, asking, onAsk }: Props) {
         setError('');
         setCopied(false);
         try {
-            const answer = await onAsk(prompt, draft);
+            const response = await onAsk(prompt, draft);
             if (draft) setHistory(items => [...items, draft]);
-            setDraft({ question: prompt, originalQuestion: draft?.originalQuestion ?? prompt, answer });
+            setDraft({ question: prompt, originalQuestion: draft?.originalQuestion ?? prompt, ...response });
             setQuestion('');
         } catch (err) {
             const detail = axios.isAxiosError(err) && err.response?.data?.detail;
@@ -89,6 +90,9 @@ export default function ApplicationQuestions({ dirty, asking, onAsk }: Props) {
         </details>}
         {draft && <div className="tailor-answer">
             <strong>{draft.question}</strong>
+            {draft.fromResume && <small role="status">
+                Gemini was unavailable. This draft uses matching details from your resume. No credit was charged.
+            </small>}
             <textarea ref={output} aria-label="Edit your answer" rows={6} maxLength={5000}
                 value={draft.answer} onChange={event => {
                     setDraft({ ...draft, answer: event.target.value });
