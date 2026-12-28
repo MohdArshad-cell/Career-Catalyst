@@ -35,7 +35,9 @@ with its unit and meaning. Never transfer tools, metrics, responsibilities or ow
 Never invent seniority, tenure, leadership, credentials, technologies or results. No LaTeX or markup.
 Return only changed bullets, one per id. Prioritize the most relevant edits within the supplied edit limit.
 Order projects by relevance using their zero-based indices. Never turn total employment into time using a skill.
-Group and prioritize verified skills from skills and accomplishments, deduplicating exact technologies.
+Keep the original skill categories, entries and order intact. Never rewrite skill rows.
+For focus_terms select up to eight short skills or domain phrases, most important first, that appear
+verbatim in both the job and resume. Use an empty list if none match.
 For numbered raw lines, also identify section headings by line index. Edit only accomplishment lines;
 leave titles, employers, dates, education, awards and other metadata intact. All other lines are retained.
 For structured input return no heading indices. Keep original language. Never use redacted placeholders."""
@@ -48,15 +50,10 @@ class Edit(BaseModel):
     text: str
 
 
-class Group(BaseModel):
-    name: str
-    skills: list[str]
-
-
 class Proposal(BaseModel):
     summary: str
     edits: list[Edit]
-    skills: list[Group] = Field(default_factory=list)
+    focus_terms: list[str] = Field(default_factory=list)
     projects: list[int] = Field(default_factory=list)
     headings: list[int] = Field(default_factory=list)
 
@@ -151,46 +148,6 @@ def prepare(profile, jd):
     return resume, sources, data
 
 
-def group_skills(original, proposed, evidence):
-    """Use the proposed ordering without listing both a skill and its fuller source name."""
-    qualified = {}
-    rows = []
-    for item in original:
-        terms = [s.strip() for s in re.split(r",\s*(?![^()]*\))", item.get("value") or "") if s.strip()]
-        rows.append((item, terms))
-        for term in terms:
-            base = re.sub(r"\s+(?:\([^)]+\)|v?\d+(?:\.\d+)*\+?)$", "", term, flags=re.I)
-            if base != term:
-                qualified.setdefault(base.casefold(), term)
-            if re.fullmatch(r"[\w+#.-]+/[\w+#.-]+", term):
-                for part in term.split("/"):
-                    qualified.setdefault(part.casefold(), term)
-
-    groups, seen = {}, set()
-
-    def add(name, term):
-        term = qualified.get(term.casefold(), term)
-        if term.casefold() in seen:
-            return
-        seen.add(term.casefold())
-        group = groups.setdefault(name.casefold(), {"name": name, "value": ""})
-        group["value"] = ", ".join(filter(None, (group["value"], term)))
-
-    for group in proposed:
-        name = group.name.strip()
-        if not re.fullmatch(r"[\w &/,+.-]{1,50}", name) or re.search(r"(?i)certified|expert|advanced|senior", name):
-            continue
-        for term in group.skills:
-            if supported_skill(term.strip(), evidence):
-                add(name, term.strip())
-    if not groups:
-        return original
-    for item, terms in rows:
-        for term in terms:
-            add(item.get("name") or "Skills", term)
-    return list(groups.values()) + [item for item, terms in rows if not terms]
-
-
 def apply_proposal(resume, sources, data, proposal):
     accepted = {}
     restored = 0
@@ -252,14 +209,13 @@ def apply_proposal(resume, sources, data, proposal):
         resume["summary"] = proposal.summary
     elif proposal.summary:
         restored += 1
-    groups = group_skills(resume.get("skills") or [], proposal.skills, evidence)
-    if groups:
-        changed |= groups != resume.get("skills")
-        resume["skills"] = groups
+    if restored:
+        telemetry.count("originals_retained", restored)
     if not changed:
         raise HTTPException(422, "Gemini returned no supported improvements. Check your resume and job description.")
-    warnings = ["Some suggested wording could not be verified. Original details were retained."] if restored else []
-    return {"resume": resume, "warnings": warnings}
+    focus_terms = [term for term in (item.strip() for item in proposal.focus_terms[:8])
+                   if supported_skill(term, evidence) and supported_skill(term, data["job"])]
+    return {"resume": resume, "warnings": [], "focus_terms": focus_terms}
 
 
 def generate(data, redis, owner, dispatch):

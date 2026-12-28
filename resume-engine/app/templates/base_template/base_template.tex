@@ -87,7 +87,7 @@
 %-----------SUMMARY-----------
 \BLOCK{ if resume_data.summary }
 \section{Summary}
-{\small \VAR{resume_data.summary | escape_tex}}
+{\small \VAR{resume_data.summary | emphasize_tex('summary')}}
 \vspace{2pt}
 \BLOCK{ endif }
 
@@ -122,7 +122,7 @@
       \BLOCK{ if exp.descriptionPoints and exp.descriptionPoints|length > 0 }
       \resumeItemListStart
         \BLOCK{ for bullet in exp.descriptionPoints }
-        \resumeItem{\VAR{bullet | escape_tex}}
+        \resumeItem{\VAR{bullet | emphasize_tex('bullet')}}
         \BLOCK{ endfor }
       \resumeItemListEnd
       \BLOCK{ endif }
@@ -142,7 +142,7 @@
           \BLOCK{ if proj.descriptionPoints and proj.descriptionPoints|length > 0 }
           \resumeItemListStart
             \BLOCK{ for bullet in proj.descriptionPoints }
-            \resumeItem{\VAR{bullet | escape_tex}}
+            \resumeItem{\VAR{bullet | emphasize_tex('bullet')}}
             \BLOCK{ endfor }
           \resumeItemListEnd
           \BLOCK{ endif }
@@ -159,14 +159,14 @@
       \resumeSubHeadingListStart
         \BLOCK{ for item in section['items'] }
           \BLOCK{ if item.title and item.standalone }
-          \item[$\bullet$] {\small \VAR{item.title | escape_tex}}
+          \item[$\bullet$] {\small \VAR{item.title | emphasize_tex('bullet')}}
           \BLOCK{ elif item.title }
           \resumeProjectHeading
             {\textbf{\VAR{item.title | escape_tex}}\BLOCK{ if item.subtitle } $|$ \emph{\VAR{item.subtitle | escape_tex}}\BLOCK{ endif }}{\VAR{item.date | escape_tex}}
             \BLOCK{ if item.descriptionPoints and item.descriptionPoints|length > 0 }
               \resumeItemListStart
                 \BLOCK{ for point in item.descriptionPoints }
-                  \resumeItem{\VAR{point | escape_tex}}
+                  \resumeItem{\VAR{point | emphasize_tex('bullet')}}
                 \BLOCK{ endfor }
               \resumeItemListEnd
             \BLOCK{ endif }
@@ -184,7 +184,7 @@
     \item {\small
     \BLOCK{ for skill in resume_data.skills }
      \BLOCK{ if skill.name }
-     \textbf{\VAR{skill.name | escape_tex}}{: \VAR{skill.value | escape_tex}}\BLOCK{ if not loop.last } \\ \BLOCK{ endif }
+     \textbf{\VAR{skill.name | escape_tex}}{: \VAR{skill.value | emphasize_tex('skills')}}\BLOCK{ if not loop.last } \\ \BLOCK{ endif }
      \BLOCK{ endif }
     \BLOCK{ endfor }
     }
@@ -208,7 +208,7 @@
 \section{Achievements}
   \resumeItemListStart
   \BLOCK{ for ach in resume_data.achievements }
-    \BLOCK{ if ach.description }\resumeItem{\VAR{ach.description | escape_tex}}\BLOCK{ endif }
+    \BLOCK{ if ach.description }\resumeItem{\VAR{ach.description | emphasize_tex('bullet')}}\BLOCK{ endif }
   \BLOCK{ endfor }
   \resumeItemListEnd
 \BLOCK{ endif }

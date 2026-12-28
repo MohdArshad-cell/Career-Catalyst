@@ -67,7 +67,7 @@
 %-----------SUMMARY-----------
 \BLOCK{ if resume_data.summary }
 \section*{Summary}
-\small \VAR{ resume_data.summary | escape_tex }
+\small \VAR{ resume_data.summary | emphasize_tex('summary') }
 \BLOCK{ endif }
 
 %-----------EDUCATION-----------
@@ -108,7 +108,7 @@
         \resumeDescription{
             \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={$\circ$}]
                 \BLOCK{ for point in job.descriptionPoints }
-                    \item\small \VAR{ point | safe_tex }
+                    \item\small \VAR{ point | emphasize_tex('bullet') }
                 \BLOCK{ endfor }
             \end{itemize}
         }
@@ -133,7 +133,7 @@
       \resumeDescription{
           \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={$\circ$}]
             \BLOCK{ for point in proj.descriptionPoints }
-                \item\small \VAR{ point | safe_tex }
+                \item\small \VAR{ point | emphasize_tex('bullet') }
             \BLOCK{ endfor }
           \end{itemize}
       }
@@ -151,7 +151,7 @@
     \begin{itemize}[leftmargin=0pt, itemsep=4pt, label={}]
       \BLOCK{ for item in section['items'] }
         \BLOCK{ if item.title and item.standalone }
-        \item[$\bullet$] {\small \VAR{item.title | escape_tex}}
+        \item[$\bullet$] {\small \VAR{item.title | emphasize_tex('bullet')}}
         \BLOCK{ elif item.title }
         \item
         \begin{tabular*}{\textwidth}{l@{\extracolsep{\fill}}r}
@@ -162,7 +162,7 @@
         \resumeDescription{
             \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={$\circ$}]
               \BLOCK{ for point in item.descriptionPoints }
-                \item\small \VAR{ point | safe_tex }
+                \item\small \VAR{ point | emphasize_tex('bullet') }
               \BLOCK{ endfor }
             \end{itemize}
         }
@@ -180,7 +180,7 @@
 \begin{itemize}[leftmargin=0pt, itemsep=1pt, label={}]
     \BLOCK{ for skill in resume_data.skills }
         \BLOCK{ if skill.name }
-        \item \small \textbf{\VAR{ skill.name | escape_tex }}: \VAR{ skill.value | escape_tex }
+        \item \small \textbf{\VAR{ skill.name | escape_tex }}: \VAR{ skill.value | emphasize_tex('skills') }
         \BLOCK{ endif }
     \BLOCK{ endfor }
 \end{itemize}
@@ -192,7 +192,7 @@
 \begin{itemize}[leftmargin=0.2in, itemsep=0pt, label={$\circ$}]
     \BLOCK{ for ach in resume_data.achievements }
         \BLOCK{ if ach.description }
-            \item\small \VAR{ ach.description | escape_tex }
+            \item\small \VAR{ ach.description | emphasize_tex('bullet') }
         \BLOCK{ endif }
     \BLOCK{ endfor }
 \end{itemize}

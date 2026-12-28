@@ -9,19 +9,28 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from .links import destinations, valid_destination
 
 
-def render_docx(resume):
+def render_docx(resume, *, emphasis=None):
     document = Document()
     approved = []
 
-    def paragraph(text, style=None):
-        if text:
-            document.add_paragraph(text, style=style)
-            approved.append(text)
+    def paragraph(text, style=None, *, kind=None, prefix=""):
+        if not text:
+            return
+        row = document.add_paragraph(style=style)
+        if prefix:
+            row.add_run(prefix).bold = True
+        if emphasis and kind:
+            for part, bold in emphasis.runs(text, kind):
+                row.add_run(part).bold = bold
+        else:
+            row.add_run(text)
+        approved.append(prefix + text)
 
     def entry(item, fields):
-        paragraph(" | ".join(item[field] for field in fields if item.get(field)))
+        kind = "bullet" if item.get("standalone") or "description" in fields else None
+        paragraph(" | ".join(item[field] for field in fields if item.get(field)), kind=kind)
         for text in item.get("descriptionPoints") or []:
-            paragraph(text, "List Bullet")
+            paragraph(text, "List Bullet", kind="bullet")
 
     def hyperlink(uri):
         text = uri.removeprefix("mailto:")
@@ -45,7 +54,7 @@ def render_docx(resume):
         hyperlink(uri)
     if resume.get("summary"):
         paragraph("Summary", "Heading 1")
-        paragraph(resume["summary"])
+        paragraph(resume["summary"], kind="summary")
 
     for title, section, fields in (
         ("Experience", "experience", ("role", "company", "location", "startDate", "endDate")),
@@ -59,7 +68,11 @@ def render_docx(resume):
         if resume.get(section):
             paragraph(title, "Heading 1")
             for item in resume[section]:
-                entry(item, fields)
+                if section == "skills" and item.get("value"):
+                    label = item.get("name")
+                    paragraph(item["value"], kind="skills", prefix=f"{label}: " if label else "")
+                else:
+                    entry(item, fields)
 
     for section in resume.get("custom_sections") or []:
         paragraph(section["heading"], "Heading 1")
@@ -69,7 +82,7 @@ def render_docx(resume):
     for section in resume.get("source_sections") or []:
         paragraph(section["heading"], "Heading 1")
         for line in section["lines"]:
-            paragraph(line)
+            paragraph(line, kind="bullet")
 
     stream = BytesIO()
     document.save(stream)

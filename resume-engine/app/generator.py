@@ -157,6 +157,7 @@ class ResumeGenerator:
         )
         self.env.filters['escape_tex'] = escape_latex
         self.env.filters['safe_tex'] = safe_latex
+        self.env.filters['emphasize_tex'] = lambda text, kind: escape_latex(text)
         self.env.filters['safe_url'] = safe_url
         self.env.filters['email_target'] = lambda value: value
 
@@ -166,7 +167,7 @@ class ResumeGenerator:
         # Using Tectonic which must be installed in the system PATH
         self.compiler_cmd = "tectonic"
 
-    def render_preview(self, template_name: str, data: dict, *, compact=False, prewarm=False):
+    def render_preview(self, template_name: str, data: dict, *, compact=False, prewarm=False, emphasis=None):
         """Compile structured text with bounded, offline Tectonic execution."""
         escapes = {**_LATEX_ESCAPE_TABLE, **preview_symbols()}
 
@@ -177,6 +178,12 @@ class ResumeGenerator:
             escaped = r"\textbackslash{}".join(piece.translate(escapes) for piece in text.split("\\"))
             return re.sub(r"-(?=-)", "-{}", escaped)
 
+        def emphasize(text, kind):
+            if not emphasis or not isinstance(text, str):
+                return plain(text)
+            return "".join(r"\textbf{" + plain(part) + "}" if bold else plain(part)
+                           for part, bold in emphasis.runs(text, kind))
+
         def url_target(value):
             if not value:
                 return ""
@@ -185,7 +192,7 @@ class ResumeGenerator:
 
         environment = self.env.overlay(finalize=lambda value: '' if value is None else value)
         environment.filters = {**self.env.filters, "escape_tex": plain, "safe_tex": plain,
-                               "safe_url": url_target, "email_target": plain}
+                               "safe_url": url_target, "email_target": plain, "emphasize_tex": emphasize}
         template = environment.get_template(f"{template_name}/{template_name}.tex")
         source = template.render(resume_data=data)
         contact = data.get("personal_info") or {}
@@ -210,7 +217,7 @@ class ResumeGenerator:
             for section in data["source_sections"]:
                 blocks.append(r"\section*{" + plain(section["heading"]) + "}")
                 for line in section["lines"]:
-                    blocks.append(r"\noindent " + plain(line) + r"\par")
+                    blocks.append(r"\noindent " + emphasize(line, "bullet") + r"\par")
             source = source.replace(r"\end{document}", "\n".join(blocks) + "\n" + r"\end{document}")
         if compact:
             source = source.replace(

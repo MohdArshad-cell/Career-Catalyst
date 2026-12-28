@@ -10,6 +10,7 @@ from app.generator import ResumeGenerator, PreviewError
 from app.services.llm_client import get_redis_client
 from . import telemetry
 from .docx_export import render_docx
+from .emphasis import Emphasis
 from .export_checks import check_pdf
 from .generation import apply_proposal, generate, prepare, PROMPT_VERSION
 from .ingest import import_text
@@ -20,23 +21,25 @@ from .profile import get_profile
 
 def render(document, request):
     content = document["resume"]
+    emphasis = Emphasis(request.job_description, content.get("skills"), document.get("focus_terms", []))
     notes = list(document["warnings"])
     missing = content.get("missing_link_labels")
     if missing:
         notes.append("Missing URLs for " + ", ".join(missing) +
                      ". Upload the original PDF or paste the full links in your contact details.")
     if request.export_format == "docx":
-        return {"docx_base64": base64.b64encode(render_docx(content)).decode(), "warnings": notes}
+        return {"docx_base64": base64.b64encode(render_docx(content, emphasis=emphasis)).decode(), "warnings": notes}
     generator = ResumeGenerator()
     limit = PAGE_LIMIT.get(request.layout_mode)
     if request.layout_mode == "preserve":
         limit = request.original_pages
     try:
-        source, pdf = generator.render_preview(request.template_name, content)
+        source, pdf = generator.render_preview(request.template_name, content, emphasis=emphasis)
         pages, _, issues = check_pdf(pdf, content)
         if limit and pages > limit:
             try:
-                compact, smaller = generator.render_preview(request.template_name, content, compact=True)
+                compact, smaller = generator.render_preview(request.template_name, content, compact=True,
+                                                            emphasis=emphasis)
                 count, _, problems = check_pdf(smaller, content)
                 if count < pages and not problems:
                     source, pdf, pages, issues = compact, smaller, count, problems
@@ -100,7 +103,7 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
                if request.resume_id else import_text(request.resume_text))
     content_key, export_key = job_keys(owner, request, digest(profile["source"]),
-                                        profile.get("revision"), TAILOR_MODEL, PROMPT_VERSION, "3")
+                                        profile.get("revision"), TAILOR_MODEL, PROMPT_VERSION, "4")
     redis = get_redis_client()
     if redis is None:
         raise HTTPException(503, "Tailoring is temporarily unavailable. Please try again later.")
@@ -136,6 +139,13 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                 raise HTTPException(409, "Complete the original PDF export first.")
             job["lease_token"] = checkpoint["lease_token"]
             approved = checkpoint["edits"][0]
+            if "focus_terms" not in approved:
+                # Older checkpoints let the model regroup skills. Reuse their
+                # verified prose with the original rows, already inline for raw text.
+                content = approved["resume"]
+                content["skills"] = [] if content.get("source_sections") else profile["resume"].get("skills")
+                approved["warnings"] = [note for note in approved["warnings"]
+                                        if not note.startswith("Some suggested wording could not be verified.")]
         result = {**render(approved, request), "mode": "ai_verified", "job_id": job_id,
                   "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision")}
         if charge:
