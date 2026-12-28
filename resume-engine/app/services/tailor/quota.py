@@ -13,6 +13,22 @@ ADMIT = """
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local member, input, spend, day_ttl, output = ARGV[1], tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4], tonumber(ARGV[5])
+-- Each scope has five limits. Project identifiers follow the limits.
+local base = 5 + (#KEYS / 3) * 5
+local projects = #ARGV - base
+local function usage(key, field)
+  return tonumber(redis.call('HGET', key, field) or 0)
+end
+local function daily_usage(key, project)
+  local count = usage(key, 'rpd:' .. project)
+  -- Before project accounting, today's calls went to the original first key.
+  -- Keep them charged to that project even if key order changes later.
+  local original = redis.call('HGET', key, 'original_project') or ARGV[base+1]
+  if project == original then
+    count = count + math.max(0, usage(key, 'requests') - usage(key, 'assigned'))
+  end
+  return count
+end
 for i = 1, #KEYS, 3 do
   local slot = math.floor((i - 1) / 3) * 5 + 6
   local rpm, tpm, rpd, max_spend = tonumber(ARGV[slot]), tonumber(ARGV[slot+1]),
@@ -30,23 +46,42 @@ for i = 1, #KEYS, 3 do
     reserved = reserved + tonumber(string.match(attempt, ':(%d+)$'))
   end
   if reserved > tpm then return 'tpm' end
-  if tonumber(redis.call('HGET', KEYS[i+2], 'requests') or 0) >= rpd then return 'rpd' end
+  -- Optional model pools retain a single aggregate daily limit.
+  if i > 1 and i < #KEYS-2 and usage(KEYS[i+2], 'requests') >= rpd then return 'rpd' end
   if max_spend >= 0 and tonumber(redis.call('HGET', KEYS[i+2], 'spend') or 0) + spend > max_spend then
     return 'spend'
   end
 end
--- The first scope is shared across workers, owners and both Tailor endpoints.
-local sequence
+-- Select and reserve in one atomic operation. Minute, spend, token and
+-- provider cooldown checks above remain shared by all projects.
+local start = usage(KEYS[3], 'last_project_index') % projects
+local project_limit, user_limit = tonumber(ARGV[8]), tonumber(ARGV[base-2])
+local selected
+for offset = 0, projects-1 do
+  local index = (start + offset) % projects + 1
+  local project = ARGV[base+index]
+  if daily_usage(KEYS[3], project) < project_limit and
+     daily_usage(KEYS[#KEYS], project) < user_limit then
+    selected = index
+    break
+  end
+end
+if not selected then return 'rpd' end
+redis.call('HSET', KEYS[3], 'last_project_index', selected)
 for i = 1, #KEYS, 3 do
   redis.call('ZADD', KEYS[i+1], now, member .. ':' .. input)
   redis.call('PEXPIRE', KEYS[i+1], 61000)
-  local count = redis.call('HINCRBY', KEYS[i+2], 'requests', 1)
-  if i == 1 then sequence = count end
+  redis.call('HINCRBY', KEYS[i+2], 'requests', 1)
+  if i == 1 or i == #KEYS-2 then
+    redis.call('HSETNX', KEYS[i+2], 'original_project', ARGV[base+1])
+    redis.call('HINCRBY', KEYS[i+2], 'assigned', 1)
+    redis.call('HINCRBY', KEYS[i+2], 'rpd:' .. ARGV[base+selected], 1)
+  end
   redis.call('HINCRBY', KEYS[i+2], 'spend', spend)
   redis.call('HINCRBY', KEYS[i+2], 'tokens', input + output)
   redis.call('PEXPIRE', KEYS[i+2], day_ttl)
 end
-return sequence
+return selected
 """
 
 RECONCILE = """
@@ -88,7 +123,7 @@ class Reservation:
     input_tokens: int
     spend_micros: int
     output_tokens: int
-    sequence: int
+    project_index: int
 
 
 def pacific_day(now):
@@ -106,8 +141,9 @@ class ProviderBudget:
         self.shared = [("project", project_limits), *pools]
         self.user_limits = user_limits
 
-    def admit(self, owner, input_tokens, spend_micros=0, now=None, *, output_tokens=0):
-        if self.redis is None or input_tokens <= 0 or spend_micros < 0 or output_tokens < 0:
+    def admit(self, owner, input_tokens, spend_micros=0, now=None, *, output_tokens=0,
+              project_ids=("default",)):
+        if not project_ids or self.redis is None or input_tokens <= 0 or spend_micros < 0 or output_tokens < 0:
             return "unavailable", None
         day, ttl = pacific_day(now or datetime.now(timezone.utc))
         user_key = sha256(owner.encode()).hexdigest()
@@ -122,12 +158,12 @@ class ProviderBudget:
             limits.extend(limit.args())
         try:
             verdict = self.redis.eval(ADMIT, len(keys), *keys, reservation, input_tokens,
-                                     spend_micros, ttl, output_tokens, *limits)
+                                     spend_micros, ttl, output_tokens, *limits, *project_ids)
         except RedisError:
             return "unavailable", None
-        if isinstance(verdict, int) and verdict > 0:
+        if isinstance(verdict, int) and 1 <= verdict <= len(project_ids):
             return "admitted", Reservation(reservation, tuple(keys), input_tokens, spend_micros,
-                                           output_tokens, verdict)
+                                           output_tokens, verdict - 1)
         if isinstance(verdict, bytes):
             verdict = verdict.decode("ascii")
         return verdict, None

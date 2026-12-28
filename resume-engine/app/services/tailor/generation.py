@@ -1,6 +1,7 @@
 """One structured request for both parsed profiles and unfamiliar document layouts."""
 from copy import deepcopy
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 import re
@@ -24,6 +25,19 @@ from .dates import known_employment_months
 from .quota import Limits, ProviderBudget, pacific_day
 from .alignment import clarify_result, enough_value, improvement, job_weights, priorities, relevance
 from .validation import edit_reason, metrics, supported_skill, safe_summary, safe_to_replace_summary, terms, normalize_aliases
+
+
+def configured_limits():
+    return Limits(int(os.getenv("TAILOR_RPM", "5")), int(os.getenv("TAILOR_INPUT_TPM", "60000")),
+                  int(os.getenv("TAILOR_RPD", "20")))
+
+
+try:
+    telemetry.logger.info("tailor_quota model=%s distinct_keys=%d project_rpd=%d",
+                          TAILOR_MODEL if re.fullmatch(r"gemini-[a-z0-9.-]+", TAILOR_MODEL) else "custom",
+                          len(set(GOOGLE_API_KEYS)), configured_limits().rpd)
+except ValueError:
+    telemetry.logger.error("Invalid Tailor quota settings")
 
 PROMPT_VERSION = "unified-5"
 INSTRUCTIONS = """Write a polished, truthful resume in the original language for this target role.
@@ -478,13 +492,15 @@ class ProviderUnavailable(HTTPException):
 
 
 class DailyRequestLimit(HTTPException):
-    """The shared daily request budget was exhausted before dispatch."""
+    """No configured project has a daily request available before dispatch."""
 
 
 def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None,
                         retry_transient=False):
-    """Distribute admitted calls across distinct keys without multiplying limits."""
+    """Use one key per separately configured free project, never retry a provider 429."""
     keys = tuple(dict.fromkeys(GOOGLE_API_KEYS))
+    # Keep raw credentials out of Redis and logs. One distinct key per project.
+    project_ids = tuple(sha256(key.encode()).hexdigest()[:24] for key in keys)
     contents = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     schema = response_model.model_json_schema()
     estimate = len(contents.encode()) + len(instructions) + len(json.dumps(schema))
@@ -496,8 +512,10 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
         sizes = sorted((len(row.encode()) for _, row in points), reverse=True)[:data["edit_limit"]]
         output_limit = min(16384, max(1600, 750 + sum(size // 2 + 24 for size in sizes)))
     output = output_limit or min(16384, max(1600, len(contents) // 2 + 900))
-    limits = Limits(int(os.getenv("TAILOR_RPM", "5")), int(os.getenv("TAILOR_INPUT_TPM", "60000")),
-                    int(os.getenv("TAILOR_RPD", "20")))
+    try:
+        limits = configured_limits()
+    except ValueError:
+        raise HTTPException(503, "Tailoring quota settings are unavailable.") from None
     budget = ProviderBudget(redis, "tailor", limits, Limits(2, limits.input_tpm, limits.rpd))
     if estimate > limits.input_tpm:
         raise HTTPException(413, "The request exceeds the input budget. Shorten the job description or resume.")
@@ -510,7 +528,7 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
     for attempt in range(2 if retry_transient else 1):
         if attempt:
             time.sleep(1.5)
-        reason, reservation = budget.admit(owner, estimate, output_tokens=output)
+        reason, reservation = budget.admit(owner, estimate, output_tokens=output, project_ids=project_ids)
         if not reservation:
             # Log only known admission outcomes. A local refusal never reaches Gemini.
             if reason in {"rpd", "daily_tokens", "rpm", "tpm", "cooldown", "unavailable", "spend"}:
@@ -532,10 +550,10 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             if dispatch is not None and not dispatch():
                 raise HTTPException(409, "This request is already in progress.")
             telemetry.count("logical_calls")
-        # Use the atomic admission order. No extra Redis call or per-process cursor.
-        key_index = (reservation.sequence - 1) % len(keys) if len(keys) > 1 else 0
+        key_index = reservation.project_index if len(keys) > 1 else 0
         try:
             with genai.Client(api_key=keys[key_index]) as client:
+                telemetry.count(f"project_slot_{key_index + 1}")
                 telemetry.count("provider_attempts")
                 response = client.models.generate_content(model=TAILOR_MODEL, contents=contents, config=config)
             break

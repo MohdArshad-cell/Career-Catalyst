@@ -51,7 +51,7 @@ APP_DIR = BASE_DIR / "app"
 PROMPTS_DIR = APP_DIR / "prompts"
 TEMPLATES_DIR = APP_DIR / "templates"
 
-# One key and one model per request. No key rotation or fallback during tailoring.
+# Tailor reserves one project before dispatch. Use one key per distinct project.
 TAILOR_MODEL = os.getenv("TAILOR_MODEL", LLM_MODEL_LITE)
 TAILOR_REMOTE_ALLOWED = os.getenv("TAILOR_REMOTE_ALLOWED", "false").strip().lower() == "true"
 TAILOR_ATOMIC_CREDITS_ENABLED = os.getenv("TAILOR_ATOMIC_CREDITS_ENABLED", "false").strip().lower() == "true"

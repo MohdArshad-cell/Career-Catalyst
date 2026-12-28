@@ -190,7 +190,9 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
         original_id = original_id.decode("ascii")
     if original_id:
         fallback, _, original_id = original_id.rpartition(":")
-        if not request.job_id or str(request.job_id) == original_id:
+        # Old daily previews also have a job-scoped marker below. A new
+        # submission must recheck capacity, not replay a stale quota refusal.
+        if fallback != "daily" and (not request.job_id or str(request.job_id) == original_id):
             return free_export(profile, request, owner, original_id, export_key, fallback=fallback)
     if replay:
         job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
@@ -209,6 +211,14 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     else:
         payload = request.model_dump(mode="json")
         job = claim(database, owner, content_key, idempotency_key or str(uuid4()), payload)
+    if not replay and job and job["status"] == "failed" and job.get("failure_reason") == "quota":
+        # An identical idempotency key may only replay the existing free preview.
+        try:
+            marker = redis.get(f"tailor:outage:{content_key}:{job['job_id']}")
+        except RedisError:
+            raise HTTPException(503, "Could not check the previous result. Please try again later.") from None
+        if marker in ("daily", b"daily"):
+            return free_export(profile, request, owner, job["job_id"], export_key, fallback="daily")
     if not job or job["status"] in {"failed", "conflict"}:
         raise HTTPException(409, "This request could not be completed. Start a new request.")
     job_id = job["job_id"]
@@ -236,11 +246,12 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                 # new_document released the hold. Never checkpoint or debit a local result.
                 fallback, ttl = "", 1200
                 if isinstance(error, DailyRequestLimit):
-                    fallback, ttl = "daily", min(ttl, int(error.headers["Retry-After"]))
+                    fallback = "daily"
                 elif isinstance(error, ProviderUnavailable):
                     fallback, ttl = "outage", 60
                 try:
-                    redis.set(original_key, f"{fallback}:{job_id}" if fallback else job_id, ex=ttl)
+                    if fallback != "daily":
+                        redis.set(original_key, f"{fallback}:{job_id}" if fallback else job_id, ex=ttl)
                     if fallback:
                         redis.set(f"tailor:outage:{content_key}:{job_id}", fallback, ex=1200)
                 except RedisError:
