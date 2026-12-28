@@ -112,10 +112,8 @@
     border-radius: 10px;
 }
 .tailor-saved strong { color: #f1f5f9; }
-.tailor-submit { display: grid; justify-items: center; gap: 1.25rem; padding-block: .5rem; }
-.tailor-consent { display: flex; gap: .8rem; font-size: .9375rem; line-height: 1.5; cursor: pointer; }
-.tailor-consent input { flex: none; width: 18px; height: 18px; margin: .15rem 0 0; accent-color: #22d3ee; }
-.tailor-consent small { display: block; margin-top: .2rem; }
+.tailor-submit { display: grid; justify-items: center; gap: .65rem; padding-block: .5rem; }
+.tailor-submit small { max-width: 62ch; text-align: center; }
 .tailor-submit .btn-premium { width: min(100%, 20rem); min-height: 52px; border-radius: 26px; font-size: 1rem; }
 .tailor [role=alert], .tailor [role=status], .tailor-warning { text-align: center; overflow-wrap: anywhere; }
 .tailor [role=alert] { color: #fda4af; }

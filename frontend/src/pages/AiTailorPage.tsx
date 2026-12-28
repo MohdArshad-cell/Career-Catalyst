@@ -49,7 +49,6 @@ export default function AiTailorPage() {
     const [jd, setJd] = useState('');
     const [template, setTemplate] = useState('classic');
     const [layout, setLayout] = useState('preserve');
-    const [consent, setConsent] = useState(false);
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
@@ -118,7 +117,7 @@ export default function AiTailorPage() {
     const source = selected ? { resume_id: selected } : { resume_text: text };
     const payload = {
         ...source, job_description: jd, template_name: template, layout_mode: layout,
-        original_pages: pages, processing_consent: consent,
+        original_pages: pages, processing_consent: true,
     };
     const replay = { ...payload, job_id: result?.job_id, profile_version: result?.profile_version, review_only: true };
 
@@ -225,14 +224,14 @@ export default function AiTailorPage() {
                         </section>
                     </div>
                     <div className="tailor-submit">
-                        <label className="tailor-consent">
-                            <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-                            <span>I agree to send resume content and the job description to Gemini.
-                                <small>Free-tier inputs may be used to improve Google products. A new verified PDF costs 3 app credits.</small>
-                            </span>
-                        </label>
-                        <button className="btn-premium" disabled={!consent || !(selected || text.trim()) || !jd.trim()}
+                        <button className="btn-premium" disabled={!(selected || text.trim()) || !jd.trim()}
+                            aria-describedby="tailor-generation-details"
                             onClick={() => generate()}><Sparkles size={18} /> Tailor My Resume</button>
+                        <small id="tailor-generation-details">
+                            Tailoring sends your resume content and job description to Gemini.
+                            Google may use free-tier inputs to improve its products.
+                            A new verified PDF costs 3 app credits.
+                        </small>
                     </div>
                 </>}
                 {busy && <p role="status"><LoaderCircle size={18} /> {busy}</p>}
