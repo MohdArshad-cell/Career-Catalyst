@@ -477,9 +477,14 @@ class ProviderUnavailable(HTTPException):
     """Transient upstream failure, distinct from quota, billing and storage errors."""
 
 
+class DailyRequestLimit(HTTPException):
+    """The shared daily request budget was exhausted before dispatch."""
+
+
 def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None,
                         retry_transient=False):
-    """Keep one model and key, reserving shared capacity before each provider request."""
+    """Distribute admitted calls across distinct keys without multiplying limits."""
+    keys = tuple(dict.fromkeys(GOOGLE_API_KEYS))
     contents = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     schema = response_model.model_json_schema()
     estimate = len(contents.encode()) + len(instructions) + len(json.dumps(schema))
@@ -515,9 +520,10 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             if reason in {"rpd", "daily_tokens", "spend"}:
                 _, remaining_ms = pacific_day(datetime.now(timezone.utc))
                 hours, minutes = divmod((remaining_ms + 59_999) // 60_000, 60)
-                raise HTTPException(429, f"Daily tailoring limit reached. Resets in {hours}h {minutes}m. "
-                                         "No credits were charged.",
-                                    headers={"Retry-After": str((remaining_ms + 999) // 1000)})
+                limit_error = DailyRequestLimit if reason == "rpd" else HTTPException
+                raise limit_error(429, f"Daily tailoring limit reached. Resets in {hours}h {minutes}m. "
+                                       "No credits were charged.",
+                                  headers={"Retry-After": str((remaining_ms + 999) // 1000)})
             if reason in {"rpm", "tpm", "cooldown"}:
                 raise HTTPException(429, "Tailoring is temporarily rate limited. Try again in one minute. "
                                          "No credits were charged.", headers={"Retry-After": "60"})
@@ -526,8 +532,10 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             if dispatch is not None and not dispatch():
                 raise HTTPException(409, "This request is already in progress.")
             telemetry.count("logical_calls")
+        # Use the atomic admission order. No extra Redis call or per-process cursor.
+        key_index = (reservation.sequence - 1) % len(keys) if len(keys) > 1 else 0
         try:
-            with genai.Client(api_key=GOOGLE_API_KEYS[0]) as client:
+            with genai.Client(api_key=keys[key_index]) as client:
                 telemetry.count("provider_attempts")
                 response = client.models.generate_content(model=TAILOR_MODEL, contents=contents, config=config)
             break

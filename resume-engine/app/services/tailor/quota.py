@@ -35,15 +35,18 @@ for i = 1, #KEYS, 3 do
     return 'spend'
   end
 end
+-- The first scope is shared across workers, owners and both Tailor endpoints.
+local sequence
 for i = 1, #KEYS, 3 do
   redis.call('ZADD', KEYS[i+1], now, member .. ':' .. input)
   redis.call('PEXPIRE', KEYS[i+1], 61000)
-  redis.call('HINCRBY', KEYS[i+2], 'requests', 1)
+  local count = redis.call('HINCRBY', KEYS[i+2], 'requests', 1)
+  if i == 1 then sequence = count end
   redis.call('HINCRBY', KEYS[i+2], 'spend', spend)
   redis.call('HINCRBY', KEYS[i+2], 'tokens', input + output)
   redis.call('PEXPIRE', KEYS[i+2], day_ttl)
 end
-return 'admitted'
+return sequence
 """
 
 RECONCILE = """
@@ -85,6 +88,7 @@ class Reservation:
     input_tokens: int
     spend_micros: int
     output_tokens: int
+    sequence: int
 
 
 def pacific_day(now):
@@ -121,10 +125,12 @@ class ProviderBudget:
                                      spend_micros, ttl, output_tokens, *limits)
         except RedisError:
             return "unavailable", None
+        if isinstance(verdict, int) and verdict > 0:
+            return "admitted", Reservation(reservation, tuple(keys), input_tokens, spend_micros,
+                                           output_tokens, verdict)
         if isinstance(verdict, bytes):
             verdict = verdict.decode("ascii")
-        return verdict, (Reservation(reservation, tuple(keys), input_tokens, spend_micros, output_tokens)
-                         if verdict == "admitted" else None)
+        return verdict, None
 
     def reconcile(self, reservation, input_tokens, spend_micros, *, output_tokens=None, thinking_tokens=0):
         if input_tokens <= 0 or spend_micros < 0:

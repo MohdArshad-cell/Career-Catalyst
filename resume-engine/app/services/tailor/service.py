@@ -15,7 +15,7 @@ from . import telemetry
 from .docx_export import render_docx
 from .emphasis import Emphasis
 from .export_checks import check_pdf
-from .generation import (apply_proposal, generate, local_match, prepare,
+from .generation import (apply_proposal, generate, local_match, prepare, DailyRequestLimit,
                          NoImprovement, ProviderUnavailable, PROMPT_VERSION)
 from .ingest import import_text
 from .jobs import claim, digest, job_keys, save_partial, transition
@@ -129,9 +129,10 @@ def new_document(request, database, owner, job, profile, redis):
     return approved
 
 
-def free_export(profile, request, owner, job_id, export_key, *, outage=False):
+def free_export(profile, request, owner, job_id, export_key, *, fallback=""):
     """Deliver eligible wording even when the verified gains don't justify a debit."""
-    key = (owner, job_id, export_key, request.export_format)
+    # A pre-dispatch quota refusal can reuse the same job ID after reset.
+    key = (owner, job_id, export_key, request.export_format, fallback)
     hit = cached_download(key)
     if hit:
         return hit
@@ -142,7 +143,10 @@ def free_export(profile, request, owner, job_id, export_key, *, outage=False):
         message = "Locally optimized. We clarified bullets and prioritized relevant experience."
     else:
         message = "Locally optimized. We prioritized job matches and kept your original wording."
-    if outage:
+    if fallback == "daily":
+        telemetry.count("daily_limit_fallback")
+        message = "Daily AI request limit reached. " + message + " AI tailoring resets at midnight Pacific time."
+    elif fallback == "outage":
         telemetry.count("provider_fallback")
         message = "Gemini was unavailable. " + message + " You can retry AI tailoring in one minute."
     message += " No credits were charged."
@@ -185,18 +189,19 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     if isinstance(original_id, bytes):
         original_id = original_id.decode("ascii")
     if original_id:
-        outage = original_id.startswith("outage:")
-        original_id = original_id.removeprefix("outage:")
+        fallback, _, original_id = original_id.rpartition(":")
         if not request.job_id or str(request.job_id) == original_id:
-            return free_export(profile, request, owner, original_id, export_key, outage=outage)
+            return free_export(profile, request, owner, original_id, export_key, fallback=fallback)
     if replay:
         job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
         if request.job_id and (not job or job["status"] == "failed" or str(request.job_id) != job["job_id"]):
             # Keep a free preview exportable after the short provider cooldown,
             # even if an explicit new generation has since replaced the failed job.
             try:
-                if redis.get(f"tailor:outage:{content_key}:{request.job_id}"):
-                    return free_export(profile, request, owner, str(request.job_id), export_key, outage=True)
+                marker = redis.get(f"tailor:outage:{content_key}:{request.job_id}")
+                if marker:
+                    fallback = "daily" if marker in ("daily", b"daily") else "outage"
+                    return free_export(profile, request, owner, str(request.job_id), export_key, fallback=fallback)
             except RedisError:
                 raise HTTPException(503, "Could not check the previous result. Please try again later.") from None
         if not job or (request.job_id and str(request.job_id) != job["job_id"]):
@@ -227,18 +232,20 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
         if fresh:
             try:
                 approved = new_document(request, database, owner, job, profile, redis)
-            except (NoImprovement, ProviderUnavailable) as error:
+            except (NoImprovement, ProviderUnavailable, DailyRequestLimit) as error:
                 # new_document released the hold. Never checkpoint or debit a local result.
-                outage = isinstance(error, ProviderUnavailable)
+                fallback, ttl = "", 1200
+                if isinstance(error, DailyRequestLimit):
+                    fallback, ttl = "daily", min(ttl, int(error.headers["Retry-After"]))
+                elif isinstance(error, ProviderUnavailable):
+                    fallback, ttl = "outage", 60
                 try:
-                    if outage:
-                        redis.set(original_key, f"outage:{job_id}", ex=60)
-                        redis.set(f"tailor:outage:{content_key}:{job_id}", "1", ex=1200)
-                    else:
-                        redis.set(original_key, job_id, ex=1200)
+                    redis.set(original_key, f"{fallback}:{job_id}" if fallback else job_id, ex=ttl)
+                    if fallback:
+                        redis.set(f"tailor:outage:{content_key}:{job_id}", fallback, ex=1200)
                 except RedisError:
                     telemetry.count("original_cache_failed")
-                return free_export(profile, request, owner, job_id, export_key, outage=outage)
+                return free_export(profile, request, owner, job_id, export_key, fallback=fallback)
         else:
             # Recover the original verified PDF after a cold start. A normal
             # template switch only needs the smaller approved-edits checkpoint.
