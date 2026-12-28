@@ -1,5 +1,6 @@
 """One structured request for both parsed profiles and unfamiliar document layouts."""
 from copy import deepcopy
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from .ingest import flatten
 from .links import link_row
 from .text_profile import DATE_RANGE
 from .dates import known_employment_months
-from .quota import Limits, ProviderBudget
+from .quota import Limits, ProviderBudget, pacific_day
 from .validation import safe_edit, supported_skill, safe_summary, safe_to_replace_summary
 
 PROMPT_VERSION = "unified-2"
@@ -307,8 +308,20 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             time.sleep(1.5)
         reason, reservation = budget.admit(owner, estimate, output_tokens=output)
         if not reservation:
+            # Log only known admission outcomes. A local refusal never reaches Gemini.
+            if reason in {"rpd", "daily_tokens", "rpm", "tpm", "cooldown", "unavailable", "spend"}:
+                telemetry.count("quota_" + reason)
             if reason == "unavailable":
                 raise HTTPException(503, "The quota service is unavailable. Please try again later.")
+            if reason in {"rpd", "daily_tokens", "spend"}:
+                _, remaining_ms = pacific_day(datetime.now(timezone.utc))
+                hours, minutes = divmod((remaining_ms + 59_999) // 60_000, 60)
+                raise HTTPException(429, f"Daily tailoring limit reached. Resets in {hours}h {minutes}m. "
+                                         "No credits were charged.",
+                                    headers={"Retry-After": str((remaining_ms + 999) // 1000)})
+            if reason in {"rpm", "tpm", "cooldown"}:
+                raise HTTPException(429, "Tailoring is temporarily rate limited. Try again in one minute. "
+                                         "No credits were charged.", headers={"Retry-After": "60"})
             raise HTTPException(429, "The tailoring quota is in use. Please try again later.")
         if not attempt:
             if dispatch is not None and not dispatch():
@@ -323,6 +336,7 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             code = error.code if isinstance(error.code, int) else 0
             telemetry.logger.warning("tailor_provider status=%d attempt=%d", code, attempt + 1)
             if code == 429:
+                telemetry.count("provider_rate_limited")
                 try:
                     budget.suspend(60)
                 except RedisError:
