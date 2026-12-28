@@ -29,18 +29,22 @@ _downloads = OrderedDict()
 _downloads_lock = Lock()
 
 
-def cached_download(key, result=None):
+def cached_download(key, result=None, *, free_document=None):
     now = monotonic()
     with _downloads_lock:
         while _downloads and next(iter(_downloads.values()))[0] <= now:
             _downloads.popitem(last=False)
         if result is None:
             entry = _downloads.get(key)
-            if entry:
+            if entry and entry[1] is not None:
                 telemetry.count("export_cache_hits")
                 return {**entry[1], "charged_credits": 0, "cached": True}
-        elif sum(len(result.get(k, "")) for k in ("pdf_base64", "docx_base64", "latex_code")) <= 512_000:
-            _downloads[key] = (now + 600, result)
+        else:
+            if sum(len(result.get(k, "")) for k in ("pdf_base64", "docx_base64", "latex_code")) > 512_000:
+                if not free_document:
+                    return
+                result = None  # retain the smaller verified wording for other formats
+            _downloads[key] = (now + 600, result, free_document)
             _downloads.move_to_end(key)
             if len(_downloads) > 16:
                 _downloads.popitem(last=False)
@@ -49,7 +53,14 @@ def cached_download(key, result=None):
 def has_download(owner, job_id):
     with _downloads_lock:
         return any(key[:2] == (owner, job_id) and expires > monotonic()
-                   for key, (expires, _) in _downloads.items())
+                   for key, (expires, _, _) in _downloads.items())
+
+
+def cached_free_document(owner, job_id):
+    """Reuse verified wording across formats without putting resume content in Redis."""
+    with _downloads_lock:
+        return next((doc for key, (expires, _, doc) in _downloads.items()
+                     if doc and key[:2] == (owner, job_id) and expires > monotonic()), None)
 
 
 def render(document, request):
@@ -119,10 +130,8 @@ def new_document(request, database, owner, job, profile, redis):
     return approved
 
 
-def free_export(profile, request, owner, job_id, export_key, *, outage=False):
-    """Rebuild from the owner's current input only, never from rejected suggestions."""
-    if not outage and profile["warnings"]:
-        raise NoImprovement()
+def free_export(profile, request, owner, job_id, export_key, *, outage=False, partial=None):
+    """Deliver eligible wording even when the verified gains don't justify a debit."""
     key = (owner, job_id, export_key, request.export_format)
     hit = cached_download(key)
     if hit:
@@ -133,14 +142,20 @@ def free_export(profile, request, owner, job_id, export_key, *, outage=False):
                    "prioritizes job matches where possible. No credits were charged. "
                    "For an AI rewrite, go back to inputs and try again after one minute.")
         telemetry.count("provider_fallback")
+    elif partial:
+        document = partial
+        message = "We kept the verified edits and preserved the remaining details. No credits were charged."
     else:
-        document = profile
-        message = NoImprovement().detail + " This export uses your original wording."
-    result = {**render(document, request), "mode": "local_match" if outage else "original", "job_id": job_id,
+        document = local_match(profile, request.job_description, clarify=True)
+        if document["clarified"]:
+            message = "We clarified long bullets locally and prioritized job matches. No credits were charged."
+        else:
+            message = "We kept your original wording and prioritized job matches where possible. No credits were charged."
+    result = {**render(document, request), "mode": "verified_partial" if partial else "local_match", "job_id": job_id,
               "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision"),
               "charged_credits": 0, "cached": False}
     result["warnings"].insert(0, message)
-    cached_download(key, result)
+    cached_download(key, result, free_document=partial)
     return result
 
 
@@ -176,9 +191,21 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
         original_id = original_id.decode("ascii")
     if original_id:
         outage = original_id.startswith("outage:")
-        original_id = original_id.removeprefix("outage:")
+        has_partial = original_id.startswith("partial:")
+        original_id = original_id.removeprefix("outage:").removeprefix("partial:")
         if not request.job_id or str(request.job_id) == original_id:
-            return free_export(profile, request, owner, original_id, export_key, outage=outage)
+            partial = cached_free_document(owner, original_id) if has_partial else None
+            if has_partial and partial is None:
+                if replay:
+                    raise HTTPException(409, "The free preview expired. Return to inputs to generate a new one.")
+                # A duplicate may arrive before the first PDF finished verification.
+                try:
+                    if redis.exists(f"tailor:render:{original_id}"):
+                        raise HTTPException(409, "Your resume is already being prepared. Please wait.")
+                except RedisError:
+                    raise HTTPException(503, "Could not check the previous result. Please try again later.") from None
+            return free_export(profile, request, owner, original_id, export_key,
+                               outage=outage, partial=partial)
     if replay:
         job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
         if request.job_id and (not job or job["status"] == "failed" or str(request.job_id) != job["job_id"]):
@@ -224,11 +251,14 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
                     if outage:
                         redis.set(original_key, f"outage:{job_id}", ex=60)
                         redis.set(f"tailor:outage:{content_key}:{job_id}", "1", ex=1200)
+                    elif error.document:
+                        redis.set(original_key, f"partial:{job_id}", ex=600)
                     else:
                         redis.set(original_key, job_id, ex=1200)
                 except RedisError:
                     telemetry.count("original_cache_failed")
-                return free_export(profile, request, owner, job_id, export_key, outage=outage)
+                return free_export(profile, request, owner, job_id, export_key, outage=outage,
+                                   partial=None if outage else error.document)
         else:
             # Recover the original verified PDF after a cold start. A normal
             # template switch only needs the smaller approved-edits checkpoint.

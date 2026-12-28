@@ -2,7 +2,7 @@
 from collections import Counter
 import re
 
-from .validation import terms, metrics
+from .validation import NEGATION, OWNERSHIP, TEAM, edit_reason, terms, metrics
 
 WEAK = re.compile(r"^(?:[-*•▪]\s*)?(?:i\s+)?(?:was\s+)?(?:responsible for|worked on|tasked with|"
                   r"in charge of|duties included|involved in)\b", re.I)
@@ -58,6 +58,14 @@ def improvement(source, text, weights):
         return 0
     if WEAK.match(source) and not WEAK.match(text) and re.match(r"(?i)^(?:\w+ed|built|led|cut|wrote|won)\b", text):
         return 2
+    # Breaking a dense task/result chain into two complete actions improves
+    # readability even when every technical noun remains in its original order.
+    if (len(source.split()) >= 18 and ACTION_BREAK.search(text)
+            and not ACTION_BREAK.search(source) and not text.endswith("...")):
+        return 1
+    if (len(source.split()) - len(text.split()) >= 3 and len(text.split()) >= 5
+            and re.match(r"(?i)^(?:\w+ed|built|led|cut|wrote|won)\b", text)):
+        return 1
     if before == after:
         return 0
     if (metrics(source) and re.search(r"\d", text) and
@@ -65,11 +73,37 @@ def improvement(source, text, weights):
         return 2
     if sum(weights.get(w, 0) for w in set(after[:6])) > sum(weights.get(w, 0) for w in set(before[:6])):
         return 1
-    if len(source.split()) - len(text.split()) >= 3 or (
-            re.search(r"\b(?:was|were)\s+\w+ed\b", source, re.I)
+    if (re.search(r"\b(?:was|were)\s+\w+ed\b", source, re.I)
             and not re.search(r"\b(?:was|were)\s+\w+ed\b", text, re.I)):
         return 1
     return 0
+
+
+ACTION_BREAK = re.compile(r"[.!?]\s+(?:[A-Z]\w+ed|Built|Cut|Led|Wrote|Won)\s")
+RESULT_VERBS = {
+    "reducing": "reduced", "cutting": "cut", "improving": "improved", "increasing": "increased",
+    "automating": "automated", "optimizing": "optimized", "eliminating": "eliminated",
+    "monitoring": "monitored", "integrating": "integrated", "mitigating": "mitigated",
+    "ensuring": "ensured", "lifting": "lifted", "serving": "served", "enabling": "enabled",
+    "streamlining": "streamlined", "processing": "processed", "preventing": "prevented",
+}
+
+
+def clarify_result(source):
+    """Source-only fallback for long action/result sentences. Never used for billing."""
+    if (len(source.split()) < 18 or not re.match(r"^(?:[A-Z]\w+ed|Built|Wrote) ", source)
+            or any(pattern.search(source) for pattern in (NEGATION, TEAM, OWNERSHIP, ACTION_BREAK))):
+        return source
+    for split in re.finditer(r", ([a-z]+ing) ", source):
+        verb = RESULT_VERBS.get(split[1])
+        if not verb or split.start() < 40 or len(source) - split.end() < 25:
+            continue
+        tail = source[split.end():]
+        tail = re.sub(r"\band ([a-z]+ing)\b", lambda m: "and " + RESULT_VERBS.get(m[1], m[1]), tail)
+        candidate = source[:split.start()] + ". " + verb.capitalize() + " " + tail
+        if not edit_reason(source, candidate):
+            return candidate
+    return source
 
 
 def enough_value(eligible, gains, summary_gain, weights):

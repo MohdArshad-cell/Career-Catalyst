@@ -102,19 +102,19 @@ ALIASES = {
     "restful": "rest", "apis": "api", "postgres": "postgresql", "k8s": "kubernetes",
     "node.js": "nodejs", "js": "javascript", "amazon web services": "aws",
     "continuous integration": "ci", "response times": "latency", "response time": "latency",
-    "springboot": "spring boot", "percent": "%", "milliseconds": "ms",
+    "springboot": "spring boot", "llms": "llm", "percent": "%", "milliseconds": "ms",
     "millisecond": "ms", "seconds": "s", "minutes": "min", "hours": "hr",
 }
 ALIAS = re.compile(r"(?<![\w+#])(?:" + "|".join(map(re.escape, ALIASES)) + r")(?![\w+#])", re.I)
 TOKEN = re.compile(r"\.?\w+(?:[.]\w+)*(?:\+\+|#)?")
 GRAMMAR = set("a an the and or of for in at on via with by using used use through into to from as "
               "is was are were has have had that which this while including across within my i "
-              "responsible worked working successfully effectively duties included tasked".split())
+              "responsible worked working successfully effectively duties included tasked utilizing utilized".split())
 # Small equivalence classes for writing, independent of industry vocabulary.
 FORMS = {term: group[0] for group in (
     ("built", "build", "building", "developed", "developing", "development", "implemented",
      "implementing", "implementation", "created", "creating"),
-    ("reduced", "decreased", "lowered", "cut", "reducing", "decreasing", "reduction"),
+    ("reduced", "decreased", "lowered", "cut", "cutting", "reducing", "decreasing", "reduction"),
     ("increased", "raised", "increasing", "increase", "boosted"),
     ("analyzed", "analysed", "analyzing", "analysing", "analysis"),
     ("maintained", "maintaining", "maintenance"), ("prepared", "preparing", "preparation"),
@@ -126,6 +126,12 @@ FORMS = {term: group[0] for group in (
     ("optimized", "optimised", "optimizing", "optimization"),
     ("managed", "managing"), ("delivered", "delivering"), ("monitored", "monitoring"),
     ("documented", "documenting"), ("performed", "conducted"),
+    ("engineered", "engineering"), ("configured", "configuring"),
+    ("established", "establishing"), ("eliminated", "eliminating"),
+    ("lifted", "lifting"), ("improved", "improving"), ("ensured", "ensuring"),
+    ("prevented", "preventing"), ("mitigated", "mitigating"), ("served", "serving"),
+    ("sustained", "sustaining"), ("enabled", "enabling"), ("streamlined", "streamlining"),
+    ("orchestrated", "orchestrating"), ("processed", "processing"),
 ) for term in group}
 NEGATION = re.compile(r"\b(?:no|not|never|without|lack\w*|unable|except|excluding)\b", re.I)
 
@@ -149,8 +155,16 @@ def metric_reason(source, text, summary=False):
     return None
 
 
-def claim_reason(source, text):
-    if not text.strip() or UNSAFE.search(text):
+def claim_reason(source, text, *, bullet=False):
+    checked = text
+    if bullet:
+        # Only permit literal source annotations and numeric bounds. Dropping a
+        # comparison sign is also a change to the claim, even if the number matches.
+        literal = re.compile(r"(?<![\w.])@[A-Za-z_]\w*|[<>]=?\s*\d+(?:[.,]\d+)*[%\w]*")
+        if literal.findall(source) != literal.findall(text):
+            return "changed_numbers" if re.search(r"[<>]", source) else "unsafe_format"
+        checked = literal.sub("", text)
+    if not text.strip() or UNSAFE.search(checked):
         return "unsafe_format"
     if any(not supported_skill(term, source) for term in OWNERSHIP.findall(text)):
         return "ownership"
@@ -170,7 +184,7 @@ def claim_reason(source, text):
 def edit_reason(source, text):
     """Return only a fixed diagnostic code. Evidence is always the attributed bullet."""
     source, text = normalize_aliases(source), normalize_aliases(text)
-    reason = metric_reason(source, text) or claim_reason(source, text)
+    reason = metric_reason(source, text) or claim_reason(source, text, bullet=True)
     if reason:
         return reason
     if bool(TEAM.search(source)) != bool(TEAM.search(text)) or (
