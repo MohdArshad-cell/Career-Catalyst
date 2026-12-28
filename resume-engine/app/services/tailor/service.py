@@ -1,5 +1,8 @@
 """Owner-scoped single generation, checkpoint, offline render and atomic debit."""
 import base64
+from collections import OrderedDict
+from threading import Lock
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -19,6 +22,35 @@ from .layout import PAGE_LIMIT
 from .profile import get_profile
 
 
+# Keep verified downloads in this worker only. Every lookup still requires an
+# owner-checked job claim or a live render checkpoint. Never cache pending edits.
+_downloads = OrderedDict()
+_downloads_lock = Lock()
+
+
+def cached_download(key, result=None):
+    now = monotonic()
+    with _downloads_lock:
+        while _downloads and next(iter(_downloads.values()))[0] <= now:
+            _downloads.popitem(last=False)
+        if result is None:
+            entry = _downloads.get(key)
+            if entry:
+                telemetry.count("export_cache_hits")
+                return {**entry[1], "charged_credits": 0, "cached": True}
+        elif sum(len(result.get(k, "")) for k in ("pdf_base64", "docx_base64", "latex_code")) <= 512_000:
+            _downloads[key] = (now + 600, result)
+            _downloads.move_to_end(key)
+            if len(_downloads) > 16:
+                _downloads.popitem(last=False)
+
+
+def has_download(owner, job_id):
+    with _downloads_lock:
+        return any(key[:2] == (owner, job_id) and expires > monotonic()
+                   for key, (expires, _) in _downloads.items())
+
+
 def render(document, request):
     content = document["resume"]
     emphasis = Emphasis(request.job_description, content.get("skills"), document.get("focus_terms", []))
@@ -35,12 +67,11 @@ def render(document, request):
         limit = request.original_pages
     try:
         source, pdf = generator.render_preview(request.template_name, content, emphasis=emphasis)
-        pages, _, issues = check_pdf(pdf, content)
-        if limit and pages > limit:
+        pages, _, issues = telemetry.timed("verify_pdf", check_pdf, pdf, content)
+        if limit and pages > limit and (pages == limit + 1 or issues):
             try:
-                compact, smaller = generator.render_preview(request.template_name, content, compact=True,
-                                                            emphasis=emphasis)
-                count, _, problems = check_pdf(smaller, content)
+                compact, smaller = generator.compile_preview(generator.compact_source(source), single_pass=True)
+                count, _, problems = telemetry.timed("verify_pdf", check_pdf, smaller, content)
                 if count < pages and not problems:
                     source, pdf, pages, issues = compact, smaller, count, problems
             except PreviewError:
@@ -53,7 +84,8 @@ def render(document, request):
             raise HTTPException(422, "PDF verification failed. Try another template. " + issues[0])
         if limit and pages > limit:
             notes.append(f"Kept all your content on {pages} pages to maintain readable text.")
-    except PreviewError:
+    except PreviewError as error:
+        telemetry.logger.warning("tailor_compile template=%s code=%s", request.template_name, error.code)
         raise HTTPException(503, "PDF compilation failed. Try another template.") from None
     return {"latex_code": source, "pdf_base64": base64.b64encode(pdf).decode(),
             "warnings": notes, "report": {"pdf_text_check": "passed"}}
@@ -103,7 +135,7 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
                if request.resume_id else import_text(request.resume_text))
     content_key, export_key = job_keys(owner, request, digest(profile["source"]),
-                                        profile.get("revision"), TAILOR_MODEL, PROMPT_VERSION, "4")
+                                        profile.get("revision"), TAILOR_MODEL, PROMPT_VERSION, "5")
     redis = get_redis_client()
     if redis is None:
         raise HTTPException(503, "Tailoring is temporarily unavailable. Please try again later.")
@@ -117,6 +149,17 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     if not job or job["status"] in {"failed", "conflict"}:
         raise HTTPException(409, "This request could not be completed. Start a new request.")
     job_id = job["job_id"]
+    cache_key = (owner, job_id, export_key, request.export_format)
+    if job["status"] == "ready":
+        hit = cached_download(cache_key)
+        if hit:
+            # A fresh claim enforces result expiry. A replay lookup only
+            # identifies the job, so also check the approved content lease.
+            if replay:
+                checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
+                if not checkpoint or not checkpoint["edits"] or checkpoint["state"] not in {"ready", "expired"}:
+                    raise HTTPException(409, "The preview expired or is still processing. Check your request.")
+            return hit
     lock = redis.lock(f"tailor:render:{job_id}", timeout=110)
     if not lock.acquire(blocking=False):
         raise HTTPException(409, "Your resume is already being prepared. Please wait.")
@@ -126,17 +169,26 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
         if fresh:
             approved = new_document(request, database, owner, job, profile, redis)
         else:
-            if request.export_format == "pdf":
+            # Recover the original verified PDF after a cold start. A normal
+            # template switch only needs the smaller approved-edits checkpoint.
+            if (request.export_format == "pdf" and job["status"] == "ready"
+                    and (not replay or not has_download(owner, job_id))):
                 cached = rpc(database, "get_tailor_result", p_owner=owner, p_job=job_id)
                 if cached and cached.get("export_key") == export_key:
-                    return {**cached, "verified_edits": [], "charged_credits": 0, "cached": True,
-                            "job_id": job_id}
+                    result = {**cached, "verified_edits": [], "charged_credits": 0, "cached": True,
+                              "job_id": job_id}
+                    cached_download(cache_key, result)
+                    return result
             checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
             if not checkpoint or not checkpoint["edits"]:
                 raise HTTPException(409, "The preview expired or is still processing. Check your request.")
             charge = checkpoint["state"] == "dispatched"
             if charge and replay:
                 raise HTTPException(409, "Complete the original PDF export first.")
+            if not charge:
+                hit = cached_download(cache_key)
+                if hit:
+                    return hit
             job["lease_token"] = checkpoint["lease_token"]
             approved = checkpoint["edits"][0]
             if "focus_terms" not in approved:
@@ -153,6 +205,7 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
             if transition(database, owner, job, "verified_ready", verified) != "ready":
                 raise HTTPException(503, "Could not finalize the export. Please retry the same request.")
             telemetry.count("credit_delta", -3)
+        cached_download(cache_key, result)
         return {**result, "charged_credits": 3 if charge else 0, "cached": not fresh}
     finally:
         try:

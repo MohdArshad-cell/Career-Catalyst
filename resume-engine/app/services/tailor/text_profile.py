@@ -8,7 +8,8 @@ HEADINGS = {
     "experience": "experience", "work experience": "experience",
     "professional experience": "experience", "employment history": "experience",
     "education": "education", "academic background": "education",
-    "projects": "projects", "selected projects": "projects",
+    "projects": "projects", "selected projects": "projects", "technical projects": "projects",
+    "achievements": "achievements", "key achievements": "achievements",
     "certifications": "certifications", "licenses": "custom",
     "publications": "custom", "research & publications": "custom",
     "research and publications": "custom", "volunteer experience": "custom", "awards": "custom",
@@ -27,10 +28,76 @@ LOCATION = re.compile(r"(?:remote|hybrid|on[- ]site|[\w .'-]+, [\w .'-]+)", re.I
 COURSEWORK = re.compile(r"^(?:relevant\s+)?coursework\s*:\s*(?P<courses>.+)$", re.I)
 
 
+WRAP_END = re.compile(r"(?:[,;:/&(-]|\b(?:and|or|with|using|for|of|in|at|the|to|by|on|across|through|"
+                      r"including|integrating|leveraging|via|from|into|between|as|certified))$", re.I)
+SCHOOL = re.compile(r"\b(?:university|institute|college|school|polytechnic|academy)\b", re.I)
+ACTION = re.compile(r"^(?:built|created|implemented|developed|designed|delivered|integrated|managed|"
+                    r"led|improved|increased|reduced|maintained|automated|optimized|collaborated)\s", re.I)
+
+
+def unwrap_text(text):
+    """Rejoin adjacent visual lines before assigning fact offsets or numbering raw edits."""
+    rows = text.splitlines()
+    result = []
+    section = None
+    for index, raw in enumerate(rows):
+        line = raw.strip()
+        prev = result[-1].strip() if result else ""
+        following = rows[index + 1].strip() if index + 1 < len(rows) else ""
+        heading = HEADINGS.get(line.rstrip(":").casefold())
+        if heading:
+            section = heading
+        elif (section is None and line.count("|") == 1 and (BULLET.match(following) or ACTION.match(following))
+              and not EMAIL.search(line) and not PHONE.search(line) and not DATE_RANGE.search(line)):
+            section = "projects"
+            result.append("Projects")
+        elif (section and prev and line and not BULLET.match(line) and not link_row(line)
+              and not link_row(prev) and prev.rstrip(":").casefold() not in HEADINGS):
+            join = False
+            continued = (WRAP_END.search(prev[-32:]) or line[0].islower() or line[0] in ",;)%"
+                         or re.match(r"^\d+(?:[.,]\d+)?%", line))
+            if (section in {"projects", "experience"} and not BULLET.match(prev)
+                    and ("|" in prev or DATE_RANGE.fullmatch(prev)) and ACTION.match(line)
+                    and "|" not in line and not DATE_RANGE.search(line)):
+                # Some PDF extractors omit the list marker immediately after a header.
+                raw = "- " + line
+            elif section in {"experience", "projects", "custom"} and BULLET.match(prev):
+                # A date or a separate title preceding its own bullets starts a new entry.
+                role_header = (section == "experience" and (ROLE.search(line) or ROLE.search(following))
+                               and any(DATE_RANGE.fullmatch(value.strip()) for value in rows[index+1:index+3]))
+                title = (section != "experience" and (DATE_RANGE.fullmatch(following) or (
+                    not continued and not line.endswith((".", "!", "?")) and len(line.split()) <= 10
+                    and (line.istitle() or line.isupper() or BULLET.match(following))
+                    and not re.search(r"\s(?:and|or|with|using)\s", line))))
+                join = not (role_header or title or "|" in line or DATE_RANGE.fullmatch(line) or line.endswith(":"))
+            elif section == "skills":
+                join = ":" not in line and "|" not in line
+            elif section == "education":
+                if COURSEWORK.fullmatch(BULLET.sub("", prev)):
+                    join = not (DEGREE.match(line) or "|" in line or SCHOOL.search(line) or line.endswith(":"))
+                elif not DEGREE.match(line) and not DATE_RANGE.fullmatch(line):
+                    join = (prev.count("|") + line.count("|") == 2 and prev.count("|") < 2
+                            and not re.fullmatch(DATE, prev, re.I))
+            elif section in {"certifications", "achievements"}:
+                join = not line.endswith(":") and (continued or BULLET.match(prev)
+                        or (section == "achievements" and line.endswith(".") and not prev.endswith("."))
+                        or (section == "certifications" and re.fullmatch(
+                            r"(?:Associate|Professional|Practitioner|Architect|Expert|Level [\dIVX]+)", line, re.I)))
+            elif section == "summary":
+                join = not line.endswith(":") and not BULLET.match(prev)
+            if join:
+                result[-1] = prev + ("" if line.startswith((",", ";", ")")) else " ") + line
+                continue
+            if line.endswith(":") and section != "skills":
+                section = "custom"
+        result.append(raw)
+    return "\n".join(result)
+
+
 def header_lines(lines, index):
     fields = []
     previous = None
-    for fact in lines[index:index + 4]:
+    for fact in lines[index:index + 6]:
         line = fact.text.strip()
         if link_row(line):
             break
@@ -58,41 +125,37 @@ def multiline_role(fields):
         title, company = company, title
     if not ROLE.search(title) or LOCATION.fullmatch(company):
         return None
-    location = fields[3] if len(fields) == 4 and LOCATION.fullmatch(fields[3]) else None
+    location = fields[3] if len(fields) >= 4 and LOCATION.fullmatch(fields[3]) else None
     return [title, company, dates], location, 4 if location else 3
 
 
 def multiline_education(fields):
-    for count in (3, 4):
-        if len(fields) < count:
-            continue
+    for count in range(3, len(fields) + 1):
         date_text = fields[count - 1]
         dates = DATE_RANGE.fullmatch(date_text)
         if not dates and not re.fullmatch(DATE, date_text, re.I):
             continue
         metadata = fields[:count - 1]
-        degrees = [field for field in metadata if DEGREE.match(field)]
-        others = [field for field in metadata if not DEGREE.match(field)]
-        if len(degrees) != 1 or (len(others) == 2 and not LOCATION.fullmatch(others[1])):
+        location = None
+        if len(metadata) > 2 and LOCATION.fullmatch(metadata[-1]) and not DEGREE.match(metadata[-1]):
+            location = metadata.pop()
+        starts = [i for i, field in enumerate(metadata) if DEGREE.match(field)]
+        if len(starts) != 1:
             continue
-        item = {"degree": degrees[0], "institution": others[0],
+        degree = starts[0]
+        if degree:
+            institution, program = metadata[:degree], metadata[degree:]
+        else:
+            school = next((i for i in range(1, len(metadata)) if SCHOOL.search(metadata[i])), 1)
+            program, institution = metadata[:school], metadata[school:]
+        item = {"degree": " ".join(program), "institution": " ".join(institution),
                 "endYear": dates["end"] if dates else date_text}
         if dates:
             item["startYear"] = dates["start"]
-        if len(others) == 2:
-            item["location"] = others[1]
+        if location:
+            item["location"] = location
         return item, count
     return None
-
-
-def continue_bullet(current, bullet, line):
-    if bullet is None or "|" in line or ":" in line or DATE_RANGE.fullmatch(line):
-        return False
-    if current["descriptionPoints"][-1].endswith((".", "!", "?", ";")):
-        return False
-    current["descriptionPoints"][-1] += " " + line
-    bullet.text_value = current["descriptionPoints"][-1]
-    return True
 
 
 def parse_text(lines):
@@ -102,7 +165,6 @@ def parse_text(lines):
     current = None
     custom = None
     skip_until = 0
-    active_bullet = None
     link_labels = set()
     for index, fact in enumerate(lines):
         if index < skip_until:
@@ -112,13 +174,10 @@ def parse_text(lines):
             add_links(resume, urls)
             fact.kind = "contact"
             continue
-        if index and fact.start - lines[index - 1].end > 2:
-            active_bullet = None
         heading = line.rstrip(":").strip()
         kind = HEADINGS.get(heading.casefold())
         if kind or (line.endswith(":") and len(heading.split()) <= 6 and not BULLET.match(line)):
             section, current, custom = kind or "custom", None, None
-            active_bullet = None
             if section == "custom":
                 custom = {"heading": heading, "items": []}
                 resume["custom_sections"].append(custom)
@@ -182,7 +241,6 @@ def parse_text(lines):
                 fact.resume_path = f"/experience/{len(resume[section]) - 1}/role"
                 fact.text_value = parts[0]
                 fact.dates = [dates["start"], dates["end"]]
-                active_bullet = None
                 if location:
                     current["location"] = location
             elif current is not None and BULLET.match(line):
@@ -193,12 +251,8 @@ def parse_text(lines):
                     "/descriptionPoints/" + str(len(current["descriptionPoints"]))
                 )
                 current["descriptionPoints"].append(content)
-                active_bullet = fact
-            elif current is not None and continue_bullet(current, active_bullet, line):
-                continue
             else:
                 current = None
-                active_bullet = None
                 warnings.append(f"{fact.id}: Confirm employer and dates using Role | Employer | Start – End.")
             if fact.kind == "role":
                 current_parent = fact.id
@@ -206,20 +260,10 @@ def parse_text(lines):
             if current and DATE_RANGE.fullmatch(line) and not current.get("startDate"):
                 dates = DATE_RANGE.fullmatch(line)
                 current.update(startDate=dates["start"], endDate=dates["end"])
-                active_bullet = None
             elif not BULLET.match(line):
-                # A wrapped sentence can start with a name, acronym or number.
-                # Keep standalone titles and pipe-delimited headers distinct.
-                if (current and active_bullet and
-                        (line[0].islower() or line.endswith((".", "!", "?")) or
-                         re.match(r"^\d+(?:[.,]\d+)?%", line) or
-                         current["descriptionPoints"][-1].endswith((",", " and", " with", " using"))) and
-                        continue_bullet(current, active_bullet, line)):
-                    continue
                 current = {"name": content, "descriptionPoints": []}
                 if len(parts) == 2 and all(parts):
                     current["name"], current["tech_stack"] = parts
-                active_bullet = None
                 resume.setdefault("projects", []).append(current)
                 fact.kind = "project"
                 current_parent = fact.id
@@ -233,7 +277,6 @@ def parse_text(lines):
                     "/descriptionPoints/" + str(len(current["descriptionPoints"]))
                 )
                 current["descriptionPoints"].append(content)
-                active_bullet = fact
         elif section == "education":
             coursework = COURSEWORK.fullmatch(content)
             if coursework and current is not None and "coursework" not in current:
@@ -255,6 +298,10 @@ def parse_text(lines):
         elif section == "certifications":
             fact.kind = "credential"
             resume.setdefault("certifications", []).append({"name": content})
+        elif section == "achievements":
+            fact.kind = "custom"
+            fact.text_value = content
+            resume.setdefault("achievements", []).append({"description": content})
         elif section == "custom":
             if current is None and BULLET.match(line):
                 # Unheaded awards and similar list entries need a wrapping paragraph.
@@ -265,15 +312,11 @@ def parse_text(lines):
                 current["descriptionPoints"].append(content)
                 fact.kind = "custom"
                 fact.text_value = content
-                active_bullet = fact
             elif current is not None and DATE_RANGE.fullmatch(line) and "date" not in current:
                 current["date"] = line
-            elif current is not None and continue_bullet(current, active_bullet, line):
-                continue
             else:
                 current = {"title": content, "descriptionPoints": []}
                 custom["items"].append(current)
-                active_bullet = None
                 fact.kind = "custom"
     missing = [label for label in sorted(link_labels)
                if not resume["personal_info"].get("portfolio_url" if label == "portfolio" else label)]

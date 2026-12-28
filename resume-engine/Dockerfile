@@ -43,8 +43,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
     && fc-cache -f && rm -rf /var/lib/apt/lists/*
 
-# 6. Copy your application code
-COPY ./app ./app
+# Keep downloads and offline checks cached across API, prompt and parser edits.
+COPY app/templates/ ./app/templates/
+COPY app/generator.py ./app/
+COPY app/services/latex_validator.py ./app/services/
+COPY app/services/tailor/telemetry.py app/services/tailor/layout.py app/services/tailor/links.py app/services/tailor/export_checks.py app/services/tailor/pdf_health.py ./app/services/tailor/
 
 # Prewarm the exact template packages, then verify each template works offline.
 RUN tectonic --version && python -m app.services.tailor.pdf_health --prewarm
@@ -63,6 +66,7 @@ ENV COVER_LETTER_OFFLINE=true
 
 # Exercise the same cache and permissions used by request workers.
 RUN --network=none python -m app.services.tailor.pdf_health
+COPY --chown=appuser:appuser ./app ./app
 
 # 9. Command to run your application
 CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"

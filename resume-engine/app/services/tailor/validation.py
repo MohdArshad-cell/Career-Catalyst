@@ -59,16 +59,31 @@ def metrics(text):
 
 
 
-UNSAFE = re.compile(r"[\r\n\\{}<>]|\*\*|\[private\]|https?://|@", re.I)
+UNSAFE = re.compile(r"[\x00-\x1f\ud800-\udfff\\{}<>]|\*\*|\[private\]|https?://|@", re.I)
 OWNERSHIP = re.compile(r"\b(lead|led|managed|owned|directed|spearheaded|supervised|headed|oversaw|independently|solely)\b", re.I)
 TEAM = re.compile(r"\b(assisted|supported|helped|contributed|collaborat\w+|partnered|team|jointly|co-developed)\b", re.I)
-CREDENTIAL = re.compile(r"\b(certified|licensed|phd|master['\u2019]?s|bachelor['\u2019]?s|principal|senior|director|chief|executive)\b", re.I)
+CREDENTIAL = re.compile(r"\b(certified|licensed|phd|master['\u2019]?s|bachelor['\u2019]?s|principal|senior|director|chief|executive|expert|enterprise|production|patent\w*)\b", re.I)
 SPECIALIZED = re.compile(r"(?<![\w+#])(?:[A-Z]{2,}[a-z]*|[A-Za-z]+[A-Z]\w*|[A-Za-z]+\.[A-Za-z]+|[A-Za-z]+[+#]+|[A-Za-z]+\d+)(?![\w+#])")
 # Additional high-risk terms supplement detection of names from any domain.
 TOOLS = re.compile(r"\b(?:python|java|golang|rust|react|kubernetes|docker|terraform|angular|kotlin|swift|"
                    r"tableau|excel|salesforce|sap|oracle|postgresql|mysql|spring boot|redis|figma|linux|azure|"
                    r"spark|django|flask|jenkins|kafka|git|pandas|pytorch|snowflake|databricks|revit|autocad|"
-                   r"micrometer|groq|gemini)\b", re.I)
+                   r"micrometer|groq|gemini|aws|gcp|mongodb|sqlite|nodejs|typescript|javascript|"
+                   r"fastapi|supabase|graphql|elasticsearch|flutter|php|scala|ruby|sql|html|css)\b", re.I)
+
+# A related technology alone cannot substantiate a new responsibility or outcome.
+CLAIMS = tuple(re.compile(r"\b(?:" + pattern + r")\b", re.I) for pattern in (
+    r"mentor\w*|coach\w*|train(?:ed|ing)",
+    r"hir(?:e|ed|ing)|recruit\w*",
+    r"deploy\w*|releas\w*|launch\w*|ship(?:ped|ping)|roll(?:ed)? out",
+    r"architect\w*|design\w*",
+    r"migrat\w*|transitioned",
+    r"automat\w*",
+    r"award\w*|won|winner",
+    r"at scale",
+    r"promot(?:ed|ion)",
+    r"employed|worked at|joined",
+))
 
 
 def supported_skill(term, evidence):
@@ -84,7 +99,14 @@ def supported_skill(term, evidence):
 def grounded(source, text):
     if not text.strip() or UNSAFE.search(text):
         return False
-    if OWNERSHIP.search(text) and not OWNERSHIP.search(source):
+    if any(not supported_skill(term, source) for term in OWNERSHIP.findall(text)):
+        return False
+    if any(pattern.search(text) and not pattern.search(source) for pattern in CLAIMS):
+        return False
+    if TEAM.search(text) and not TEAM.search(source):
+        return False
+    if (DECREASE.search(text) and not DECREASE.search(source)) or (
+            INCREASE.search(text) and not INCREASE.search(source)):
         return False
     names = set(SPECIALIZED.findall(text) + TOOLS.findall(text) + CREDENTIAL.findall(text))
     names.update(re.findall(r"(?<![.!?])\s([A-Z][a-z]{2,})\b", text))

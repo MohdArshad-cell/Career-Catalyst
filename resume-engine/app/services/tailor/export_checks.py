@@ -40,10 +40,12 @@ def check_pdf(pdf, resume):
             issues.append("A contact or source link is missing or changed.")
         segments = []
         for page in document:
-            segments.append(page.get_text())
-            # Extraction can return spans that extend beyond a visible page.
-            text_objects = page.get_text("dict", clip=pymupdf.INFINITE_RECT(), flags=pymupdf.TEXTFLAGS_TEXT)
-            if any(not (page.rect + (-2, -2, 2, 2)).contains(pymupdf.Rect(span["bbox"]))
+            # Decode the glyphs once, retaining out-of-bounds spans for the clipping check.
+            text_page = page.get_textpage(clip=pymupdf.INFINITE_RECT(), flags=pymupdf.TEXTFLAGS_TEXT)
+            segments.append(text_page.extractText())
+            text_objects = text_page.extractDICT()
+            bounds = page.rect + (-2, -2, 2, 2)
+            if any(not bounds.contains(span["bbox"])
                    for block in text_objects["blocks"] if block["type"] == 0
                    for line in block["lines"] for span in line["spans"] if span["text"].strip()):
                 issues.append(f"Page {page.number + 1}: Check text near the page boundary.")

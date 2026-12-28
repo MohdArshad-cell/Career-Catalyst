@@ -11,7 +11,9 @@ from pathlib import Path
 from threading import BoundedSemaphore
 from urllib.parse import urlsplit
 from app.services.tailor.links import web_target, valid_destination, destinations
-from jinja2 import Environment, FileSystemLoader
+from functools import lru_cache
+from jinja2 import Environment, FileSystemLoader, pass_context
+from app.services.tailor.layout import CAPACITY
 
 from app.services.latex_validator import validate_and_fix_latex
 
@@ -139,6 +141,39 @@ def compiler_timeout():
         return 10
 
 
+@lru_cache(maxsize=4)
+def preview_environment(template_dir):
+    """Cache Jinja templates only. Candidate data and emphasis stay in the render context."""
+    escapes = {**_LATEX_ESCAPE_TABLE, **preview_symbols()}
+
+    def plain(text):
+        if not isinstance(text, str):
+            return text
+        # Prevent TeX from merging literal hyphens (e.g. CLI flags) into dash glyphs.
+        escaped = r"\textbackslash{}".join(piece.translate(escapes) for piece in text.split("\\"))
+        return re.sub(r"-(?=-)", "-{}", escaped)
+
+    @pass_context
+    def emphasize(context, text, kind):
+        emphasis = context.get('emphasis')
+        if not emphasis or not isinstance(text, str):
+            return plain(text)
+        return "".join(r"\textbf{" + plain(part) + "}" if bold else plain(part)
+                       for part, bold in emphasis.runs(text, kind))
+
+    def url_target(value):
+        if not value:
+            return ""
+        url = value if value.startswith("mailto:") and valid_destination(value) else web_target(value)
+        return url.replace("%", r"\%").replace("#", r"\#").replace("&", r"\&")
+
+    environment = ResumeGenerator(template_dir).env
+    environment.finalize = lambda value: '' if value is None else value
+    environment.filters.update(escape_tex=plain, safe_tex=plain, safe_url=url_target,
+                               email_target=plain, emphasize_tex=emphasize)
+    return environment
+
+
 class ResumeGenerator:
     def __init__(self, template_dir=None):
         if template_dir is None:
@@ -169,32 +204,11 @@ class ResumeGenerator:
 
     def render_preview(self, template_name: str, data: dict, *, compact=False, prewarm=False, emphasis=None):
         """Compile structured text with bounded, offline Tectonic execution."""
-        escapes = {**_LATEX_ESCAPE_TABLE, **preview_symbols()}
-
-        def plain(text):
-            if not isinstance(text, str):
-                return text
-            # Prevent TeX from merging literal hyphens (e.g. CLI flags) into dash glyphs.
-            escaped = r"\textbackslash{}".join(piece.translate(escapes) for piece in text.split("\\"))
-            return re.sub(r"-(?=-)", "-{}", escaped)
-
-        def emphasize(text, kind):
-            if not emphasis or not isinstance(text, str):
-                return plain(text)
-            return "".join(r"\textbf{" + plain(part) + "}" if bold else plain(part)
-                           for part, bold in emphasis.runs(text, kind))
-
-        def url_target(value):
-            if not value:
-                return ""
-            url = value if value.startswith("mailto:") and valid_destination(value) else web_target(value)
-            return url.replace("%", r"\%").replace("#", r"\#").replace("&", r"\&")
-
-        environment = self.env.overlay(finalize=lambda value: '' if value is None else value)
-        environment.filters = {**self.env.filters, "escape_tex": plain, "safe_tex": plain,
-                               "safe_url": url_target, "email_target": plain, "emphasize_tex": emphasize}
+        environment = preview_environment(self.template_dir)
+        plain = environment.filters["escape_tex"]
+        url_target = environment.filters["safe_url"]
         template = environment.get_template(f"{template_name}/{template_name}.tex")
-        source = template.render(resume_data=data)
+        source = template.render(resume_data=data, emphasis=emphasis)
         contact = data.get("personal_info") or {}
         values = []
         links = data.get("extra_links", [])
@@ -217,24 +231,33 @@ class ResumeGenerator:
             for section in data["source_sections"]:
                 blocks.append(r"\section*{" + plain(section["heading"]) + "}")
                 for line in section["lines"]:
-                    blocks.append(r"\noindent " + emphasize(line, "bullet") + r"\par")
+                    formatted = environment.filters["emphasize_tex"]({"emphasis": emphasis}, line, "bullet")
+                    blocks.append(r"\noindent " + formatted + r"\par")
             source = source.replace(r"\end{document}", "\n".join(blocks) + "\n" + r"\end{document}")
+        single_pass = template_name in CAPACITY
+        if single_pass and r"\section{" in source:
+            # Hyperref normally reads outlines from the previous run's .out file.
+            source = source.replace(r"\begin{document}", "\\usepackage{bookmark}\n\\begin{document}", 1)
         if compact:
-            source = source.replace(
-                r"\begin{document}", r"\begin{document}" + "\n" + r"\setlength{\parskip}{0pt}"
-                + "\n" + r"\setlist{itemsep=0pt,topsep=2pt}", 1
-            )
-        return self.compile_preview(source, prewarm)
+            source = self.compact_source(source)
+        return self.compile_preview(source, prewarm, single_pass=single_pass)
 
-    def compile_preview(self, source, prewarm=False):
+    @staticmethod
+    def compact_source(source):
+        return source.replace(
+            r"\begin{document}", r"\begin{document}" + "\n" + r"\setlength{\parskip}{0pt}"
+            + "\n" + r"\setlist{itemsep=0pt,topsep=2pt}", 1
+        )
+
+    def compile_preview(self, source, prewarm=False, *, single_pass=False):
         if not PREVIEW_COMPILERS.acquire(timeout=2):
             raise PreviewError("compiler_busy")
         try:
-            return self._compile_preview(source, prewarm)
+            return self._compile_preview(source, prewarm, single_pass)
         finally:
             PREVIEW_COMPILERS.release()
 
-    def _compile_preview(self, source, prewarm):
+    def _compile_preview(self, source, prewarm, single_pass):
         if not shutil.which(self.compiler_cmd):
             raise PreviewError("compiler_unavailable")
         with tempfile.TemporaryDirectory(prefix="tailor-preview-") as directory:
@@ -242,6 +265,8 @@ class ResumeGenerator:
             (path / "resume.tex").write_text(source, encoding="utf-8")
             telemetry.count("renders")
             command = [self.compiler_cmd, "--untrusted"]
+            if single_pass:
+                command.extend(["--reruns", "0"])
             if not prewarm:
                 command.append("--only-cached")
             try:

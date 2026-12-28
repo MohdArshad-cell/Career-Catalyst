@@ -8,12 +8,12 @@ import pymupdf
 from pydantic import AliasChoices, BaseModel, ValidationError
 from app.models import ResumeData
 from .contracts import SourceFact
-from .text_profile import parse_text
+from .text_profile import parse_text, unwrap_text
 from .links import normalize_legacy_links, pdf_destinations, with_link_row
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "10"
+PARSER_VERSION = "11"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$€£₹]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
@@ -120,7 +120,7 @@ def import_text(text):
         if personal and not personal["fullName"]:
             personal["fullName"] = personal["name"]
     else:
-        source = normalize_legacy_links(text)
+        source = unwrap_text(normalize_legacy_links(text))
         facts = [SourceFact(id=f"line.{index}", text=line.group(), source_path="text",
                             start=line.start(), end=line.end())
                  for index, line in enumerate(re.finditer(r"[^\r\n]+", source)) if line.group().strip()]
