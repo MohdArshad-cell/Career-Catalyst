@@ -65,10 +65,15 @@ def unwrap_text(text):
                 # A date or a separate title preceding its own bullets starts a new entry.
                 role_header = (section == "experience" and (ROLE.search(line) or ROLE.search(following))
                                and any(DATE_RANGE.fullmatch(value.strip()) for value in rows[index+1:index+3]))
+                # A conjunction is common both in titles and wrapped lists. A
+                # completed sentence and a new list are stronger title evidence.
+                words = [w for w in line.split() if w not in {"and", "or", "for", "of", "the", "with"}]
+                title_case = len(words) >= 2 and all(w[0].isupper() for w in words)
+                new_list = BULLET.match(following) and (prev.endswith((".", "!", "?")) or title_case)
                 title = (section != "experience" and (DATE_RANGE.fullmatch(following) or (
                     not continued and not line.endswith((".", "!", "?")) and len(line.split()) <= 10
-                    and (line.istitle() or line.isupper() or BULLET.match(following))
-                    and not re.search(r"\s(?:and|or|with|using)\s", line))))
+                    and (new_list or (not re.search(r"\s(?:and|or|with|using)\s", line)
+                                      and (line.istitle() or line.isupper() or BULLET.match(following)))))))
                 join = not (role_header or title or "|" in line or DATE_RANGE.fullmatch(line) or line.endswith(":"))
             elif section == "skills":
                 join = ":" not in line and "|" not in line

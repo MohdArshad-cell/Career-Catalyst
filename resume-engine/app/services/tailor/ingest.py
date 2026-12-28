@@ -13,7 +13,7 @@ from .links import normalize_legacy_links, pdf_destinations, with_link_row
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "11"
+PARSER_VERSION = "12"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$€£₹]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)
@@ -216,6 +216,7 @@ def import_file(filename, data, *, advanced=False, ocr=False):
                 blocks.append({"page": page.number + 1, "box": [x0, y0, x1, y1], "text": content})
         repeated = set()
         visible_blocks = []
+        previous = None
         for block in blocks:
             page = doc[block["page"] - 1]
             _, top, _, bottom = block["box"]
@@ -227,7 +228,14 @@ def import_file(filename, data, *, advanced=False, ocr=False):
                 repeated.add(marker)
             block["repeated_header_or_footer"] = ignored
             if not ignored:
-                visible_blocks.append(block["text"])
+                # Preserve real paragraph gaps at the same or an outer indent.
+                # A trailing newline in a PDF block alone is not a blank line.
+                if (previous and previous["page"] == block["page"]
+                        and top - previous["box"][3] > 5
+                        and block["box"][0] <= previous["box"][0] + 1):
+                    visible_blocks.append("")
+                visible_blocks.append(block["text"].rstrip("\r\n"))
+                previous = block
         text = "\n".join(visible_blocks)
         # The UI and Vault store only "source". Preserve URI annotations even
         # when the visible PDF contains just "LinkedIn" or a project label.

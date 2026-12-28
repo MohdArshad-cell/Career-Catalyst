@@ -15,7 +15,7 @@ from . import telemetry
 from .docx_export import render_docx
 from .emphasis import Emphasis
 from .export_checks import check_pdf
-from .generation import apply_proposal, generate, prepare, PROMPT_VERSION
+from .generation import apply_proposal, generate, prepare, NoImprovement, PROMPT_VERSION
 from .ingest import import_text
 from .jobs import claim, digest, job_keys, transition
 from .layout import PAGE_LIMIT
@@ -118,6 +118,22 @@ def new_document(request, database, owner, job, profile, redis):
     return approved
 
 
+def original_export(profile, request, owner, job_id, export_key):
+    """Rebuild from the owner's current input only, never from rejected suggestions."""
+    if profile["warnings"]:
+        raise NoImprovement()
+    key = (owner, job_id, export_key, request.export_format)
+    hit = cached_download(key)
+    if hit:
+        return hit
+    result = {**render(profile, request), "mode": "original", "job_id": job_id,
+              "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision"),
+              "charged_credits": 0, "cached": False}
+    result["warnings"].insert(0, NoImprovement().detail + " This export uses your original wording.")
+    cached_download(key, result)
+    return result
+
+
 def run_tailoring_request(request, database, owner, idempotency_key=None):
     if request.local_only:
         # Older clients explicitly prohibit remote processing.
@@ -139,6 +155,17 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     redis = get_redis_client()
     if redis is None:
         raise HTTPException(503, "Tailoring is temporarily unavailable. Please try again later.")
+    # A no-change job releases its hold and has no billable checkpoint. Remember
+    # just its ID for the export window so repeats cannot spend another request.
+    original_key = f"tailor:original:{content_key}"
+    try:
+        original_id = redis.get(original_key)
+    except RedisError:
+        raise HTTPException(503, "Could not check the previous result. Please try again later.") from None
+    if isinstance(original_id, bytes):
+        original_id = original_id.decode("ascii")
+    if original_id and (not request.job_id or str(request.job_id) == original_id):
+        return original_export(profile, request, owner, original_id, export_key)
     if replay:
         job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
         if not job or (request.job_id and str(request.job_id) != job["job_id"]):
@@ -167,7 +194,14 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
         fresh = job["status"] == "claimed" and not replay
         charge = fresh
         if fresh:
-            approved = new_document(request, database, owner, job, profile, redis)
+            try:
+                approved = new_document(request, database, owner, job, profile, redis)
+            except NoImprovement:
+                try:
+                    redis.set(original_key, job_id, ex=1200)
+                except RedisError:
+                    telemetry.count("original_cache_failed")
+                return original_export(profile, request, owner, job_id, export_key)
         else:
             # Recover the original verified PDF after a cold start. A normal
             # template switch only needs the smaller approved-edits checkpoint.
