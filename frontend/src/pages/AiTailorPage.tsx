@@ -47,7 +47,7 @@ export default function AiTailorPage() {
     const [text, setText] = useState('');
     const [pages, setPages] = useState<number>();
     const [jd, setJd] = useState('');
-    const [template, setTemplate] = useState('one_column');
+    const [template, setTemplate] = useState('classic');
     const [layout, setLayout] = useState('preserve');
     const [consent, setConsent] = useState(false);
     const [busy, setBusy] = useState('');
