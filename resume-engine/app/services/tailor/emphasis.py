@@ -1,6 +1,7 @@
 """Choose short spans of approved text for consistent PDF and Word emphasis."""
 import re
 
+from .alignment import related_examples
 from .validation import SPECIALIZED, TOOLS, supported_skill
 
 
@@ -27,12 +28,14 @@ class Emphasis:
         for item in skills or []:
             candidates.extend(SPECIALIZED.findall(item.get("value") or ""))
         self.priority = {}
+        related = related_examples(job)
         for term in list(dict.fromkeys(candidates))[:256]:
             if len(self.priority) >= 64:
                 break
             if term.casefold() in {"and", "the", "it", "in", "with", "on", "to", "for", "or", "as", "of"}:
                 continue
-            if 2 <= len(term) <= 48 and not term.isnumeric() and supported_skill(term, job):
+            if (2 <= len(term) <= 48 and not term.isnumeric()
+                    and (supported_skill(term, job) or term.casefold() in related)):
                 self.priority.setdefault(term.casefold(), len(self.priority))
         terms = sorted(self.priority, key=len, reverse=True)
         self.pattern = (re.compile(r"(?<![\w+#])(?:" + "|".join(map(re.escape, terms)) + r")(?![\w+#])", re.I)

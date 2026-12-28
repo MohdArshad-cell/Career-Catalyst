@@ -2,7 +2,8 @@
 from collections import Counter
 import re
 
-from .validation import NEGATION, OWNERSHIP, TEAM, edit_reason, terms, metrics
+from .validation import (NEGATION, OWNERSHIP, TEAM, edit_reason, metrics, normalize_aliases,
+                         professional_terms, terms, versions)
 
 WEAK = re.compile(r"^(?:[-*•▪]\s*)?(?:i\s+)?(?:was\s+)?(?:responsible for|worked on|tasked with|"
                   r"in charge of|duties included|involved in)\b", re.I)
@@ -10,6 +11,29 @@ JOBS = re.compile(r"\b(?:must|required|mandatory|essential|minimum|responsibilit
 PREFERRED = re.compile(r"\b(?:preferred|optional|bonus|nice to have|plus)\b", re.I)
 STOP = set("job candidate role work team working years year experience ability strong knowledge skills "
            "required requirements responsibilities must preferred degree looking will you our".split())
+
+# Directional relevance only: an explicit example can match a broad requirement.
+# Neither these associations nor the JD ever enter the factual validator.
+EXAMPLES = {
+    "relational database": ("mysql", "postgresql", "sqlite", "mariadb", "sql server"),
+    "data visualization": ("tableau", "power bi", "matplotlib"),
+    "machine learning": ("scikit-learn", "pytorch", "tensorflow"),
+    "data pipelines": ("airflow", "dbt", "spark"),
+    "computer aided design": ("solidworks", "autocad", "catia"),
+    "circuit simulation": ("spice", "ltspice", "pspice"),
+    "patient monitoring": ("vital signs", "vitals", "telemetry"),
+    "financial reporting": ("balance sheets", "income statements", "cash flow"),
+    "digital marketing": ("seo", "email campaigns", "paid search"),
+    "project scheduling": ("primavera", "ms project", "critical path"),
+    "requirements analysis": ("user stories", "acceptance criteria", "requirements gathering"),
+    "people management": ("supervised", "coached", "mentored"),
+}
+
+
+def related_examples(job):
+    normalized = job.casefold().replace("-", " ")
+    return {example for category, examples in EXAMPLES.items() if category in normalized
+            for example in examples}
 
 
 def job_weights(job):
@@ -28,17 +52,45 @@ def job_weights(job):
         for word in terms(line):
             if word not in STOP and not word.isdigit():
                 weights[word] += weight
+        for tool, version in versions(normalize_aliases(line)):
+            weights[f"{tool} {version}"] += weight + 2
+    for example in sorted(related_examples(job)):
+        weights.setdefault(example, 2)
     return {word: min(value, 8) for word, value in weights.items()}
 
 
 def relevance(text, weights):
-    return sum(weights.get(term, 0) for term in set(terms(text)))
+    tokens = set(terms(text))
+    normalized = normalize_aliases(text).casefold()
+    for tool, version in versions(normalized):
+        versioned = f"{tool} {version}"
+        if versioned in weights:
+            tokens.add(versioned)
+        elif any(k.startswith(tool + " ") and k[-1].isdigit() for k in weights):
+            tokens.discard(tool)
+    tokens.update(k for k in weights if (" " in k or "-" in k) and not k[-1].isdigit()
+                  and k in normalized)
+    return sum(weights.get(term, 0) for term in tokens)
 
 
 def priorities(data, sources, evidence):
     """Pass only indices and supported terms. Missing requirements are never resume facts."""
     weights = job_weights(data["job"])
     available = set(terms(evidence))
+    normalized = normalize_aliases(evidence).casefold()
+    available.update(f"{name} {version}" for name, version in versions(normalized))
+    examples = related_examples(data["job"])
+    available.update(example for example in examples if example in normalized)
+    satisfied = set()
+    for line in data["job"].splitlines():
+        if re.search(r"\bor\b", line, re.I):
+            options = {f"{name} {version}" for name, version in versions(normalize_aliases(line))}
+            if options & available:
+                satisfied.update(options)
+    for category, members in EXAMPLES.items():
+        if set(members) & examples & available:
+            satisfied.update(terms(category))
+            satisfied.update(terms(category + "s"))
     ranked = sorted(weights, key=weights.get, reverse=True)
     scores = []
     for i, source in enumerate(sources):
@@ -46,14 +98,15 @@ def priorities(data, sources, evidence):
         if score:
             scores.append((i, score + 2 * bool(metrics(source)) + 2 * bool(WEAK.search(source))))
     scores.sort(key=lambda pair: -pair[1])
+    accounted = available | examples | satisfied
     return {"priority_ids": [i for i, _ in scores[:min(16, data["edit_limit"])]],
             "matched": [word for word in ranked if word in available][:10],
-            "unsupported": [word for word in ranked if word not in available][:6]}
+            "unsupported": [word for word in ranked if word not in accounted][:6]}
 
 
 def improvement(source, text, weights):
     """Score evidence visibility and clarity, excluding synonyms and cosmetics."""
-    before, after = terms(source), terms(text)
+    before, after = professional_terms(source), professional_terms(text)
     if not after:
         return 0
     if WEAK.match(source) and not WEAK.match(text) and re.match(r"(?i)^(?:\w+ed|built|led|cut|wrote|won)\b", text):
@@ -80,6 +133,14 @@ def improvement(source, text, weights):
 
 
 ACTION_BREAK = re.compile(r"[.!?]\s+(?:[A-Z]\w+ed|Built|Cut|Led|Wrote|Won)\s")
+DIRECT = {
+    "developing": "Developed", "building": "Built", "testing": "Tested",
+    "preparing": "Prepared", "analyzing": "Analyzed", "designing": "Designed",
+    "reviewing": "Reviewed", "coordinating": "Coordinated", "maintaining": "Maintained",
+    "documenting": "Documented", "monitoring": "Monitored", "integrating": "Integrated",
+    "implementing": "Implemented", "inspecting": "Inspected", "managing": "Managed",
+    "reconciling": "Reconciled", "tracking": "Tracked", "validating": "Validated",
+}
 RESULT_VERBS = {
     "reducing": "reduced", "cutting": "cut", "improving": "improved", "increasing": "increased",
     "automating": "automated", "optimizing": "optimized", "eliminating": "eliminated",
@@ -91,6 +152,13 @@ RESULT_VERBS = {
 
 def clarify_result(source):
     """Source-only fallback for long action/result sentences. Never used for billing."""
+    start = re.match(r"(?i)^(?:I was |was )?(?:responsible for|duties included) (\w+ing) ", source)
+    if start and start[1].casefold() in DIRECT and not NEGATION.search(source):
+        tail = source[start.end():]
+        if not re.search(r"\b(?:and|or)\s+(?!spring\b)\w+ing\b", tail, re.I):
+            candidate = DIRECT[start[1].casefold()] + " " + tail
+            if not edit_reason(source, candidate):
+                return candidate
     if (len(source.split()) < 18 or not re.match(r"^(?:[A-Z]\w+ed|Built|Wrote) ", source)
             or any(pattern.search(source) for pattern in (NEGATION, TEAM, OWNERSHIP, ACTION_BREAK))):
         return source

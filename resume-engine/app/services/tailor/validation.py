@@ -113,24 +113,32 @@ GRAMMAR = set("a an the and or of for in at on via with by using used use throug
 # Small equivalence classes for writing, independent of industry vocabulary.
 FORMS = {term: group[0] for group in (
     ("built", "build", "building", "developed", "developing", "development", "implemented",
-     "implementing", "implementation", "created", "creating"),
+     "implement", "implementing", "implementation", "created", "creating", "engineered"),
     ("reduced", "decreased", "lowered", "cut", "cutting", "reducing", "decreasing", "reduction"),
     ("increased", "raised", "increasing", "increase", "boosted"),
     ("analyzed", "analysed", "analyzing", "analysing", "analysis"),
     ("maintained", "maintaining", "maintenance"), ("prepared", "preparing", "preparation"),
-    ("designed", "designing", "design"), ("integrated", "integrating", "integration"),
-    ("automated", "automating", "automation"), ("reviewed", "reviewing", "review"),
+    ("designed", "designing", "design"), ("integrated", "integrating", "integration", "integrate"),
+    ("automated", "automating", "automation"), ("reviewed", "reviewing", "review", "reviews"),
     ("coordinated", "coordinating", "coordination"), ("tested", "testing"),
     ("supported", "assisted", "helped"), ("collaborated", "partnered"),
     ("contributed", "participated"), ("wrote", "writing", "authored"),
     ("optimized", "optimised", "optimizing", "optimization"),
     ("managed", "managing"), ("delivered", "delivering"), ("monitored", "monitoring"),
     ("documented", "documenting"), ("performed", "conducted"),
-    ("engineered", "engineering"), ("configured", "configuring"),
+    ("configured", "configuring"),
     ("established", "establishing"), ("eliminated", "eliminating"),
     ("lifted", "lifting"), ("improved", "improving"), ("ensured", "ensuring"),
     ("prevented", "preventing"), ("mitigated", "mitigating"), ("served", "serving"),
     ("sustained", "sustaining"), ("enabled", "enabling"), ("streamlined", "streamlining"),
+    ("service", "services"), ("pump", "pumps"), ("inspected", "inspecting", "inspection", "inspections"),
+    ("migrated", "migrating", "migration"),
+    ("validated", "validating", "validation"), ("reconciled", "reconciling", "reconciliation"),
+    ("evaluated", "evaluating", "evaluation"), ("facilitated", "facilitating"),
+    ("tracked", "tracking"), ("forecast", "forecasting", "forecasted"),
+    ("gathered", "gathering", "collected", "collecting"), ("planned", "planning"),
+    ("organized", "organizing", "organised"),
+    ("led", "leading"), ("resolved", "resolving"), ("diagnosed", "diagnosing"),
     ("orchestrated", "orchestrating"), ("processed", "processing"),
 ) for term in group}
 NEGATION = re.compile(r"\b(?:no|not|never|without|lack\w*|unable|except|excluding)\b", re.I)
@@ -181,6 +189,149 @@ def claim_reason(source, text, *, bullet=False):
     return None
 
 
+# Analyze independent predicates rather than pooling facts across a whole bullet.
+# Only presentation phrases and established equivalents are interchangeable.
+STYLE = re.compile(
+    r"\b(?:in order to|for the purpose of|in the process of|as part of my duties|"
+    r"was responsible for|responsibilities included|tasked with|duties included|"
+    r"by means of|made use of|through the use of)\b", re.I)
+PREDICATE = re.compile(
+    r"(?:\s*(?:[,;]|\.(?=\s))\s*(?:and\s+)?|\s+(?:and|while|then|by)\s+)"
+    r"(?=(?:built|cut|wrote|led|ran|oversaw|won|grew|taught|sent|drove|"
+    r"(?!spring\b)\w{3,}(?:ed|ing))\b)", re.I)
+
+QUALIFIER = re.compile(r"\b(?:senior|junior|principal|lead|associate|intern|chief|executive|certified|"
+                       r"licensed|director|expert|intermediate|advanced|entry.level)\b", re.I)
+ROLE = re.compile(r"\b(?:engineer|analyst|developer|scientist|manager|designer|coordinator|nurse|"
+                  r"accountant|consultant|technician|specialist|architect|officer|administrator)\b", re.I)
+PRACTICE = re.compile(r"\b(?:performed|conducted|carried out)\s+"
+                      r"(?:(\w+(?:\s+\w+)?)\s+)?(testing|analysis|reviews?|monitoring|inspections?)\b", re.I)
+
+
+def professional_terms(text):
+    text = STYLE.sub(" ", text)
+    # Accept nominalizations and equivalent constructions while keeping the
+    # object, qualifiers and instruments attached to their own predicate.
+    text = re.sub(r"\b(?:conducted|performed|carried out)\s+(?:a |an )?"
+                  r"(analysis|review|inspection|validation|testing|evaluation) of\b", r"\1", text, flags=re.I)
+    text = re.sub(r"\b(?:was|were) able to\b", "", text, flags=re.I)
+    text = re.sub(r"\b(?:used|utilized) ([\w.+#-]+) to (build|implement|integrate)\b",
+                  r"\2 using \1", text, flags=re.I)
+    # 'performed service testing' and 'tested services' describe the same task.
+    text = PRACTICE.sub(lambda m: m[2] + " " + (m[1] or ""), text)
+    return terms(text)
+
+
+def versions(value):
+    return {(m[0].casefold(), version[1]) for m in TOOLS.finditer(value)
+            if (version := re.match(r"\s+v?(\d+(?:\.\d+)*)\b(?!\s*(?:%|years?|months?|days?|hours?|users?))",
+                                    value[m.end():], re.I))}
+
+
+def route(value):
+    """Bind explicit endpoints in either word order. Numeric baselines use metrics()."""
+    parts = re.split(r"\b(from|into|to)\s+", value, flags=re.I)
+    endpoints = {}
+    for prep, tail in zip(parts[1::2], parts[2::2]):
+        phrase = re.split(r"[,;]|\b(?:using|with|via|for|by|through|and|during)\b",
+                          tail, maxsplit=1, flags=re.I)[0]
+        words = terms(phrase)
+        if words and not words[0][0].isdigit():
+            endpoints["from" if prep.lower() == "from" else "to"] = tuple(words[:4])
+    if "to" in endpoints and "from" not in endpoints and re.search(
+            r"\b(?:migrat\w*|transferred|transferring|copied|copying|moved|moving|export\w*|import\w*)\b",
+            parts[0], re.I):
+        endpoints["from"] = tuple(professional_terms(parts[0])[1:])
+    return (endpoints["from"], endpoints["to"]) if len(endpoints) == 2 else None
+
+
+def facts(value):
+    """A dependent result belongs to the preceding action, even after reordering."""
+    value = " ".join(value.split())
+    clauses = PREDICATE.split(value)
+    separators = ["", *(m[0].strip().lower() for m in PREDICATE.finditer(value))]
+    result = []
+    for clause, sep in zip(clauses, separators):
+        if not clause.strip():
+            continue
+        parent = None
+        if result and (sep == "by" or (sep == "," and re.match(r"\w+ing\b", clause, re.I))):
+            parent = result[-1][1]
+        # Preserve the recipient of an instruction or delegation.
+        target = re.match(r"(?:trained|coached|mentored|instructed|assigned)\s+(.+?)\s+to\b", clause, re.I)
+        recipient = tuple(terms(target[1])) if target else None
+        result.append((clause, set(professional_terms(clause)), route(clause), versions(clause),
+                       (parent, recipient)))
+    return result
+
+
+def paired_objects(clause):
+    """Protect shared-verb constructions such as 'APIs in Java and jobs in Python'."""
+    marker = r"\b(?:using|with|in|via)\s+"
+    parts = re.split(r"\s+and\s+", clause, flags=re.I)
+    if len(parts) < 2 or not all(re.search(marker, part, re.I) for part in parts):
+        return set()
+    pairs = set()
+    for part in parts:
+        left, right = re.split(marker, part, maxsplit=1, flags=re.I)
+        subject, tool = professional_terms(left), professional_terms(right)
+        if subject and tool:
+            pairs.add((subject[-1], tuple(tool)))
+    return pairs
+
+
+def amounts_by_object(clause):
+    """Bind parallel counts even where no predefined business outcome is present."""
+    if len(metrics(clause)) < 2:
+        return None
+    groups = [part for part in CLAUSE.split(clause) if METRIC.search(part)]
+    if len(groups) < 2:
+        # Preserve order for unsplit ranges and paired numbers.
+        return metrics(clause)
+    return {(frozenset(professional_terms(METRIC.sub(" ", part))), metrics(part)) for part in groups}
+
+
+def relationship_reason(source, text, *, summary=False):
+    remaining = facts(source)
+    proposed = facts(text)
+    # A single result can become a second sentence after the same action.
+    split_result = (re.search(r"[.!?]\s+", text)
+                    and [row[1] for row in remaining] == [row[1] for row in proposed]
+                    and sum(row[4][0] is not None for row in remaining) == 1)
+    for fragment, words, flow, tools, (parent, recipient) in proposed:
+        if summary:
+            words = words - SUMMARY_WORDS
+        for i, (original, available, direction, versions_used, source_attachment) in enumerate(remaining):
+            if not words <= available or (not summary and available - words):
+                continue
+            original_parent, original_recipient = source_attachment
+            if recipient != original_recipient:
+                continue
+            if parent != original_parent and not (parent is None and (split_result or (summary and len(proposed) == 1))):
+                continue
+            if flow != direction or not tools <= versions_used:
+                continue
+            if paired_objects(original) != paired_objects(fragment):
+                continue
+            if not summary and tools != versions_used:
+                continue
+            if bool(TEAM.search(original)) != bool(TEAM.search(fragment)):
+                continue
+            if bool(OWNERSHIP.search(original)) != bool(OWNERSHIP.search(fragment)):
+                continue
+            if metric_reason(original, fragment, summary):
+                continue
+            if metrics(fragment) and amounts_by_object(original) != amounts_by_object(fragment):
+                continue
+            remaining.pop(i)
+            break
+        else:
+            return "relationship"
+    if remaining and not summary:
+        return "missing_evidence"
+    return None
+
+
 def edit_reason(source, text):
     """Return only a fixed diagnostic code. Evidence is always the attributed bullet."""
     source, text = normalize_aliases(source), normalize_aliases(text)
@@ -196,11 +347,6 @@ def edit_reason(source, text):
             return "semantic_mismatch"
     if bool(re.search(r"\bor\b", source, re.I)) != bool(re.search(r"\bor\b", text, re.I)):
         return "semantic_mismatch"
-    # Version numbers cannot move from one tool to another within a bullet.
-    def versions(value):
-        return {(m[0].casefold(), version[1]) for m in TOOLS.finditer(value)
-                if (version := re.match(r"\s+v?(\d+(?:\.\d+)*)\b", value[m.end():], re.I))}
-
     if versions(source) != versions(text):
         return "changed_numbers"
     if len(text) < len(source) * .45 or len(text) > max(120, len(source) * 2):
@@ -210,7 +356,7 @@ def edit_reason(source, text):
             return "attribution"
     if any(not supported_skill(name, text) for name in TOOLS.findall(source) + SPECIALIZED.findall(source)):
         return "missing_technology"
-    before, after = terms(source), terms(text)
+    before, after = professional_terms(source), professional_terms(text)
     if not before or not after:
         return "semantic_mismatch"
     novel = set(after) - set(before)
@@ -223,12 +369,8 @@ def edit_reason(source, text):
         if all(len(word) >= 5 and word[:5] in prefixes for word in novel):
             return "unrecognized_paraphrase"
         return "unsupported_capability"
-    if Counter(before) != Counter(after):
-        return "missing_evidence"
-    # A bag of matching numbers cannot prove which achievement belongs to which metric.
-    if len(metrics(source)) > 1 and metrics(source) != metrics(text):
-        return "semantic_mismatch"
-    return None
+    reason = relationship_reason(source, text)
+    return "missing_evidence" if reason and set(before) - set(after) else reason
 
 
 def safe_edit(source, text):
@@ -236,11 +378,18 @@ def safe_edit(source, text):
 
 
 def safe_to_replace_summary(original, replacement, sources):
-    """A metric that appears only in the summary must survive the rewrite."""
+    """Protect unique numbers and distinctions even when details move in the summary."""
     retained = Counter(metrics(replacement))
     for source in sources:
         retained.update(metrics(source))
-    return not (Counter(metrics(original)) - retained)
+    if Counter(metrics(original)) - retained:
+        return False
+    for sentence in re.split(r"(?<=[.!?])\s+", original):
+        if re.search(r"\b(?:won|award\w*|patent\w*|first place|honou?rs|distinction)\b", sentence, re.I):
+            facts = set(professional_terms(sentence)) - SUMMARY_WORDS
+            if not any(facts <= set(professional_terms(row)) for row in [replacement, *sources]):
+                return False
+    return True
 
 
 SUMMARY_WORDS = set("experience experienced background focus focused specializes specializing skills skilled "
@@ -253,20 +402,31 @@ def safe_summary(evidence, text):
         return False
     evidence, text = normalize_aliases(evidence), normalize_aliases(text)
     rows = [row for row in evidence.splitlines() if row.strip() and not NEGATION.search(row)]
-    available = set(terms(" ".join(rows)))
+    available = {term for row in rows for term in professional_terms(row)}
     if metric_reason(evidence, text, summary=True) or claim_reason(evidence, text):
         return False
     for sentence in re.split(r"(?<=[.!?])\s+", text):
-        facts = set(terms(sentence)) - SUMMARY_WORDS
+        facts = set(professional_terms(sentence)) - SUMMARY_WORDS
         if not facts or not facts <= available:
             return False
         # Lists of strengths can draw on multiple rows. Actions, ownership and
         # numbers must be attributable to a single source, including team scope.
-        if (metrics(sentence) or OWNERSHIP.search(sentence) or TEAM.search(sentence)
+        # A version in a skill list must be a supported pair, but isn't an
+        # achievement that has to share a row with the candidate's title.
+        pairs = versions(sentence)
+        if any(not any(pair in versions(row) for row in rows) for pair in pairs):
+            return False
+        title = ROLE.search(sentence)
+        if title and not any(set(professional_terms(sentence[:title.end()])) - SUMMARY_WORDS
+                             <= set(professional_terms(row)) for row in rows):
+            return False
+        has_amount = len(metrics(sentence)) > len(pairs)
+        if (has_amount or OWNERSHIP.search(sentence) or TEAM.search(sentence) or QUALIFIER.search(sentence) or route(sentence)
                 or any(pattern.search(sentence) for pattern in CLAIMS)
                 or any(w.endswith("ed") for w in facts)
                 or facts.intersection(FORMS.values())):
-            if not any(facts <= set(terms(row)) and not metric_reason(row, sentence, summary=True)
+            if not any(facts <= set(professional_terms(row)) and not metric_reason(row, sentence, summary=True)
+                       and not relationship_reason(row, sentence, summary=True)
                        and not claim_reason(row, sentence)
                        and (not TEAM.search(row) or TEAM.search(sentence)) for row in rows):
                 return False

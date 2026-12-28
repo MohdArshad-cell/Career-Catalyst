@@ -1,6 +1,7 @@
 """Durable job claims and separate request and export digests."""
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 
 from .ingest import PARSER_VERSION
 
@@ -37,3 +38,19 @@ def transition(database, owner, claim_result, action, verified_result=None):
         "p_lease": claim_result["lease_token"], "p_action": action,
         "p_verified_result": verified_result,
     }).execute().data
+
+
+def save_partial(database, owner, job, approved):
+    """Atomically release the hold and retain only verified edits for ten minutes.
+
+    'expired' is the existing edits-only state. No billable PDF, ledger transaction
+    or new RPC is needed. Subsequent reads use tailor_render_checkpoint's DB clock.
+    """
+    now = datetime.now(timezone.utc)
+    result = (database.table("tailor_jobs")
+              .update({"state": "expired", "approved_edits": [approved],
+                       "approved_edits_expires_at": (now + timedelta(minutes=10)).isoformat()})
+              .eq("owner_id", owner).eq("id", job["job_id"]).eq("lease_token", job["lease_token"])
+              .eq("state", "dispatched").is_("approved_edits", "null")
+              .gt("lease_until", now.isoformat()).execute())
+    return bool(result.data)
