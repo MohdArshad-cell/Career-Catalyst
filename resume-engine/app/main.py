@@ -338,7 +338,8 @@ async def upload_pdf(file: UploadFile = File(...)):
 # ==========================================
 # 6. CORE RESUME ENGINE ROUTES
 # ==========================================
-@app.api_route("/", methods=["GET", "HEAD"])
+@app.get("/")
+@app.head("/")
 def read_root():
     return {"status": "ok", "message": "HireEase Resume Engine is running!"}
 

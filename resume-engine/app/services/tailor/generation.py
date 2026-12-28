@@ -19,7 +19,7 @@ from app.config import GOOGLE_API_KEYS, TAILOR_MODEL
 from . import telemetry
 from .ingest import flatten
 from .links import link_row
-from .text_profile import DATE_RANGE
+from .text_profile import DATE_RANGE, HEADINGS
 from .dates import known_employment_months
 from .quota import Limits, ProviderBudget, pacific_day
 from .alignment import enough_value, improvement, job_weights, priorities, relevance
@@ -321,6 +321,13 @@ def apply_proposal(resume, sources, data, proposal):
             telemetry.count("profile_summary_recovered")
             resume["summary"] = fallback
 
+    arrange_entries(resume, sources, raw, accepted, proposal, weights)
+    focus_terms = [term for term in (item.strip() for item in proposal.focus_terms[:8])
+                   if supported_skill(term, evidence) and supported_skill(term, data["job"])]
+    return {"resume": resume, "warnings": [], "focus_terms": focus_terms}
+
+
+def arrange_entries(resume, sources, raw, accepted, proposal, weights):
     if raw:
         # Only the source can supply headings, metadata and attribution. Keep every line in order.
         headings = {i for i in proposal.headings if 0 <= i < len(sources)
@@ -350,9 +357,29 @@ def apply_proposal(resume, sources, data, proposal):
         projects = resume.get("projects") or []
         if sorted(proposal.projects) == list(range(len(projects))):
             resume["projects"] = [projects[i] for i in proposal.projects]
-    focus_terms = [term for term in (item.strip() for item in proposal.focus_terms[:8])
-                   if supported_skill(term, evidence) and supported_skill(term, data["job"])]
-    return {"resume": resume, "warnings": [], "focus_terms": focus_terms}
+
+
+def local_match(profile, job_description):
+    """Use only original evidence during a temporary provider outage."""
+    resume, sources, data = prepare(profile, job_description)
+    weights = job_weights(data["job"])
+    raw = "lines" in data
+    headings = [i for i, line in enumerate(sources)
+                if line.rstrip(":").casefold() in HEADINGS] if raw else []
+    projects = resume.get("projects") or []
+
+    def score(index):
+        project = projects[index]
+        return relevance(" ".join([project.get("name") or "", project.get("tech_stack") or "",
+                                   *(project.get("descriptionPoints") or [])]), weights)
+
+    order = sorted(range(len(projects)), key=score, reverse=True)
+    hints = Proposal(summary="", edits=[], headings=headings, projects=order)
+    arrange_entries(resume, sources, raw, {}, hints, weights)
+    evidence = resume_evidence(data)
+    focus = [term for term in data["alignment"]["matched"]
+             if supported_skill(term, evidence) and supported_skill(term, data["job"])]
+    return {"resume": resume, "warnings": [], "focus_terms": focus[:8]}
 
 
 def generate(data, redis, owner, dispatch):
@@ -362,6 +389,10 @@ def generate(data, redis, owner, dispatch):
 
 class ProviderRejected(HTTPException):
     """A provider request failed before any model output was returned."""
+
+
+class ProviderUnavailable(HTTPException):
+    """Transient upstream failure, distinct from quota, billing and storage errors."""
 
 
 def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None,
@@ -421,8 +452,10 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
                 except RedisError:
                     telemetry.count("quota_cooldown_failed")
                 raise HTTPException(429, "Gemini is rate limited. Please try again later.") from None
-            if code in {408, 500, 502, 503, 504} and retry_transient and not attempt:
-                continue
+            if code in {408, 500, 502, 503, 504}:
+                if retry_transient and not attempt:
+                    continue
+                raise ProviderUnavailable(503, "Gemini is temporarily unavailable. Please try again later.") from None
             if code in {400, 401, 403, 404}:
                 raise ProviderRejected(502, "Gemini rejected the request. Please contact support.") from None
             raise HTTPException(503, "Gemini is temporarily unavailable. Please try again later.") from None
@@ -431,8 +464,8 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             if retry_transient and not attempt:
                 continue
             if isinstance(error, (httpx.TimeoutException, TimeoutError)):
-                raise HTTPException(504, "Gemini timed out. Please try again later.") from None
-            raise HTTPException(503, "Could not connect to Gemini. Please try again later.") from None
+                raise ProviderUnavailable(504, "Gemini timed out. Please try again later.") from None
+            raise ProviderUnavailable(503, "Could not connect to Gemini. Please try again later.") from None
         except (httpx.HTTPError, ValueError, RuntimeError) as error:
             telemetry.logger.warning("tailor_provider failure=%s", type(error).__name__)
             raise HTTPException(503, "Could not connect to Gemini. Please try again later.") from None
