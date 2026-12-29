@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from .ingest import PARSER_VERSION
 
-POLICY_VERSION = "1"
+POLICY_VERSION = "2"
 
 
 def digest(value):
@@ -40,17 +40,19 @@ def transition(database, owner, claim_result, action, verified_result=None):
     }).execute().data
 
 
-def save_partial(database, owner, job, approved):
+def save_partial(database, owner, job, approved, *, checkpointed=False):
     """Atomically release the hold and retain only verified edits for ten minutes.
 
     'expired' is the existing edits-only state. No billable PDF, ledger transaction
     or new RPC is needed. Subsequent reads use tailor_render_checkpoint's DB clock.
     """
     now = datetime.now(timezone.utc)
-    result = (database.table("tailor_jobs")
+    query = (database.table("tailor_jobs")
               .update({"state": "expired", "approved_edits": [approved],
                        "approved_edits_expires_at": (now + timedelta(minutes=10)).isoformat()})
               .eq("owner_id", owner).eq("id", job["job_id"]).eq("lease_token", job["lease_token"])
-              .eq("state", "dispatched").is_("approved_edits", "null")
-              .gt("lease_until", now.isoformat()).execute())
-    return bool(result.data)
+              .eq("state", "dispatched")
+              .gt("lease_until", now.isoformat()))
+    if not checkpointed:
+        query = query.is_("approved_edits", "null")
+    return bool(query.execute().data)

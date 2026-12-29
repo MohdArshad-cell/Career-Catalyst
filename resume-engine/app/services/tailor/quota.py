@@ -20,7 +20,13 @@ local function usage(key, field)
   return tonumber(redis.call('HGET', key, field) or 0)
 end
 local function daily_usage(key, project)
+  -- Never grant an independent daily allowance merely because a key changed.
+  if project == 'shared' then return usage(key, 'requests') end
   local count = usage(key, 'rpd:' .. project)
+  -- Charge pre-mapping calls conservatively to the first declared project.
+  if project == ARGV[base+1] then
+    count = count + math.max(0, usage(key, 'assigned') - usage(key, 'mapped'))
+  end
   -- Before project accounting, today's calls went to the original first key.
   -- Keep them charged to that project even if key order changes later.
   local original = redis.call('HGET', key, 'original_project') or ARGV[base+1]
@@ -75,6 +81,9 @@ for i = 1, #KEYS, 3 do
   if i == 1 or i == #KEYS-2 then
     redis.call('HSETNX', KEYS[i+2], 'original_project', ARGV[base+1])
     redis.call('HINCRBY', KEYS[i+2], 'assigned', 1)
+    if ARGV[base+selected] ~= 'shared' then
+      redis.call('HINCRBY', KEYS[i+2], 'mapped', 1)
+    end
     redis.call('HINCRBY', KEYS[i+2], 'rpd:' .. ARGV[base+selected], 1)
   end
   redis.call('HINCRBY', KEYS[i+2], 'spend', spend)

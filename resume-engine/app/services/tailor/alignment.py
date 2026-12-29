@@ -105,29 +105,35 @@ def priorities(data, sources, evidence):
 
 
 def improvement(source, text, weights):
-    """Score evidence visibility and clarity, excluding synonyms and cosmetics."""
-    before, after = professional_terms(source), professional_terms(text)
-    if not after:
+    """Evaluate presentation only after evidence verification. Zero means cosmetic."""
+    words = lambda row: re.findall(r"[\w+#]+", row.casefold())
+    before, after = words(source), words(text)
+    if not after or before == after or text.endswith(("...", "…")):
         return 0
-    if WEAK.match(source) and not WEAK.match(text) and re.match(r"(?i)^(?:\w+ed|built|led|cut|wrote|won)\b", text):
-        return 2
-    # Breaking a dense task/result chain into two complete actions improves
-    # readability even when every technical noun remains in its original order.
-    if (len(source.split()) >= 18 and ACTION_BREAK.search(text)
-            and not ACTION_BREAK.search(source) and not text.endswith("...")):
-        return 1
-    if (len(source.split()) - len(text.split()) >= 3 and len(text.split()) >= 5
-            and re.match(r"(?i)^(?:\w+ed|built|led|cut|wrote|won)\b", text)):
-        return 1
-    if before == after:
+    if WEAK.match(text) and not WEAK.match(source):
         return 0
-    if (metrics(source) and re.search(r"\d", text) and
-            re.search(r"\d", source).start() - re.search(r"\d", text).start() >= 12):
+    if WEAK.match(source) and not WEAK.match(text):
         return 2
-    if sum(weights.get(w, 0) for w in set(after[:6])) > sum(weights.get(w, 0) for w in set(before[:6])):
+    passive = re.compile(r"\b(?:was|were|been|being)\s+\w+ed\b", re.I)
+    if passive.search(source) and not passive.search(text):
+        return 2
+    if ACTION_BREAK.search(text) and not ACTION_BREAK.search(source):
         return 1
-    if (re.search(r"\b(?:was|were)\s+\w+ed\b", source, re.I)
-            and not re.search(r"\b(?:was|were)\s+\w+ed\b", text, re.I)):
+    # A lone interchangeable verb or change of preposition is not a rewrite.
+    content = lambda row: [w for w in row if w not in {"the", "an", "a", "with", "using", "via", "in", "by", "on"}]
+    old, new = content(before), content(after)
+    if old == new or old[1:] == new[1:]:
+        return 0
+    if relevance(text, weights) > relevance(source, weights):
+        return 1
+    if metrics(source) and old[0] != new[0] and re.search(r"\d", text):
+        return 1
+    if professional_terms(source) != professional_terms(text):
+        return 1
+    # A syntactic recast can clarify the same sequence of technical concepts.
+    removed = Counter(old) - Counter(new)
+    added = Counter(new) - Counter(old)
+    if sum(removed.values()) >= 2 or sum(added.values()) >= 2:
         return 1
     return 0
 
@@ -175,17 +181,18 @@ def clarify_result(source):
 
 
 def enough_value(eligible, gains, summary_gain, weights):
-    """A substantial aligned summary can stand alone. Scale smaller edits with opportunity."""
+    """Price substantial work independently of the number of bullets selected."""
     if summary_gain >= 3:
         return True
-    total = sum(gains) + summary_gain
-    opportunities = len(eligible)
-    if not opportunities:
+    if not eligible:
         return False
-    long_resume = opportunities >= 8 or sum(map(len, eligible)) >= 1000
-    # If most bullets are already specific, active and relevant, one cosmetic
-    # reordering elsewhere should not justify the full price.
-    aligned = sum(not WEAK.match(row) and relevance(row, weights) > 0 for row in eligible)
-    if long_resume or (opportunities >= 4 and aligned >= opportunities * .75):
+    # Keep the existing free partial tier for a single change in a long resume.
+    total = sum(gains) + summary_gain
+    already_aligned = (len(eligible) >= 4 and
+                       sum(not WEAK.match(row) and relevance(row, weights) > 0
+                           for row in eligible) >= len(eligible) * .75)
+    if already_aligned or len(eligible) >= 8 or sum(map(len, eligible)) >= 1000:
         return total >= 3 and len(gains) + bool(summary_gain) >= 2
-    return total >= (2 if opportunities >= 4 else 1)
+    if len(eligible) >= 4:
+        return total >= 2
+    return total >= 2 or bool(summary_gain)

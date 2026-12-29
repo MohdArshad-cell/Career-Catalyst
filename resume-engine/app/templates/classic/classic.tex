@@ -28,17 +28,21 @@
 \raggedbottom
 \raggedright
 \setlength{\tabcolsep}{0in}
+\BLOCK{ if resume_data.tailor_roomy }
+\linespread{1.10}
+\setlist[itemize]{itemsep=6pt,parsep=2pt,topsep=6pt}
+\BLOCK{ endif }
 
 %------------------------- SECTION FORMATTING -------------------------
 \titleformat{\section}{
-  \vspace{-8pt}\scshape\raggedright\large
-}{}{0em}{}[\color{black}\titlerule \vspace{-8pt}]
+  \vspace{\VAR{'-3pt' if resume_data.tailor_roomy else '-8pt'}}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{\VAR{'-5pt' if resume_data.tailor_roomy else '-8pt'}}]
 
 %------------------------- CUSTOM MACROS -------------------------
 % --- CUSTOM COMMANDS ---
 \newcommand{\resumeItem}[1]{
   \item\small{
-    {#1 \vspace{-3pt}}
+    {#1 \vspace{\VAR{'0pt' if resume_data.tailor_roomy else '-3pt'}}}
   }
 }
 

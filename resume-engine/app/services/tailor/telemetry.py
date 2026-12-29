@@ -1,5 +1,8 @@
 """Request-local provider and rendering measurements. Only numeric measurements and fixed labels leave here."""
 import logging
+import json
+import re
+from uuid import uuid4
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -17,6 +20,7 @@ class Measurements:
             "renders", "credit_delta",
         )})
         self.lock = Lock()
+        self.fields = {}
 
     def add(self, name, value):
         with self.lock:
@@ -29,6 +33,14 @@ def count(name, value=1):
         current.add(name, value)
 
 
+def label(key, value):
+    """Only internally selected codes and numeric fields, never provider messages."""
+    current = active.get()
+    if current and isinstance(value, (int, bool, str)) and re.fullmatch(r"[A-Za-z0-9_.-]{1,72}", str(value)):
+        with current.lock:
+            current.fields[key] = value
+
+
 def on_request(request):
     if request.url.path.endswith(":generateContent"):
         count("provider_attempts")
@@ -38,6 +50,12 @@ def on_request(request):
 def baseline(operation):
     measurements = Measurements()
     token = active.set(measurements)
+    if operation == "tailor":
+        measurements.fields.update(request_id=uuid4().hex, cache="miss", ai_outcome="not_run",
+                                   finish_reason="none", fallback="none", provider_status=0)
+        measurements.values.update({k: 0 for k in ("accepted_edits", "eligible_bullets", "proposed_edits",
+                                    "unchanged_edits", "summary_accepted", "provider_ms", "compile_ms",
+                                    "verify_pdf_ms", "partial_recovery")})
     started = perf_counter()
     status = "failed"
     try:
@@ -45,7 +63,12 @@ def baseline(operation):
         status = "success"
     finally:
         active.reset(token)
-        logger.info("tailor_metrics operation=%s status=%s duration_ms=%d measurements=%s",
+        if operation == "tailor":
+            logger.info("tailor_metrics %s", json.dumps(dict(operation=operation, status=status,
+                        duration_ms=round((perf_counter()-started)*1000), **measurements.fields,
+                        **measurements.values), separators=(",", ":")))
+        else:
+            logger.info("tailor_metrics operation=%s status=%s duration_ms=%d measurements=%s",
                     operation, status, (perf_counter() - started) * 1000, dict(measurements.values))
 
 

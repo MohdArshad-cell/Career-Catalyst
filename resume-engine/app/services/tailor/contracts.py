@@ -15,14 +15,17 @@ class TailorRequest(BaseModel):
     local_only: bool = False
     processing_consent: bool = Field(False, strict=True)
     review_only: bool = False
+    regenerate_from: UUID | None = None
     job_id: UUID | None = None
     export_format: Literal["pdf", "docx"] = "pdf"
     job_description: str = Field(min_length=1, max_length=40_000)
     template_name: Literal["modern_line", "classic", "professional", "elegant",
-                           "one_column", "base_template"] = "modern_line"
+                           "one_column", "base_template"] = "classic"
 
     @model_validator(mode="after")
     def validate_source(self):
+        if self.regenerate_from and (self.job_id or self.review_only or self.export_format != "pdf" or self.local_only):
+            raise ValueError("Regeneration requires a new AI request.")
         if not self.job_description.strip():
             raise ValueError("Enter a job description.")
         if bool((self.resume_text or "").strip()) == bool(self.resume_id):

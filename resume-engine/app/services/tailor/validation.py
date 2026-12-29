@@ -1,5 +1,6 @@
 """Check attributed edits independently. Keep source facts when an edit fails."""
 from collections import Counter
+from dataclasses import dataclass
 import re
 
 METRIC = re.compile(
@@ -174,7 +175,8 @@ def claim_reason(source, text, *, bullet=False):
         checked = literal.sub("", text)
     if not text.strip() or UNSAFE.search(checked):
         return "unsafe_format"
-    if any(not supported_skill(term, source) for term in OWNERSHIP.findall(text)):
+    if any(not supported_skill(term, source) for term in OWNERSHIP.findall(text)
+           if term.lower() not in ownership_terms(source)):
         return "ownership"
     if TEAM.search(text) and not TEAM.search(source):
         return "ownership"
@@ -198,7 +200,7 @@ STYLE = re.compile(
 PREDICATE = re.compile(
     r"(?:\s*(?:[,;]|\.(?=\s))\s*(?:and\s+)?|\s+(?:and|while|then|by)\s+)"
     r"(?=(?:built|cut|wrote|led|ran|oversaw|won|grew|taught|sent|drove|"
-    r"(?!spring\b)\w{3,}(?:ed|ing))\b)", re.I)
+    r"(?!spring\b|using\b|including\b)\w{3,}(?:ed|ing))\b)", re.I)
 
 QUALIFIER = re.compile(r"\b(?:senior|junior|principal|lead|associate|intern|chief|executive|certified|"
                        r"licensed|director|expert|intermediate|advanced|entry.level)\b", re.I)
@@ -210,6 +212,14 @@ PRACTICE = re.compile(r"\b(?:performed|conducted|carried out)\s+"
 
 def professional_terms(text):
     text = STYLE.sub(" ", text)
+    # Discard editorial framing without erasing modal verbs or qualifications.
+    text = re.sub(r"\b(?:in charge of|involved in|as part of the role|for the purpose of|"
+                  r"in an effort to|the task of)\b", " ", text, flags=re.I)
+    # Separate purpose and collaboration framing from the duty itself.
+    text = re.sub(r"\bto (?:support|enable|facilitate)\b", "to enable", text, flags=re.I)
+    text = re.sub(r"\bbetween different\b", "between", text, flags=re.I)
+    if re.search(r"\b(?:team|assisted|supported|helped)\b", text, re.I):
+        text = re.sub(r"\bin collaboration with\b", "with", text, flags=re.I)
     # Accept nominalizations and equivalent constructions while keeping the
     # object, qualifiers and instruments attached to their own predicate.
     text = re.sub(r"\b(?:conducted|performed|carried out)\s+(?:a |an )?"
@@ -238,16 +248,94 @@ def route(value):
         words = terms(phrase)
         if words and not words[0][0].isdigit():
             endpoints["from" if prep.lower() == "from" else "to"] = tuple(words[:4])
-    if "to" in endpoints and "from" not in endpoints and re.search(
-            r"\b(?:migrat\w*|transferred|transferring|copied|copying|moved|moving|export\w*|import\w*)\b",
-            parts[0], re.I):
+    if ("to" in endpoints and "from" not in endpoints
+            and not re.search(r"\bto\s+(?:support|enable|facilitate|improve|reduce|increase)\b", value, re.I)
+            and re.search(
+            r"\b(?:integrat\w*|migrat\w*|transferred|transferring|copied|copying|moved|moving|export\w*|import\w*)\b",
+            parts[0], re.I)):
         endpoints["from"] = tuple(professional_terms(parts[0])[1:])
     return (endpoints["from"], endpoints["to"]) if len(endpoints) == 2 else None
 
 
+@dataclass(frozen=True)
+class Claim:
+    text: str
+    anchors: frozenset
+    action: str
+    endpoints: tuple | None
+    versions: frozenset
+    parallel: frozenset
+    parent: frozenset | None
+    recipient: tuple | None
+    scope: tuple
+
+
+def action_root(word):
+    """Compare inflections at a predicate, never stem tools, names or versions."""
+    if len(word) > 5 and word.endswith(("ing", "ed")):
+        stem = word[:-3] if word.endswith("ing") else word[:-2]
+        return stem[:-1] if stem[-1] == stem[-2] else stem
+    return word
+
+
+def anchors(text):
+    words = professional_terms(text)
+    if words:
+        words[0] = action_root(words[0])
+    return frozenset(words), words[0] if words else ""
+
+
+def source_abbreviations(source, text):
+    """Derive reusable terminology only from an explicit expansion in this bullet."""
+    for match in re.finditer(r"\(([A-Z][A-Z0-9]{1,8}s?)\)", source):
+        initials = match[1].removesuffix("s")
+        words = source[:match.start()].split()[-len(initials):]
+        if len(words) != len(initials) or "".join(w[0].upper() for w in words) != initials:
+            continue
+        phrase = " ".join(words)
+        combined = phrase + " " + match[0]
+        if combined in source and supported_skill(match[1], text):
+            source = source.replace(combined, match[1])
+            text = text.replace(combined, match[1])
+    return source, text
+
+
+def parallel_objects(clause):
+    """Associate each coordinated noun phrase with its own modifiers and tool."""
+    parts = re.split(r"\s+(?:and|or)\s+|,\s+", clause, flags=re.I)
+    if len(parts) < 2:
+        return frozenset()
+    groups = []
+    for i, part in enumerate(parts):
+        words = professional_terms(part)
+        if not i and words:
+            words = words[1:]  # The shared action is protected by the parent claim.
+        if words:
+            groups.append(tuple(words))
+    if len(groups) < 2:
+        return frozenset()
+    # Lists of distinct tools can move as units. Compound modifiers cannot move
+    # between objects, even for tools unseen in the vocabulary.
+    return frozenset(groups)
+
+
+def ownership_terms(text):
+    """Preserve scope for inflected forms such as managing and managed."""
+    found = {m.casefold() for m in OWNERSHIP.findall(text)}
+    for term in terms(text):
+        if OWNERSHIP.fullmatch(term):
+            found.add(term)
+    return found
+
+
 def facts(value):
-    """A dependent result belongs to the preceding action, even after reordering."""
+    """Keep independent tasks movable, but bind results and recipients locally."""
     value = " ".join(value.split())
+    # Extract task identity separately from the sentence opening. An introductory
+    # instrument or purpose clause is presentation, not a new responsibility.
+    front = re.match(r"^(?:using|with|via)\s+([^,]+),\s*(.+)$", value, re.I)
+    if front:
+        value = front[2] + " using " + front[1]
     clauses = PREDICATE.split(value)
     separators = ["", *(m[0].strip().lower() for m in PREDICATE.finditer(value))]
     result = []
@@ -256,28 +344,14 @@ def facts(value):
             continue
         parent = None
         if result and (sep == "by" or (sep == "," and re.match(r"\w+ing\b", clause, re.I))):
-            parent = result[-1][1]
-        # Preserve the recipient of an instruction or delegation.
+            parent = result[-1].anchors
         target = re.match(r"(?:trained|coached|mentored|instructed|assigned)\s+(.+?)\s+to\b", clause, re.I)
         recipient = tuple(terms(target[1])) if target else None
-        result.append((clause, set(professional_terms(clause)), route(clause), versions(clause),
-                       (parent, recipient)))
+        scope = (bool(TEAM.search(clause)), frozenset(ownership_terms(clause)),
+                 bool(NEGATION.search(clause)), bool(re.search(r"\bor\b", clause, re.I)))
+        result.append(Claim(clause, *anchors(clause), route(clause), frozenset(versions(clause)),
+                            parallel_objects(clause), parent, recipient, scope))
     return result
-
-
-def paired_objects(clause):
-    """Protect shared-verb constructions such as 'APIs in Java and jobs in Python'."""
-    marker = r"\b(?:using|with|in|via)\s+"
-    parts = re.split(r"\s+and\s+", clause, flags=re.I)
-    if len(parts) < 2 or not all(re.search(marker, part, re.I) for part in parts):
-        return set()
-    pairs = set()
-    for part in parts:
-        left, right = re.split(marker, part, maxsplit=1, flags=re.I)
-        subject, tool = professional_terms(left), professional_terms(right)
-        if subject and tool:
-            pairs.add((subject[-1], tuple(tool)))
-    return pairs
 
 
 def amounts_by_object(clause):
@@ -292,85 +366,69 @@ def amounts_by_object(clause):
 
 
 def relationship_reason(source, text, *, summary=False):
-    remaining = facts(source)
-    proposed = facts(text)
-    # A single result can become a second sentence after the same action.
-    split_result = (re.search(r"[.!?]\s+", text)
-                    and [row[1] for row in remaining] == [row[1] for row in proposed]
-                    and sum(row[4][0] is not None for row in remaining) == 1)
-    for fragment, words, flow, tools, (parent, recipient) in proposed:
-        if summary:
-            words = words - SUMMARY_WORDS
-        for i, (original, available, direction, versions_used, source_attachment) in enumerate(remaining):
-            if not words <= available or (not summary and available - words):
+    """Match a proposed action to one source action, never to pooled resume evidence."""
+    originals, candidates = facts(source), facts(text)
+    remaining = list(enumerate(originals))
+    for pos, new in enumerate(candidates):
+        wanted = new.anchors - SUMMARY_WORDS if summary else new.anchors
+        cause = "relationship"
+        for i, (index, old) in enumerate(remaining):
+            if old.recipient != new.recipient or old.endpoints != new.endpoints:
                 continue
-            original_parent, original_recipient = source_attachment
-            if recipient != original_recipient:
+            if old.scope != new.scope:
+                cause = "ownership" if old.scope[:2] != new.scope[:2] else "semantic_mismatch"
                 continue
-            if parent != original_parent and not (parent is None and (split_result or (summary and len(proposed) == 1))):
+            if old.parent != new.parent:
+                # Punctuation can turn a coordinated action into a dependent
+                # clause or split off a result. Its adjacent action must survive.
+                old_prior = originals[index-1].anchors if index else None
+                new_prior = candidates[pos-1].anchors if pos else None
+                same_attachment = old_prior is not None and old_prior == new_prior
+                if not same_attachment and not (summary and len(candidates) == 1 and new.parent is None):
+                    continue
+            if not new.versions <= old.versions or (not summary and old.versions != new.versions):
                 continue
-            if flow != direction or not tools <= versions_used:
+            if metric_reason(old.text, new.text, summary):
                 continue
-            if paired_objects(original) != paired_objects(fragment):
+            if metrics(new.text) and amounts_by_object(old.text) != amounts_by_object(new.text):
                 continue
-            if not summary and tools != versions_used:
+            extra = wanted - old.anchors
+            if extra:
+                if len(originals) == 1:
+                    cause = "unsupported_capability"
                 continue
-            if bool(TEAM.search(original)) != bool(TEAM.search(fragment)):
+            if not summary and old.anchors - wanted:
+                cause = "missing_evidence"
                 continue
-            if bool(OWNERSHIP.search(original)) != bool(OWNERSHIP.search(fragment)):
+            if old.parallel != new.parallel and (not summary or new.parallel):
                 continue
-            if metric_reason(original, fragment, summary):
-                continue
-            if metrics(fragment) and amounts_by_object(original) != amounts_by_object(fragment):
-                continue
+            if old.action != new.action and not summary:
+                # Accept fronted instruments and passive constructions, but do
+                # not exchange a verb with the object of another responsibility.
+                if not re.search(r"\b(?:using|with|via|was|were|by)\b", new.text + " " + old.text, re.I):
+                    continue
             remaining.pop(i)
             break
         else:
-            return "relationship"
-    if remaining and not summary:
-        return "missing_evidence"
-    return None
+            return cause
+    return "missing_evidence" if remaining and not summary else None
 
 
 def edit_reason(source, text):
-    """Return only a fixed diagnostic code. Evidence is always the attributed bullet."""
+    """Hard evidence checks only. Writing quality and pricing are downstream."""
     source, text = normalize_aliases(source), normalize_aliases(text)
+    if "(" in source:
+        source, text = source_abbreviations(source, text)
     reason = metric_reason(source, text) or claim_reason(source, text, bullet=True)
     if reason:
         return reason
-    if bool(TEAM.search(source)) != bool(TEAM.search(text)) or (
-            set(map(str.lower, OWNERSHIP.findall(source))) != set(map(str.lower, OWNERSHIP.findall(text)))):
-        return "ownership"
-    if NEGATION.search(source) or NEGATION.search(text):
-        # Dropping or moving a qualifier can reverse an otherwise identical claim.
-        if terms(source) != terms(text):
-            return "semantic_mismatch"
-    if bool(re.search(r"\bor\b", source, re.I)) != bool(re.search(r"\bor\b", text, re.I)):
+    if (NEGATION.search(source) or NEGATION.search(text)) and terms(source) != terms(text):
         return "semantic_mismatch"
-    if versions(source) != versions(text):
-        return "changed_numbers"
-    if len(text) < len(source) * .45 or len(text) > max(120, len(source) * 2):
-        return "length_guard"
-    for name in re.findall(r"\b(?:[Aa]t|[Ff]or|[Pp]roject|[Cc]lient)\s+([A-Z]\w*(?:\s+[A-Z]\w*)*)", source):
-        if not supported_skill(name, text):
-            return "attribution"
-    if any(not supported_skill(name, text) for name in TOOLS.findall(source) + SPECIALIZED.findall(source)):
+    if not all(supported_skill(name, text) for name in TOOLS.findall(source) + SPECIALIZED.findall(source)):
         return "missing_technology"
-    before, after = professional_terms(source), professional_terms(text)
-    if not before or not after:
+    if not text.strip():
         return "semantic_mismatch"
-    novel = set(after) - set(before)
-    if novel:
-        if after[0] in novel and re.search(r"(?:ed|ing)$", after[0]):
-            return "responsibility"
-        # Distinguish possible unrecognized inflections for review, never approve
-        # a fuzzy match. E.g. finance and financing may mean different things.
-        prefixes = {word[:5] for word in before}
-        if all(len(word) >= 5 and word[:5] in prefixes for word in novel):
-            return "unrecognized_paraphrase"
-        return "unsupported_capability"
-    reason = relationship_reason(source, text)
-    return "missing_evidence" if reason and set(before) - set(after) else reason
+    return relationship_reason(source, text)
 
 
 def safe_edit(source, text):
@@ -396,6 +454,22 @@ SUMMARY_WORDS = set("experience experienced background focus focused specializes
                     "knowledge strengths hands practical professional include includes".split())
 
 
+def supported_overview(sentence, rows):
+    """A role and a list of skills need not reside in the same resume entry.
+
+    Only match an actual identity and literal skills. Do not split a work claim,
+    quantified outcome or duration into a collection of individually valid words.
+    """
+    match = re.fullmatch(r"(.{2,80}?) with (?:skills|experience|a background) in (.+?)\.?", sentence, re.I)
+    if not match or not any(row.rstrip(".").casefold() == match[1].casefold() for row in rows):
+        return False
+    items = re.split(r",\s*(?:and\s+)?|\s+and\s+", match[2], flags=re.I)
+    return bool(items) and all(
+        not re.search(r"\b(?:years?|months?)\b|[%$]", item, re.I)
+        and any(supported_skill(item, row) for row in rows)
+        for item in items)
+
+
 def safe_summary(evidence, text):
     """Check each sentence against resume facts only, never the job or priority hints."""
     if not text.strip() or len(text.split()) > 90 or UNSAFE.search(text):
@@ -406,6 +480,8 @@ def safe_summary(evidence, text):
     if metric_reason(evidence, text, summary=True) or claim_reason(evidence, text):
         return False
     for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if supported_overview(sentence, rows):
+            continue
         facts = set(professional_terms(sentence)) - SUMMARY_WORDS
         if not facts or not facts <= available:
             return False

@@ -17,6 +17,8 @@ type Saved = { id: string; resume_name: string };
 type Result = {
     job_id: string; latex_code: string; pdf_base64: string; warnings?: string[];
     charged_credits: number; profile_version?: number;
+    mode?: string; fallback?: string; retry_at?: number; cached?: boolean;
+    accepted_edits?: number; summary_accepted?: boolean;
 };
 
 async function auth() {
@@ -61,6 +63,13 @@ export default function AiTailorPage() {
     const [previewRevision, setPreviewRevision] = useState(0);
     const [preview, setPreview] = useState('');
     const dirty = !!result && latex !== result.latex_code;
+    const [now, setNow] = useState(Date.now());
+    const retryTime = (result?.retry_at || 0) * 1000;
+    useEffect(() => {
+        if (!retryTime) return;
+        const clock = window.setTimeout(() => setNow(Date.now()), Math.max(0, retryTime - Date.now()) + 150);
+        return () => window.clearTimeout(clock);
+    }, [retryTime]);
 
     useEffect(() => {
         if (result?.job_id) workspace.current?.scrollIntoView?.({ block: 'start' });
@@ -135,10 +144,12 @@ export default function AiTailorPage() {
     };
     const replay = { ...payload, job_id: result?.job_id, profile_version: result?.profile_version, review_only: true };
 
-    function generate(nextTemplate = template, nextLayout = layout) {
-        if (result && (dirty || edited) && !window.confirm('Changing the layout replaces manual edits with the tailored text. Continue?')) return;
-        run(result ? 'Applying layout…' : 'Tailoring your resume and preparing the PDF…', async headers => {
-            const body = { ...(result ? replay : payload), template_name: nextTemplate, layout_mode: nextLayout };
+    function generate(nextTemplate = template, nextLayout = layout, retry = false) {
+        if (result && (dirty || edited) && !window.confirm('This will replace your manual edits. Continue?')) return;
+        run(result && !retry ? 'Applying layout…' : 'Tailoring your resume and preparing the PDF…', async headers => {
+            const inputs = retry && result ? {...payload, regenerate_from: result.job_id, profile_version: result.profile_version} :
+                result ? replay : payload;
+            const body = { ...inputs, template_name: nextTemplate, layout_mode: nextLayout };
             const { data } = await axios.post<Result>(api + '/api/ai/tailor', body, {
                 headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() }, timeout: 85000,
             });
@@ -148,6 +159,7 @@ export default function AiTailorPage() {
             }
             setTemplate(nextTemplate);
             setLayout(nextLayout);
+            setNow(Date.now());
             setResult(data);
             setLatex(data.latex_code);
             if (edited) setPreviewRevision(version => version + 1);
@@ -274,7 +286,16 @@ export default function AiTailorPage() {
                 {busy && <p role="status"><LoaderCircle size={18} /> {busy}</p>}
                 {error && <p role="alert">{error}</p>}
                 {result && <>
+                    {!edited && !result.fallback && (result.mode === 'ai_verified' || result.mode === 'verified_partial') &&
+                        <p role="status">{result.cached ? 'Saved result' : 'AI tailoring'} · {result.accepted_edits || 0} bullet rewrites
+                            {result.summary_accepted ? ' · Summary updated' : ''} · {result.charged_credits} credits used</p>}
                     {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
+                    {result.fallback && <div className="tailor-editor-actions">
+                        <button className="btn-outline" disabled={now < retryTime}
+                            onClick={() => generate(template, layout, true)}><Sparkles size={16}/> Retry AI tailoring</button>
+                        <small>{now < retryTime ? 'Available ' + new Date(retryTime).toLocaleString() + '. ' : ''}
+                            A new verified result costs 3 credits. Layout changes and downloads are free.</small>
+                    </div>}
                     <a className="tailor-question-link" href="#application-questions">Answer an application question ↓</a>
                     <div className="tailor-columns tailor-output">
                         <section className="tailor-panel glass-panel" aria-labelledby="tailor-editor">
