@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import LetterWorkspace, {Letter} from './LetterWorkspace';
+import {retryWhen, takeReview} from './reviewContext';
 
 
 
@@ -12,6 +14,16 @@ import { Mail, FileText, Target } from 'lucide-react';
 import './ToolPages.css';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
+
+function jobDetails(job: string) {
+    const role = job.match(/^\s*(?:job title|position|role|title)\s*[:-]\s*([^\n]{2,100})$/im)?.[1];
+    const company = job.match(/^\s*(?:company|employer|organisation|organization)\s*[:-]\s*([^\n]{2,100})$/im)?.[1];
+    const first = job.trim().split('\n')[0].trim();
+    const pair = first.match(/^([^:|]{2,65})\s+(?:at|@|\|)\s+([^:|]{2,65})$/i);
+    const title = /(?:engineer|analyst|intern|manager|developer|designer|specialist|associate|nurse|assistant|technician|officer|consultant|coordinator|director|accountant|lead)$/i;
+    return {role: (role || (pair && title.test(pair[1]) ? pair[1] : title.test(first) && first.length < 65 ? first : '')).trim(),
+        company: (company || (pair && title.test(pair[1]) ? pair[2] : '')).trim()};
+}
 
 const loadingSteps = [
     "⏳ Reviewing job responsibilities...",
@@ -37,6 +49,25 @@ const CoverLetterGeneratorPage: React.FC = () => {
     const [savedResumes, setSavedResumes] = useState<any[]>([]);
     const [selectedResumeId, setSelectedResumeId] = useState<string>('');
     const edited = React.useRef(false);
+    const [params] = useSearchParams();
+    const [mode, setMode] = useState('loading');
+    const preview = mode === 'live' || (mode === 'preview' && params.get('preview') === '1');
+    const [letter, setLetter] = useState<Letter>();
+    const [dirty, setDirty] = useState(false);
+    const workspace = React.useRef<HTMLDivElement>(null);
+    const [role, setRole] = useState<string>();
+    const [company, setCompany] = useState<string>();
+    const [recipient, setRecipient] = useState('');
+    const detected = jobDetails(jobDescription);
+    const options = {role: (role ?? detected.role).trim(), company: (company ?? detected.company).trim(),
+        recipient: recipient.trim()};
+    React.useEffect(() => {
+        axios.get(API_BASE_URL + '/api/ai/coverletter/capabilities', {timeout: 15000})
+            .then(r => setMode(r.data.editor)).catch(() => setMode('off'));
+    }, []);
+    React.useEffect(() => {
+        if (letter) workspace.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }, [letter]);
 
     const updateResume = (text: string, notes: string[] = []) => {
         edited.current = true;
@@ -49,14 +80,21 @@ const CoverLetterGeneratorPage: React.FC = () => {
 
     // --- AUTO-LOAD MASTER RESUMES ---
     React.useEffect(() => {
+        let active = true;
         const fetchMasterResumes = async () => {
             try {
                 const { data: { session } } = await supabase.auth.getSession();
-                if (!session) return;
+                if (!active || !session) return;
+                const pending = takeReview(session.user.id, '/cover-letter');
+                if (pending && !edited.current) {
+                    edited.current = true;
+                    setResumeText(pending.resume);
+                    setJobDescription(pending.job);
+                }
                 const res = await axios.get(`${API_BASE_URL}/api/profile/resume`, {
                     headers: { Authorization: `Bearer ${session.access_token}` }
                 });
-                if (res.data.resumes && res.data.resumes.length > 0) {
+                if (active && res.data.resumes && res.data.resumes.length > 0) {
                     setSavedResumes(res.data.resumes);
                     if (edited.current) return;
                     // Select the first one by default
@@ -68,6 +106,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
             }
         };
         fetchMasterResumes();
+        return () => { active = false; };
     }, []);
 
     const handleResumeSelection = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -111,8 +150,9 @@ const CoverLetterGeneratorPage: React.FC = () => {
     };
 
     // --- MAIN API CALL (WITH TOLL PLAZA 🚧) ---
-    const handleGenerateCoverLetter = async () => {
-        if (!resumeText.trim() || !jobDescription.trim()) {
+    const handleGenerateCoverLetter = async (sample = false) => {
+        if (isLoading || (dirty && !window.confirm('Replace your unsaved edits if a new draft is returned?'))) return;
+        if (!sample && (!resumeText.trim() || !jobDescription.trim())) {
             setError('Please provide both your resume and the job description.');
             return;
         }
@@ -150,7 +190,9 @@ const CoverLetterGeneratorPage: React.FC = () => {
                 source_revision: selected ? selected.id + '/' + (selected.tailor_source_version ?? '') : undefined };
             
             // ✅ API CALL WITH HEADERS: Sending the session token to the FastAPI Gatekeeper
-            const response = await axios.post(`${API_BASE_URL}/api/ai/coverletter`, payload, {
+            const response = await axios.post(API_BASE_URL + '/api/ai/coverletter' + (sample ? '/sample' : ''),
+                sample ? {} : preview ? {...payload, editor: true, ...options} : payload, {
+                timeout: 85000,
                 headers: {
                     'Authorization': `Bearer ${session.access_token}`,
                     'Idempotency-Key': crypto.randomUUID(),
@@ -160,7 +202,10 @@ const CoverLetterGeneratorPage: React.FC = () => {
             
             if (stepInterval) clearInterval(stepInterval); 
             
-            if (response.data && response.data.cover_letter && response.data.cover_letter.pdf_base64) {
+            if (preview && response.data.cover_letter?.ticket) {
+                setLetter(response.data.cover_letter);
+                setDirty(false);
+            } else if (response.data && response.data.cover_letter && response.data.cover_letter.pdf_base64) {
                 setLatexCode(response.data.cover_letter.latex_code);
                 setPdfData(response.data.cover_letter.pdf_base64);
                 showToast(response.data.cover_letter.cached ? 'Reopened without an additional charge.' : 'Letter ready.', 'success');
@@ -176,7 +221,8 @@ const CoverLetterGeneratorPage: React.FC = () => {
             }
 
             if (err.response?.status === 429) {
-                showToast('Too many requests. Please wait a moment before trying again.', 'warning');
+                const delay = Number(err.response.headers?.['retry-after']);
+                setError('Requests are temporarily limited.' + retryWhen(delay ? Date.now()/1000 + delay : undefined));
                 setIsLoading(false);
                 return;
             }
@@ -222,7 +268,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
                     <div className="badge-neutral">
                         <Mail size={16} /> Pitch Perfect
                     </div>
-                    <h1 className="tool-header-title">AI Cover Letter Generator</h1>
+                    <h1 className="tool-header-title">{preview ? 'Cover Letter Studio · Preview' : 'AI Cover Letter Generator'}</h1>
                     <p className="tool-header-subtitle">Connect your experience to the role. Contact details are added locally.</p>
                 </div>
 
@@ -284,13 +330,36 @@ const CoverLetterGeneratorPage: React.FC = () => {
                         <textarea
                             className="premium-textarea"
                             value={jobDescription}
-                            onChange={(e) => setJobDescription(e.target.value)}
+                            onChange={(e) => {
+                                setJobDescription(e.target.value);
+                                setRole(undefined);
+                                setCompany(undefined);
+                                setRecipient('');
+                            }}
                             placeholder="Paste the target JD here..."
                             disabled={isLoading}
                         />
                     </div>
                 </div>
 
+                {preview && <section className="letter-settings">
+                    <div className="letter-summary"><h3>Application details</h3>
+                        <button className="btn-outline" disabled={isLoading} onClick={() => handleGenerateCoverLetter(true)}>Try a sample · Free</button>
+                    </div>
+                    <p>{[options.role, options.company].filter(Boolean).join(' · ') || 'No clear title or employer found.'}
+                        {' '}Leave unknown fields blank. The sample uses fictional details and no Gemini calls.</p>
+                    <details>
+                        <summary>Correct details or add a recipient</summary>
+                        <div className="letter-fields">
+                            <label>Role<input value={role ?? detected.role} disabled={isLoading} maxLength={110}
+                                onChange={e => setRole(e.target.value)}/></label>
+                            <label>Company<input value={company ?? detected.company} disabled={isLoading} maxLength={110}
+                                onChange={e => setCompany(e.target.value)}/></label>
+                            <label>Recipient<input value={recipient} placeholder="Hiring Manager" disabled={isLoading} maxLength={90}
+                                onChange={e => setRecipient(e.target.value)}/></label>
+                        </div>
+                    </details>
+                </section>}
                 {warnings.length > 0 && <aside className="panel glass-panel">
                     {warnings.map(note => <p key={note}>{note}</p>)}
                     <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>
@@ -298,10 +367,11 @@ const CoverLetterGeneratorPage: React.FC = () => {
                 </aside>}
                 <div className="action-row text-center" style={{ margin: '3rem 0' }}>
                     <p>Gemini receives redacted resume evidence and job details. Reopen the same dated letter within one hour for free.</p>
+                    {preview && <p>Keep this page open while editing. Export updates are free for one hour.</p>}
                     <button 
                         className="btn-premium pulse-glow massive-btn" 
-                        onClick={handleGenerateCoverLetter} 
-                        disabled={isLoading || (!!warnings.length && !confirmed) || !resumeText.trim() || !jobDescription.trim()}
+                        onClick={() => handleGenerateCoverLetter()}
+                        disabled={mode === 'loading' || isLoading || (!!warnings.length && !confirmed) || !resumeText.trim() || !jobDescription.trim()}
                         style={{ padding: '1.2rem 3rem', fontSize: '1.2rem', borderRadius: '50px', background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)' }}
                     >
                         {isLoading ? 'Drafting Letter...' : 'Generate letter · 1 credit'}
@@ -309,7 +379,10 @@ const CoverLetterGeneratorPage: React.FC = () => {
                     {error && <div className="error-status" style={{ marginTop: '1rem', fontSize: '1.1rem' }}>{error}</div>}
                 </div>
 
-                {(isLoading || latexCode || pdfData) && (
+                {letter && <div ref={workspace} style={{scrollMarginTop: '110px'}}>
+                    <LetterWorkspace key={letter.ticket} letter={letter} onDirty={setDirty}/>
+                </div>}
+                {((isLoading && !letter) || latexCode || pdfData) && (
                     <div className="output-section">
                         {isLoading ? (
                             <AiLoadingState steps={loadingSteps} currentStep={loadingStep} accentColor="#8b5cf6" />

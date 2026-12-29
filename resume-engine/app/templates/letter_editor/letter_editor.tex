@@ -1,0 +1,37 @@
+\documentclass[letterpaper,11pt]{article}
+\usepackage[empty]{fullpage}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage[hidelinks]{hyperref}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\addtolength{\oddsidemargin}{-0.20in}
+\addtolength{\evensidemargin}{-0.20in}
+\addtolength{\textwidth}{0.40in}
+\addtolength{\topmargin}{-0.30in}
+\addtolength{\textheight}{0.60in}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{\VAR{resume_data.spacing}pt}
+\linespread{1.08}
+\raggedright
+\hyphenpenalty=10000
+\begin{document}
+{\LARGE\bfseries\color{MidnightBlue} \VAR{resume_data.name | escape_tex}}\par
+\BLOCK{ if resume_data.contacts }
+{\small
+\BLOCK{ for item in resume_data.contacts }
+\BLOCK{ if not loop.first } \enspace\textbar\enspace \BLOCK{ endif }
+\BLOCK{ if item.url }
+\href{\VAR{item.url | safe_url}}{\textcolor{MidnightBlue}{\VAR{item.label | escape_tex}}}
+\BLOCK{ else }
+\VAR{item.label | escape_tex}
+\BLOCK{ endif }
+\BLOCK{ endfor }
+}\par
+\BLOCK{ endif }
+\vspace{3pt}\hrule
+\VAR{resume_data.date | escape_tex}\par
+\BLOCK{ for paragraph in resume_data.paragraphs }
+\VAR{paragraph | escape_tex}\par
+\BLOCK{ endfor }
+\end{document}

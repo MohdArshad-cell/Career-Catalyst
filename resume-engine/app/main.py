@@ -36,6 +36,8 @@ from app.services.review_results import run_report
 from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
 from app.services.cover_letter_service import execute_cover_letter_chain
+from app.services import letter_editor
+from app.services.letter_export import LetterRevision, attach_ticket, revise
 from app.services.interview_service import execute_interview_chain
 from app.services.linkedin_service import execute_linkedin_chain
 from app.services.outreach_service import execute_outreach_chain
@@ -98,6 +100,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 # Global Variables
@@ -487,8 +490,16 @@ def review(operation, wrapper, request, auth, key, generate):
     status = "failed"
     try:
         with telemetry.baseline(operation):
+            if request.ai_model is not None:
+                raise HTTPException(422, "The service selects its configured model automatically.")
+            if operation in {"ai_evaluate", "ai_ats_xray"}:
+                switch = "REVIEW_SCANNER_ENABLED" if operation == "ai_evaluate" else "REVIEW_XRAY_ENABLED"
+                if os.getenv(switch, "true").lower() != "true":
+                    raise HTTPException(503, "This review is temporarily paused. No credits used.")
             check_user_rate_limit(owner)
             result = run_report(supabase, redis_client, owner, operation, request, key, generate)
+            if getattr(request, "editor", False):
+                attach_ticket(result, owner)
             charged = result["charged_credits"]
             status = "success"
             return {wrapper: result}
@@ -520,9 +531,44 @@ def ats_xray(request: AtsXrayRequest, user_auth: dict = Depends(verify_user_only
 @app.post("/api/ai/coverletter")
 def coverletter(request: CoverLetterRequest, user_auth: dict = Depends(verify_user_only),
                 idempotency_key: Optional[str] = Header(None, max_length=200)):
+    if request.editor:
+        letter_editor.require_editor()
+        return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,
+                      lambda: letter_editor.compose(request, user_auth["user_id"]))
     return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,
                   lambda: execute_cover_letter_chain(request.resume_text, request.job_description,
                                                      owner=user_auth["user_id"]))
+
+
+@app.get("/api/ai/coverletter/capabilities")
+def letter_capabilities():
+    return {"editor": letter_editor.mode()}
+
+
+@app.post("/api/ai/coverletter/export")
+def export_letter(request: LetterRevision, user_auth: dict = Depends(verify_user_only)):
+    letter_editor.require_editor()
+    owner = user_auth["user_id"]
+    with telemetry.baseline("letter_export"):
+        check_user_rate_limit(owner)
+        return {"cover_letter": revise(request, owner)}
+
+
+@app.post("/api/ai/coverletter/sample")
+def sample_letter(user_auth: dict = Depends(verify_user_only)):
+    letter_editor.require_editor()
+    owner = user_auth["user_id"]
+    with telemetry.baseline("letter_sample"):
+        check_user_rate_limit(owner)
+        sample = CoverLetterRequest(
+            editor=True, company="Maple & Pine", role="Design Assistant",
+            job_description="The team is making appointment scheduling more accessible for patients.",
+            resume_text="Alex Rivera\nalex@example.org | https://www.linkedin.com/in/example\n"
+                        "Projects\nClinic booking | Design\n"
+                        "- Designed an accessible appointment scheduling form for a course project.\n"
+                        "- Worked with classmates to simplify the booking instructions for patients.")
+        result = letter_editor.compose(sample, owner, sample=True)
+        return {"cover_letter": dict(attach_ticket(result, owner), cached=False, charged_credits=0)}
 
 @app.post("/api/ai/interview")
 async def interview(request: InterviewRequest, user_auth: dict = Depends(verify_user_and_tokens)): 

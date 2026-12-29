@@ -132,6 +132,10 @@ class EvaluateRequest(BaseModel):
     model_config = {"extra": "ignore"}
 
 class CoverLetterRequest(BaseModel):
+    editor: bool = False
+    company: str = Field("", max_length=110)
+    role: str = Field("", max_length=110)
+    recipient: str = Field("", max_length=90)
     source_revision: Optional[str] = Field(None, max_length=200)
     resume_text: str = Field(..., max_length=200000, validation_alias=AliasChoices('resume_text', 'resumeText'))
     job_description: str = Field(..., validation_alias=AliasChoices('job_description', 'jobDescription'))

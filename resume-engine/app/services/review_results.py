@@ -23,10 +23,13 @@ def normalized(text):
 
 
 def report_key(owner, operation, request):
-    return digest([owner, operation, VERSIONS[operation], PARSER_VERSION,
+    fields = [owner, operation, VERSIONS[operation], PARSER_VERSION,
                    normalized(request.resume_text), normalized(getattr(request, "job_description", "")),
                    request.source_revision, TAILOR_MODEL if operation != "ai_ats_xray" else "local",
-                   date.today().isoformat() if operation == "ai_coverletter" else None])
+                   date.today().isoformat() if operation == "ai_coverletter" else None]
+    if getattr(request, "editor", False):
+        fields.extend(["editor-v1", request.company, request.role, request.recipient])
+    return digest(fields)
 
 
 def codec(key):
@@ -84,7 +87,17 @@ def run_report(database, redis, owner, operation, request, action_id, generate):
         current = publish()
         if current["status"] == "cached":
             return replay(current["payload"])
+        if getattr(request, "editor", False) and (draft := redis.get(cache)):
+            return replay(draft)
         result = generate()
+        if getattr(request, "editor", False) and (result["status"] != "verified" or not result.get("pdf_base64")):
+            # Keep a recoverable draft after a compiler failure, without debiting the ledger.
+            if result.get("export_error"):
+                try:
+                    redis.set(cache, cipher.encrypt(json.dumps(result).encode()), ex=3600)
+                except RedisError:
+                    telemetry.count("cache_unavailable")
+            return dict(result, cached=False, charged_credits=0)
         if operation == "ai_evaluate" and result["score"] is None:
             return dict(result, cached=False, charged_credits=0)
         payload = cipher.encrypt(json.dumps(result, ensure_ascii=False).encode()).decode()

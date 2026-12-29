@@ -54,6 +54,7 @@ RUN tectonic --version && python -m app.services.tailor.pdf_health --prewarm
 
 # 7. Create a non-root user for security
 RUN python -c "from app.generator import ResumeGenerator; ResumeGenerator().render_preview('cover_letter', {'candidate_name':'Example Candidate', 'candidate_contact':{'email':'fixture@example.org','linkedin':'Example','phone':'000'}, 'sign_off':'Regards', 'date':'January', 'body_paragraphs':['Example text']}, prewarm=True)"
+RUN python -c "from app.generator import ResumeGenerator; ResumeGenerator().render_preview('letter_editor', {'name':'Example','contacts':[{'label':'Email','url':'mailto:fixture@example.org'}],'date':'January','spacing':10,'paragraphs':['Example']}, prewarm=True)"
 RUN useradd -m appuser && chown -R appuser:appuser /app /tmp/resume_generator
 
 # FIX: Copy the Tectonic package cache from root to appuser so it doesn't redownload on every run!

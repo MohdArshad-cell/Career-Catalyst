@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { retryWhen, sendReview, takeReview } from './reviewContext';
 import { ArrowRight, Check, ChevronDown, Copy, FileText, ScanLine, Target } from 'lucide-react';
 import PdfUploadButton from '../components/PdfUploadButton';
 import { useToast } from '../components/Toast';
@@ -40,6 +41,8 @@ interface Health {
     suggestions: {weak_point: string; context: string; critique: string; rewrite_suggestion: string}[];
 }
 interface Scan {
+    status?: string;
+    retry_at?: number;
     quality: Health;
     score: number | null;
     earned: number;
@@ -52,7 +55,7 @@ interface Scan {
     seniority_alignment: {jd_required_yoe: string; resume_yoe: string; alignment_feedback: string};
     keyword_context_warnings: string[];
 }
-interface Report { health: Health; scan?: Scan; cached: boolean; charged: number }
+interface Report { health: Health; scan?: Scan; cached: boolean; charged: number; owner: string }
 
 function Notes({items}: {items: string[]}) {
     return <ul>{Array.from(new Set(items)).map(item => <li key={item}>{item}</li>)}</ul>;
@@ -108,7 +111,7 @@ function EvidenceTable({scan}: {scan: Scan}) {
     </section>;
 }
 
-function ReportView({report}: {report: Report}) {
+function ReportView({report, open}: {report: Report; open: (path: string) => void}) {
     const {scan, health, cached, charged} = report;
     const c = health.counts;
     const steps = scan ? scan.actions : health.suggestions.map(s => ({
@@ -123,8 +126,9 @@ function ReportView({report}: {report: Report}) {
         <section className="review-metrics">
             {scan && <div className="panel glass-panel">
                 <div className="review-label">{scan.rubric}</div>
-                <strong>{scan.score === null ? 'Insufficient evidence' : scan.score + '%'}</strong>
-                <p>{scan.score === null ? 'Include clearer job requirements to get a score.' :
+                <strong>{scan.status === 'local' ? 'Local review' : scan.score === null ? 'Insufficient evidence' : scan.score + '%'}</strong>
+                <p>{scan.status === 'local' ? 'Gemini could not extract the job requirements. Only resume quality is available.' + retryWhen(scan.retry_at) :
+                    scan.score === null ? 'Include clearer job requirements to get a score.' :
                     scan.earned + ' of ' + scan.possible + ' weighted points. This measures documented evidence only.'}</p>
             </div>}
             <div className="panel glass-panel">
@@ -137,7 +141,7 @@ function ReportView({report}: {report: Report}) {
         {steps.length > 0 && <section><h3>Where to start</h3>
             <div className="review-actions">{steps.map((a, i) => <ActionCard action={a} key={i} index={i}/>)}</div></section>}
         {alerts.length > 0 && <div className="review-alert"><strong>Check before applying</strong><Notes items={alerts}/></div>}
-        {scan && <EvidenceTable scan={scan}/>}
+        {scan && scan.status !== 'local' && <EvidenceTable scan={scan}/>}
         <section className="panel glass-panel review-section">
             <h3>Writing and structure</h3>
             <p>Detected sections · {health.sections.join(', ') || 'Unclear'}</p>
@@ -173,14 +177,17 @@ function ReportView({report}: {report: Report}) {
             <p className="review-note">Checks use extracted text. Font, margins and page geometry are outside this report.</p>
         </section>
         <div className="review-head">
-            <Link className="btn-outline" to={scan ? '/ats-xray' : '/ats-evaluator'}>{scan ? 'Free X-Ray' : 'Compare a job'} <ArrowRight size={16}/></Link>
-            <Link className="btn-premium" to="/ai-tailor">Open Resume Tailor <ArrowRight size={16}/></Link>
+            <button className="btn-outline" onClick={() => open(scan ? '/ats-xray' : '/ats-evaluator')}>{scan ? 'Free X-Ray' : 'Compare a job'} <ArrowRight size={16}/></button>
+            <button className="btn-outline" onClick={() => open('/cover-letter')}>Open Cover Letter <ArrowRight size={16}/></button>
+            <button className="btn-premium" onClick={() => open('/ai-tailor')}>Open Resume Tailor <ArrowRight size={16}/></button>
         </div>
     </div>;
 }
 
 export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
     const scanner = mode === 'scanner';
+    const navigate = useNavigate();
+    const [params] = useSearchParams();
     const [vault, setVault] = useState<SavedResume[]>([]);
     const [selected, setSelected] = useState('');
     const [resume, setResume] = useState('');
@@ -199,7 +206,14 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
         let active = true;
         async function load() {
             const { data: { session } } = await supabase.auth.getSession();
-            if (!session) return;
+            if (!active || !session) return;
+            const pending = takeReview(session.user.id, scanner ? '/ats-evaluator' : '/ats-xray');
+            if (pending && !edited.current) {
+                edited.current = true;
+                setResume(pending.resume);
+                setJob(pending.job);
+                setPages(pending.pages);
+            }
             const {data} = await axios.get(api + '/api/profile/resume', {
                 headers: {Authorization: 'Bearer ' + session.access_token}
             });
@@ -212,7 +226,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
         }
         load().catch(() => { if (active) setError('Vault unavailable. You can still paste your resume.'); });
         return () => { active = false; };
-    }, []);
+    }, [scanner]);
     useEffect(() => {
         if (report) output.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
     }, [report]);
@@ -256,7 +270,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
             const result = scanner ? data.evaluation_result : data.xray_data;
             const health = scanner ? result?.quality : result;
             if (!health?.counts) { setError('This report version is unavailable. Refresh the page.'); return; }
-            setReport({health, scan: scanner ? result : undefined, cached: result.cached, charged: result.charged_credits});
+            setReport({health, scan: scanner ? result : undefined, cached: result.cached, charged: result.charged_credits, owner: session.user.id});
         } catch (err) {
             const detail = axios.isAxiosError(err) && err.response?.data?.detail;
             setError(typeof detail === 'string' ? detail : 'Cannot retrieve this report. Review the inputs and retry.');
@@ -309,6 +323,9 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
             {scanner && <small>Reopen the same report within one hour for free.</small>}
             {error && <div role="alert" className="error-status">{error}</div>}
         </div>
-        <div ref={output} className="review-anchor" aria-live="polite">{report && <ReportView report={report}/>}</div>
+        <div ref={output} className="review-anchor" aria-live="polite">{report && <ReportView report={report} open={path => {
+            sendReview(report.owner, path, resume, job, pages);
+            navigate(path + (path !== '/ai-tailor' && params.get('preview') === '1' ? '?preview=1' : ''));
+        }}/>}</div>
     </div></div>;
 }

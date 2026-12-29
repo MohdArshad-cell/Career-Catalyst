@@ -80,16 +80,16 @@ const featuresList: Feature[] = [
     },
     {
         id: 'cover-letter',
-        title: 'Pitch-Perfect Cover Letter',
+        title: 'Cover Letter',
         icon: '✉️',
-        description: 'Hook recruiters instantly. Generate a highly targeted, hyper-personalized cover letter mapped perfectly to the JD.',
+        description: 'Connect examples from your resume to the role and download your letter as a PDF or LaTeX file.',
         status: 'live',
         badge: 'Live Now',
         route: '/cover-letter',
         buttonText: 'Draft Letter ✍️',
         accent: '#8b5cf6', // Vivid Purple
-        tags: ['Context Aware', 'Hyper-Targeted'],
-        stats: [{ label: 'Words', value: '150–240' }, { label: 'Cost', value: '1 Token' }]
+        tags: ['Resume evidence', 'Job description'],
+        stats: [{ label: 'Export', value: 'PDF + TeX' }, { label: 'Cost', value: '1 credit' }]
     },
     {
         id: 'mock-interview',

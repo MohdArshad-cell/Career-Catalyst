@@ -1,6 +1,8 @@
 """One structured request for both parsed profiles and unfamiliar document layouts."""
 from copy import deepcopy
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from math import ceil
 from hashlib import sha256
 import json
 import os
@@ -523,6 +525,28 @@ class DailyRequestLimit(HTTPException):
     """No configured project has a daily request available before dispatch."""
 
 
+def provider_delay(error):
+    headers = getattr(getattr(error, "response", None), "headers", {}) or {}
+    delay = str(headers.get("retry-after", "")).strip()
+    if delay.isdigit() and len(delay) < 10:
+        return max(1, min(86400, int(delay)))
+    if delay:
+        try:
+            wait = (parsedate_to_datetime(delay) - datetime.now(timezone.utc)).total_seconds()
+            return max(1, min(86400, ceil(wait)))
+        except (ValueError, TypeError, OverflowError):
+            pass
+    details = getattr(error, "details", None)
+    if isinstance(details, dict):
+        payload = details.get("error", details)
+        details_list = payload.get("details") if isinstance(payload, dict) else None
+        for item in details_list if isinstance(details_list, list) else []:
+            value = str(item.get("retryDelay", "")) if isinstance(item, dict) else ""
+            if re.fullmatch(r"\d{1,8}(?:\.\d+)?s", value):
+                return max(1, min(86400, ceil(float(value[:-1]))))
+    return 60
+
+
 def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None,
                         retry_transient=False):
     """Use one key per separately configured free project, never retry a provider 429."""
@@ -571,8 +595,14 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
                                        "No credits were charged.",
                                   headers={"Retry-After": str((remaining_ms + 999) // 1000)})
             if reason in {"rpm", "tpm", "cooldown"}:
-                raise HTTPException(429, "Tailoring is temporarily rate limited. Try again in one minute. "
-                                         "No credits were charged.", headers={"Retry-After": "60"})
+                delay = 60
+                if reason == "cooldown":
+                    try:
+                        delay = max(1, redis.ttl(budget.prefix + "project:cooldown"))
+                    except RedisError:
+                        pass
+                raise HTTPException(429, "AI requests are temporarily limited. No credits were charged.",
+                                    headers={"Retry-After": str(delay)})
             raise HTTPException(429, "The tailoring quota is in use. Please try again later.")
         if not attempt:
             if dispatch is not None and not dispatch():
@@ -583,19 +613,30 @@ def generate_structured(data, redis, owner, *, instructions, response_model, dis
             with genai.Client(api_key=keys[key_index]) as client:
                 telemetry.count(f"project_slot_{key_index + 1}")
                 telemetry.count("provider_attempts")
-                response = client.models.generate_content(model=TAILOR_MODEL, contents=contents, config=config)
+                response = telemetry.timed("provider", client.models.generate_content,
+                                           model=TAILOR_MODEL, contents=contents, config=config)
             break
         except APIError as error:
             code = error.code if isinstance(error.code, int) else 0
             telemetry.logger.warning("tailor_provider status=%d attempt=%d", code, attempt + 1)
             if code == 429:
                 telemetry.count("provider_rate_limited")
+                delay = provider_delay(error)
                 try:
-                    budget.suspend(60)
+                    budget.suspend(delay)
                 except RedisError:
                     telemetry.count("quota_cooldown_failed")
-                raise HTTPException(429, "Gemini is rate limited. Please try again later.") from None
+                raise HTTPException(429, "Gemini is rate limited. Please try again later.",
+                                    headers={"Retry-After": str(delay)}) from None
             if code in {408, 500, 502, 503, 504}:
+                if code == 503 and (getattr(getattr(error, "response", None), "headers", {}) or {}).get("retry-after"):
+                    delay = provider_delay(error)
+                    try:
+                        budget.suspend(delay)
+                    except RedisError:
+                        telemetry.count("quota_cooldown_failed")
+                    raise ProviderUnavailable(503, "Gemini is temporarily unavailable.",
+                                              headers={"Retry-After": str(delay)}) from None
                 if retry_transient and not attempt:
                     continue
                 raise ProviderUnavailable(503, "Gemini is temporarily unavailable. Please try again later.") from None

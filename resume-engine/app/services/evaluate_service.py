@@ -1,8 +1,10 @@
 """Gemini sees the job only. All evidence, scoring and suggested edits stay local."""
 import re
+import time
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from fastapi import HTTPException
 
 from .ats_xray_service import quality
 from .review_evidence import job_lines, read_resume
@@ -223,7 +225,17 @@ def execute_evaluate_chain(resume_text: str, job_description: str, *, owner: str
     if not lines or not any(re.search(r"\w{2}", line) for line in lines):
         return build_report(evidence, lines, [])
     # Never send the candidate's resume to the extraction model.
-    extracted = generate_structured({"job_lines": list(enumerate(lines))}, get_redis_client(), owner,
-                                    instructions=load_prompt("evaluate", "prompt_evaluate.txt"),
-                                    response_model=Requirements, output_limit=4096)
-    return build_report(evidence, lines, extracted.requirements)
+    try:
+        extracted = generate_structured({"job_lines": list(enumerate(lines))}, get_redis_client(), owner,
+                                        instructions=load_prompt("evaluate", "prompt_evaluate.txt"),
+                                        response_model=Requirements, output_limit=4096)
+    except HTTPException as error:
+        if error.status_code not in {429, 502, 503, 504}:
+            raise
+        delay = (error.headers or {}).get("Retry-After")
+        report = build_report(evidence, lines, [])
+        telemetry.count("local_review")
+        return dict(report, status="local", retry_at=int(time.time()) + int(delay)
+                    if delay and str(delay).isdigit() else None)
+    report = build_report(evidence, lines, extracted.requirements)
+    return dict(report, status="verified" if report["score"] is not None else "unscored")

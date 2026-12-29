@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { ArrowLeft, BriefcaseBusiness, Code2, Download, FileCheck2, FileText, LoaderCircle, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { takeReview } from './reviewContext';
 import ApplicationQuestions, { ApplicationDraft } from './ApplicationQuestions';
 import './ToolPages.css';
 import './AiTailorPage.css';
@@ -67,6 +68,16 @@ export default function AiTailorPage() {
 
     useEffect(() => {
         let active = true;
+        supabase.auth.getSession().then(({data: {session}}) => {
+            if (!session || !active) return;
+            const pending = takeReview(session.user.id, '/ai-tailor');
+            if (pending) {
+                setText(pending.resume);
+                setJd(pending.job);
+                setPages(pending.pages);
+                setNotice('Inputs copied for review. Your saved resume is unchanged.');
+            }
+        });
         auth().then(headers => axios.get(api + '/api/profile/resume', { headers, timeout: 15000 }))
             .then(({ data }) => {
                 if (active) setSaved((data.resumes || []).map(({ id, resume_name }: Saved) => ({ id, resume_name })));
