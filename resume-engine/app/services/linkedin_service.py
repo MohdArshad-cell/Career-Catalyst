@@ -1,5 +1,6 @@
 """LinkedIn Profile Optimization Service."""
-from app.services.llm_client import call_llm, parse_ai_json, load_prompt
+from app.services import ai_gateway
+from app.services.shared import load_prompt
 from pydantic import BaseModel
 from typing import List
 
@@ -32,7 +33,7 @@ class LinkedInResponse(BaseModel):
     content_ideas: List[str]
     banner_prompt: str
 
-def execute_linkedin_chain(linkedin_content: str, tone: str = "Professional", model: str = None, target_role: str = "") -> dict:
+def execute_linkedin_chain(linkedin_content: str, tone: str = "Professional", model: str = None, target_role: str = "", *, owner: str) -> dict:
     if not linkedin_content.strip():
         raise ValueError("LinkedIn content is required.")
     
@@ -44,10 +45,7 @@ def execute_linkedin_chain(linkedin_content: str, tone: str = "Professional", mo
         .replace('{linkedin_content}', truncated_linkedin) \
         .replace('{tone}', tone) \
         .replace('{target_role}', target_role if target_role else "Infer best trajectory based on current experience")
-    
-    raw_json = call_llm(prompt, force_json=True, model=model)
-    parsed_data = parse_ai_json(raw_json)
-    
-    # Validate output matches schema
-    validated_data = LinkedInResponse(**parsed_data)
-    return validated_data.model_dump()
+
+    return ai_gateway.generate(
+        service="linkedin", payload=prompt, owner_id=owner,
+        response_schema=LinkedInResponse, model_hint=model).data.model_dump()

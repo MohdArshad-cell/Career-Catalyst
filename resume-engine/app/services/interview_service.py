@@ -2,7 +2,8 @@
 Interview Prep Service — Career Catalyst Resume Engine.
 Generates tailored interview questions with model answers in a single LLM call.
 """
-from app.services.llm_client import call_llm, parse_ai_json, load_prompt
+from app.services import ai_gateway
+from app.services.shared import load_prompt
 from pydantic import BaseModel
 from typing import List
 
@@ -24,7 +25,7 @@ class InterviewResponse(BaseModel):
 # ==========================================
 # CORE EXECUTION CHAIN
 # ==========================================
-def execute_interview_chain(job_description: str, resume_text: str = "", interview_round: str = "Technical Deep Dive", model: str = None) -> dict:
+def execute_interview_chain(job_description: str, resume_text: str = "", interview_round: str = "Technical Deep Dive", model: str = None, *, owner: str) -> dict:
     """
     Executes a single-pass AI chain to analyze a JD + Resume and generate
     10 rigorous interview questions with model answers and follow-ups.
@@ -32,24 +33,12 @@ def execute_interview_chain(job_description: str, resume_text: str = "", intervi
     if not job_description or not job_description.strip():
         raise ValueError("Job description is empty.")
 
-    try:
-        print("--- 🧠 Interview Prep: Analysis + Generation ---")
+    prompt_template = load_prompt("interview_prep", "prompt_interview.txt")
+    prompt = prompt_template \
+        .replace('{job_description}', job_description) \
+        .replace('{resume_text}', resume_text if resume_text else "None provided") \
+        .replace('{interview_round}', interview_round)
 
-        prompt_template = load_prompt("interview_prep", "prompt_interview.txt")
-        prompt = prompt_template \
-            .replace('{job_description}', job_description) \
-            .replace('{resume_text}', resume_text if resume_text else "None provided") \
-            .replace('{interview_round}', interview_round)
-
-        raw_json = call_llm(prompt, force_json=True, model=model, thinking_level="medium")
-        result = parse_ai_json(raw_json)
-        
-        # Validate schema
-        validated_data = InterviewResponse(**result)
-
-        print("--- ✅ Interview Prep Generation Successful ---")
-        return validated_data.model_dump()
-
-    except Exception as e:
-        print(f"❌ Interview Prep Chain Error: {e}")
-        raise RuntimeError(f"Interview Generation Chain Failed: {str(e)}") from e
+    return ai_gateway.generate(
+        service="interview", payload=prompt, owner_id=owner,
+        response_schema=InterviewResponse, model_hint=model).data.model_dump()

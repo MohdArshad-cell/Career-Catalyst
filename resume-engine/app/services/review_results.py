@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from fastapi import HTTPException
 from redis.exceptions import RedisError
 
-from app.config import TAILOR_MODEL
+from .ai_gateway import CACHE_FAMILY
 from .tailor import telemetry
 from .tailor.ingest import PARSER_VERSION
 from .tailor.jobs import digest
@@ -25,7 +25,7 @@ def normalized(text):
 def report_key(owner, operation, request):
     fields = [owner, operation, VERSIONS[operation], PARSER_VERSION,
                    normalized(request.resume_text), normalized(getattr(request, "job_description", "")),
-                   request.source_revision, TAILOR_MODEL if operation != "ai_ats_xray" else "local",
+                   request.source_revision, CACHE_FAMILY if operation != "ai_ats_xray" else "local",
                    date.today().isoformat() if operation == "ai_coverletter" else None]
     if getattr(request, "editor", False):
         fields.extend(["editor-v1", request.company, request.role, request.recipient])
@@ -58,6 +58,7 @@ def run_report(database, redis, owner, operation, request, action_id, generate):
     def replay(payload):
         verified = json.loads(cipher.decrypt(payload))
         telemetry.count("cache_hits")
+        telemetry.label("cache", "verified_report")
         return dict(verified, cached=True, charged_credits=0)
 
     if free:
@@ -90,6 +91,7 @@ def run_report(database, redis, owner, operation, request, action_id, generate):
         if getattr(request, "editor", False) and (draft := redis.get(cache)):
             return replay(draft)
         result = generate()
+        telemetry.label("ai_outcome", result.get("status", "verified"))
         if getattr(request, "editor", False) and (result["status"] != "verified" or not result.get("pdf_base64")):
             # Keep a recoverable draft after a compiler failure, without debiting the ledger.
             if result.get("export_error"):

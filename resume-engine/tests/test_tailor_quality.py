@@ -12,6 +12,7 @@ from xml.etree import ElementTree
 import pymupdf
 from fastapi import HTTPException
 
+from app.services.ai_gateway import gemini, gateway, registry
 from app.services.tailor import generation as g, service, telemetry
 from app.services.tailor.alignment import improvement, job_weights, relevance
 from app.services.tailor.contracts import TailorRequest
@@ -409,14 +410,21 @@ class ExportPipeline(TestCase):
         self.db, self.redis = MagicMock(), MagicMock()
         self.redis.get.return_value = None
         self.actions, self.row = [], {}
-        self.client = self.enterContext(patch.object(g.genai, "Client"))
-        self.provider = self.client.return_value.__enter__.return_value.models.generate_content
+        self.client = self.enterContext(patch.object(gemini, "client"))
+        cfg = registry.configure({"GOOGLE_API_KEYS": "mock", "AI_PROJECT_IDS": "project"})
+        self.enterContext(patch.object(gateway, "settings", return_value=cfg))
+        self.provider = self.client.return_value.models.generate_content
         self.provider.return_value = SimpleNamespace(
-            candidates=[SimpleNamespace(finish_reason=g.types.FinishReason.STOP)],
+            candidates=[SimpleNamespace(finish_reason=gemini.types.FinishReason.STOP)],
             usage_metadata=None, text=json.dumps(MIXED))
         budget = MagicMock()
-        budget.return_value.admit.return_value = ("admitted", "ticket")
-        self.enterContext(patch.multiple(g, ProviderBudget=budget, GOOGLE_API_KEYS=["mock"]))
+        budget.return_value.redis = self.redis
+        budget.return_value.prefix = "quota:"
+        budget.return_value.delay = 0
+        budget.return_value.admit.return_value = ("admitted", SimpleNamespace(
+            identifier="ticket", project_index=0, remaining=1, probe=False))
+        self.redis.eval.return_value = 0
+        self.enterContext(patch.object(gateway, "ProviderBudget", budget))
         self.enterContext(patch.multiple(service, TAILOR_REMOTE_ALLOWED=True, TAILOR_ATOMIC_CREDITS_ENABLED=True,
                                         get_redis_client=lambda: self.redis, claim=self.claim,
                                         transition=self.transition, rpc=self.rpc))

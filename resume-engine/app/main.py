@@ -22,7 +22,6 @@ from dotenv import load_dotenv
 
 # Third Party
 import stripe
-import redis
 from supabase import create_client, Client
 
 # Local Imports
@@ -43,7 +42,7 @@ from app.services.linkedin_service import execute_linkedin_chain
 from app.services.outreach_service import execute_outreach_chain
 from app.services.roadmap_service import execute_roadmap_chain
 from app.services.pdf_extractor import extract_text_from_pdf
-from app.config import LLM_MODEL_LITE, TAILOR_ATOMIC_CREDITS_ENABLED
+from app.config import TAILOR_ATOMIC_CREDITS_ENABLED
 from app.services.tailor.ingest import MAX_BYTES, import_file
 from app.services.tailor.import_worker import extract_document
 from app.services.tailor.contracts import TailorRequest
@@ -51,7 +50,10 @@ from app.services.tailor.application_question import ApplicationQuestionRequest,
 from app.services.tailor.service import run_tailoring_request
 from app.services.tailor.profile import ProfileConflict, ProfileNotFound
 from starlette.concurrency import run_in_threadpool
-from app.services.llm_client import call_llm, parse_ai_json, load_prompt
+from app.services.shared import get_redis_client, load_prompt
+from app.services import ai_gateway
+from app.services.ai_gateway.registry import configured_models
+from app.services.visualizer_service import execute_visualizer_chain
 
 # ==========================================
 # 1. INITIALIZATION & CONFIGURATION
@@ -68,11 +70,8 @@ supabase_key = os.getenv("SUPABASE_SERVICE_KEY")
 supabase: Client = create_client(supabase_url, supabase_key)
 
 # Redis Setup (Replaces the broken active_tasks memory dictionary)
-redis_client = redis.Redis(
-    host=os.getenv("REDIS_HOST", "localhost"), 
-    port=int(os.getenv("REDIS_PORT", 6379)), 
-    decode_responses=True
-)
+redis_client = get_redis_client()
+ai_gateway.settings()  # Validate once at startup, even on a worker handling only local exports.
 
 # JWKS Client setup for Asymmetric ES256 Verification
 jwk_client = None
@@ -127,7 +126,7 @@ def verify_user_and_tokens(credentials: HTTPAuthorizationCredentials = Security(
             signing_key = jwk_client.get_signing_key_from_jwt(token)
             payload = jwt.decode(token, signing_key.key, algorithms=[token_alg], audience="authenticated")
         except Exception as jwks_err:
-            print(f"⚠️ [AUTH DEBUG]: JWKS verification failed ({str(jwks_err)}). Trying fallback...")
+            telemetry.logger.warning("jwks_fallback")
 
     if not payload:
         jwt_secret = os.getenv("SUPABASE_JWT_SECRET")
@@ -158,7 +157,7 @@ def verify_user_and_tokens(credentials: HTTPAuthorizationCredentials = Security(
     except HTTPException:
         raise
     except Exception as db_err:
-        print(f"❌ [DB ERROR]: Failed to fetch tokens for user {user_id}: {str(db_err)}")
+        telemetry.logger.warning("balance_unavailable")
         raise HTTPException(status_code=500, detail="Internal server error during token validation.")
 
 def verify_user_only(credentials: HTTPAuthorizationCredentials = Security(security)):
@@ -218,7 +217,7 @@ def deduct_token_and_log(user_id: str, current_tokens: int, action_name: str, co
         return new_tokens
         
     except Exception as db_error:
-        print(f"🚨 [CRITICAL DB ERROR]: Failed to deduct/log token for {user_id}. Error: {str(db_error)}")
+        telemetry.logger.warning("ledger_error")
         raise HTTPException(status_code=500, detail="Database ledger error during token deduction.")
 
 def log_generation(user_id: str, action: str, status: str, latency_ms: int, error_message: str = None,
@@ -570,115 +569,74 @@ def sample_letter(user_auth: dict = Depends(verify_user_only)):
         result = letter_editor.compose(sample, owner, sample=True)
         return {"cover_letter": dict(attach_ticket(result, owner), cached=False, charged_credits=0)}
 
-@app.post("/api/ai/interview")
-async def interview(request: InterviewRequest, user_auth: dict = Depends(verify_user_and_tokens)): 
-    if user_auth["current_tokens"] < 3:
-        raise HTTPException(status_code=402, detail="This tool requires 3 tokens.")
-        
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    # 1. Execute AI Logic FIRST
-    start_time = time.time()
+def run_tool(auth, action, wrapper, price, build):
+    """The business operation charges once, after a validated gateway result."""
+    owner = auth["user_id"]
+    if auth["current_tokens"] < price:
+        raise HTTPException(402, f"This tool requires {price} tokens.")
+    check_user_rate_limit(owner)
+    start = time.monotonic()
+    charged = 0
     try:
-        result = execute_interview_chain(request.job_description, request.resume_text, request.interview_round, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_interview", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_interview", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
+        with telemetry.baseline(action):
+            result = build(owner)
+            deduct_token_and_log(owner, auth["current_tokens"], action, cost=price)
+            charged = price
+            telemetry.count("credit_delta", -price)
+            return {wrapper: result}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Could not complete the request.") from None
+    finally:
+        log_generation(owner, action, "success" if charged else "failed",
+                       int((time.monotonic()-start)*1000), tokens_deducted=charged)
 
-    # 2. Deduct Token and Log SECOND
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_interview", cost=3)
-    return {"interview_data": result}
+
+@app.post("/api/ai/interview")
+def interview(request: InterviewRequest, user_auth: dict = Depends(verify_user_and_tokens)):
+    return run_tool(user_auth, "ai_interview", "interview_data", 3,
+                    lambda owner: execute_interview_chain(request.job_description, request.resume_text, request.interview_round, model=request.ai_model, owner=owner))
+
 
 @app.post("/api/ai/linkedin")
-async def linkedin_optimize(request: LinkedInRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    if user_auth["current_tokens"] < 2:
-        raise HTTPException(status_code=402, detail="This tool requires 2 tokens.")
-        
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    start_time = time.time()
-    try:
-        result = execute_linkedin_chain(request.linkedin_content, request.tone, model=request.ai_model, target_role=request.target_role)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_linkedin", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_linkedin", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
-    
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_linkedin", cost=2)
-    return {"linkedin_data": result}
+def linkedin_optimize(request: LinkedInRequest, user_auth: dict = Depends(verify_user_and_tokens)):
+    return run_tool(user_auth, "ai_linkedin", "linkedin_data", 2,
+                    lambda owner: execute_linkedin_chain(request.linkedin_content, request.tone, model=request.ai_model, target_role=request.target_role, owner=owner))
+
 
 @app.post("/api/ai/outreach")
-async def outreach_generate(request: OutreachRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    start_time = time.time()
-    try:
-        result = execute_outreach_chain(request.resume_text, request.job_description, request.tone, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_outreach", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_outreach", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
-    
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_outreach")
-    return {"outreach_data": result}
+def outreach_generate(request: OutreachRequest, user_auth: dict = Depends(verify_user_and_tokens)):
+    return run_tool(user_auth, "ai_outreach", "outreach_data", 1,
+                    lambda owner: execute_outreach_chain(request.resume_text, request.job_description, request.tone, model=request.ai_model, owner=owner))
+
 
 @app.post("/api/ai/roadmap")
-async def roadmap_generate(request: RoadmapRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    if user_auth["current_tokens"] < 2:
-        raise HTTPException(status_code=402, detail="This tool requires 2 tokens.")
-        
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    start_time = time.time()
-    try:
-        result = execute_roadmap_chain(request.resume_text, request.target_goal, request.timeframe, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_roadmap", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_roadmap", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
-    
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_roadmap", cost=2)
-    return {"roadmap_data": result}
+def roadmap_generate(request: RoadmapRequest, user_auth: dict = Depends(verify_user_and_tokens)):
+    return run_tool(user_auth, "ai_roadmap", "roadmap_data", 2,
+                    lambda owner: execute_roadmap_chain(request.resume_text, request.target_goal, request.timeframe, model=request.ai_model, owner=owner))
 
-from app.services.visualizer_service import execute_visualizer_chain
+
+@app.get("/api/ai/project-visualizer/models")
+def visualizer_models():
+    return {"models": configured_models("project_visualizer")}
+
 
 @app.post("/api/ai/project-visualizer")
-async def project_visualizer_generate(request: ProjectVisualizerRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    if user_auth["current_tokens"] < 1:
-        raise HTTPException(status_code=402, detail="This tool requires 1 token.")
-        
-    check_user_rate_limit(user_auth["user_id"])
-    
-    start_time = time.time()
-    try:
-        result = execute_visualizer_chain(request.project_description, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_project_visualizer", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_project_visualizer", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
-    
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_project_visualizer", cost=1)
-    return {"visualizer_data": result}
+def project_visualizer_generate(request: ProjectVisualizerRequest, user_auth: dict = Depends(verify_user_and_tokens)):
+    return run_tool(user_auth, "ai_project_visualizer", "visualizer_data", 1,
+                    lambda owner: execute_visualizer_chain(request.project_description, model=request.ai_model, owner=owner))
+
+
+class BulletRewrite(BaseModel):
+    original: str
+    rewritten: str
+    improvement_notes: str
+
+
+class ResignationLetter(BaseModel):
+    subject_line: str
+    letter_body: str
 
 
 # ==========================================
@@ -686,7 +644,7 @@ async def project_visualizer_generate(request: ProjectVisualizerRequest, user_au
 # ==========================================
 
 @app.post("/api/free/rewrite-bullet")
-async def rewrite_bullet(req: BulletRewriteRequest, request: Request):
+def rewrite_bullet(req: BulletRewriteRequest, request: Request):
     """Free tool: Rewrite a single resume bullet using STAR/XYZ formula."""
     ip = request.client.host if request.client else "unknown"
     key = f"rate_limit_free_bullet:{ip}"
@@ -701,8 +659,8 @@ async def rewrite_bullet(req: BulletRewriteRequest, request: Request):
         pipe.execute()
     except HTTPException:
         raise
-    except Exception as e:
-        print(f"Redis rate limiting bypassed due to error: {e}")
+    except Exception:
+        raise HTTPException(503, "Rate limiting unavailable.") from None
 
     prompt = f"""Rewrite this weak resume bullet point into a powerful, metric-driven statement using the XYZ formula (Accomplished [X] as measured by [Y], by doing [Z]).
 
@@ -711,12 +669,9 @@ TARGET ROLE (optional): {req.target_role or 'General'}
 
 Return JSON: {{ "original": "...", "rewritten": "...", "improvement_notes": "..." }}"""
     
-    try:
-        raw = call_llm(prompt, model=req.ai_model or LLM_MODEL_LITE, force_json=True)
-        return parse_ai_json(raw)
-    except Exception as e:
-        print(f"❌ [AI ERROR] Free rewrite: {e}")
-        raise HTTPException(status_code=500, detail="AI processing failed.")
+    return ai_gateway.generate(
+        service="bullet_rewriter", payload=prompt, owner_id="anonymous:" + ip,
+        response_schema=BulletRewrite, model_hint=req.ai_model).data.model_dump()
 
 # ==========================================
 # 6.6 REFERRAL SYSTEM
@@ -845,7 +800,7 @@ async def redeem_referral(code: str = Body(..., embed=True), user_auth: dict = D
         raise HTTPException(status_code=500, detail="Could not process referral.")
 
 @app.post("/api/free/resignation-letter")
-async def generate_resignation_letter(req: ResignationRequest, request: Request):
+def generate_resignation_letter(req: ResignationRequest, request: Request):
     """Free tool: Generate a resignation letter."""
     ip = request.client.host if request.client else "unknown"
     key = f"rate_limit_free_resignation:{ip}"
@@ -860,8 +815,8 @@ async def generate_resignation_letter(req: ResignationRequest, request: Request)
         pipe.execute()
     except HTTPException:
         raise
-    except Exception as e:
-        print(f"Redis rate limiting bypassed due to error: {e}")
+    except Exception:
+        raise HTTPException(503, "Rate limiting unavailable.") from None
 
     prompt_template = load_prompt("resignation", "prompt_resignation.txt")
     prompt = prompt_template \
@@ -871,12 +826,9 @@ async def generate_resignation_letter(req: ResignationRequest, request: Request)
         .replace('{tone}', req.tone) \
         .replace('{reason}', req.reason or 'No specific reason provided')
 
-    try:
-        raw = call_llm(prompt, model=req.ai_model or LLM_MODEL_LITE, force_json=True)
-        return parse_ai_json(raw)
-    except Exception as e:
-        print(f"❌ [AI ERROR] Free resignation letter: {e}")
-        raise HTTPException(status_code=500, detail="AI processing failed.")
+    return ai_gateway.generate(
+        service="resignation", payload=prompt, owner_id="anonymous:" + ip,
+        response_schema=ResignationLetter, model_hint=req.ai_model).data.model_dump()
 
 # ==========================================
 # 7. STRIPE PAYMENT & WEBHOOK ROUTES

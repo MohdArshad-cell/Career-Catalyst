@@ -1,5 +1,6 @@
 """Career Roadmap Generation Service."""
-from app.services.llm_client import call_llm, parse_ai_json, load_prompt
+from app.services import ai_gateway
+from app.services.shared import load_prompt
 from pydantic import BaseModel
 from typing import List
 
@@ -38,7 +39,7 @@ class RoadmapResponse(BaseModel):
     milestones: List[Milestone]
     recommended_resources: List[Resource]
 
-def execute_roadmap_chain(resume_text: str, target_goal: str, timeframe: str = "12 Months", model: str = None) -> dict:
+def execute_roadmap_chain(resume_text: str, target_goal: str, timeframe: str = "12 Months", model: str = None, *, owner: str) -> dict:
     if not resume_text.strip() or not target_goal.strip():
         raise ValueError("Both resume and target goal are required.")
     
@@ -50,10 +51,7 @@ def execute_roadmap_chain(resume_text: str, target_goal: str, timeframe: str = "
         .replace('{resume_text}', truncated_resume) \
         .replace('{target_goal}', target_goal) \
         .replace('{timeframe}', timeframe)
-    
-    raw_json = call_llm(prompt, force_json=True, model=model, thinking_level="medium")
-    parsed_data = parse_ai_json(raw_json)
-    
-    # Validate output perfectly matches our schema
-    validated_data = RoadmapResponse(**parsed_data)
-    return validated_data.model_dump()
+
+    return ai_gateway.generate(
+        service="roadmap", payload=prompt, owner_id=owner,
+        response_schema=RoadmapResponse, model_hint=model).data.model_dump()

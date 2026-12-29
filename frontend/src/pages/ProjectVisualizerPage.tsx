@@ -51,7 +51,21 @@ const ProjectVisualizerPage: React.FC = () => {
     const { showToast } = useToast();
 
     const [projectDescription, setProjectDescription] = useState('');
-    const [selectedModel, setSelectedModel] = useState('gemini-4-hydrogen');
+    const [selectedModel, setSelectedModel] = useState('');
+    const [models, setModels] = useState<string[]>([]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        axios.get(API_BASE_URL + '/api/ai/project-visualizer/models', {
+            signal: controller.signal, timeout: 6000
+        }).then(({ data }) => {
+            if (Array.isArray(data.models)) setModels(data.models);
+        }).catch(() => {
+            // Automatic routing is available even if the model list fails to load.
+        });
+        return () => controller.abort();
+    }, []);
+
     const [optimizedData, setOptimizedData] = useState<VisualizerData | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     
@@ -83,7 +97,7 @@ const ProjectVisualizerPage: React.FC = () => {
 
             const payload = { 
                 project_description: projectDescription,
-                ai_model: selectedModel
+                ai_model: selectedModel || undefined
             };
             
             const response = await axios.post(`${API_BASE_URL}/api/ai/project-visualizer`, payload, {
@@ -154,7 +168,7 @@ ${optimizedData.senior_dev_explanation}
                             <h2 className="panel-title">
                                 <Database size={22} color="#c084fc" /> Project Context
                             </h2>
-                            <ModelSelector selectedModel={selectedModel} onModelChange={setSelectedModel} />
+                            <ModelSelector models={models} selectedModel={selectedModel} onModelChange={setSelectedModel} />
                         </div>
                         
                         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1rem', marginTop: '-0.5rem' }}>

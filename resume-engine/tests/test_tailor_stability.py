@@ -104,10 +104,14 @@ class Rewriting(TestCase):
         self.assertTrue(render_docx(raw["resume"]).startswith(b"PK"))
 
     def test_quota_grouping(self):
+        def slots(keys):
+            return tuple(k.project for k in existing.registry.credentials({
+                "GOOGLE_API_KEYS": ",".join(keys), "TAILOR_PROJECT_IDS": os.environ["TAILOR_PROJECT_IDS"]}))
+
         with patch.dict(os.environ, TAILOR_PROJECT_IDS=""):
-            self.assertEqual(g.project_slots(["key1", "key2"]), ("shared", "shared"))
+            self.assertEqual(slots(["key1", "key2"]), ("shared", "shared"))
         with patch.dict(os.environ, TAILOR_PROJECT_IDS="alpha,alpha,beta"):
-            first, second, third = g.project_slots(["key1", "key2", "key3"])
+            first, second, third = slots(["key1", "key2", "key3"])
             self.assertEqual(first, second)
             self.assertNotEqual(second, third)
 
@@ -127,7 +131,7 @@ class Reliability(TestCase):
     def test_errors_and_private_logs(self):
         for code, reason in [(400, "rejected"), (429, "rate_limit"), (503, "outage")]:
             with self.subTest(code=code), workflow() as env:
-                env.provider.side_effect = g.APIError(code, {"error": {"message": "schema SECRET candidate@example.org"}})
+                env.provider.side_effect = existing.gemini.APIError(code, {"error": {"message": "schema SECRET candidate@example.org"}})
                 with self.assertLogs("uvicorn.error", level="INFO") as logs, telemetry.baseline("tailor"):
                     result = env.submit()
                 self.assertEqual(result["fallback"], reason)
@@ -143,7 +147,7 @@ class Reliability(TestCase):
             db = {}
             env.redis.get.side_effect = db.get
             env.redis.set.side_effect = lambda key, value, ex: db.update({key: value})
-            g.ProviderBudget.return_value.admit.return_value = ("rpd", None)
+            existing.gateway.ProviderBudget.return_value.admit.return_value = ("rpd", None)
             result = env.submit()
             self.assertEqual(result["fallback"], "daily")
             self.assertEqual(env.actions, ["hold", "fail"])
@@ -202,7 +206,7 @@ class Reliability(TestCase):
 
     def test_truncated_response_preserves_verified_edit(self):
         with workflow() as env:
-            env.provider.return_value.candidates[0].finish_reason = g.types.FinishReason.MAX_TOKENS
+            env.provider.return_value.candidates[0].finish_reason = existing.gemini.types.FinishReason.MAX_TOKENS
             env.provider.return_value.text = '{"edits":[{"id":1,"text":"' + existing.GOOD + '"},{"id":2,"text":"incom'
             result = env.submit()
             self.assertIn(existing.GOOD, env.read_pdf(result))
@@ -244,7 +248,7 @@ class QuotaAndConcurrency(TestCase):
         self.client = FakeRedis(decode_responses=True)
 
     def test_lua_limits_and_accounting(self):
-        from app.services.tailor.quota import ProviderBudget, Limits
+        from app.services.ai_gateway.quota import ProviderBudget, Limits
         limits = Limits(30, 50000, 2)
         budget = ProviderBudget(self.client, "unit", limits, limits)
         slots = ("a", "a", "b")

@@ -1,100 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Check, Zap, Brain, Scale, Rocket } from 'lucide-react';
+import { ChevronDown, Check, Zap } from 'lucide-react';
 import './ModelSelector.css';
 
-export interface ModelOption {
-    id: string;
-    name: string;
-    description: string;
-    icon: React.ReactNode;
-    cost: number;
-    votes?: number;
-    isTopRated?: boolean;
-}
-
-const MODELS: ModelOption[] = [
-    {
-        id: 'gemini-4-hydrogen',
-        name: 'Gemini 4 Hydrogen',
-        description: 'Cutting-edge speed & reasoning',
-        icon: <Rocket size={14} color="#38bdf8" />,
-        cost: 1,
-        votes: 10,
-        isTopRated: true,
-    },
-    {
-        id: 'gemini-3.1-flash-lite',
-        name: 'Gemini 3.1 Flash-Lite',
-        description: 'Ultra-fast (High free quota)',
-        icon: <Zap size={14} color="#f59e0b" />,
-        cost: 1,
-    },
-    {
-        id: 'gemini-3.5-flash-lite',
-        name: 'Gemini 3.5 Flash-Lite',
-        description: 'Fast & lightweight',
-        icon: <Zap size={14} color="#10b981" />,
-        cost: 1,
-    },
-    {
-        id: 'gemini-3.5-flash',
-        name: 'Gemini 3.5 Flash ⭐',
-        description: 'Newest & best for resume tailoring',
-        icon: <Rocket size={14} color="#ec4899" />,
-        cost: 1,
-    },
-    {
-        id: 'gemini-2.5-flash',
-        name: 'Gemini 2.5 Flash',
-        description: 'Reliable & proven',
-        icon: <Scale size={14} color="#f59e0b" />,
-        cost: 1,
-        votes: 2,
-    },
-    {
-        id: 'gemini-2.5-flash-lite',
-        name: 'Gemini 2.5 Flash-Lite',
-        description: 'Budget-friendly',
-        icon: <Zap size={14} color="#ef4444" />,
-        cost: 1,
-        votes: 2,
-    },
-    {
-        id: 'gemini-3.0-flash-preview',
-        name: 'Gemini 3 Flash Preview',
-        description: 'Fast & modern',
-        icon: <Rocket size={14} color="#ec4899" />,
-        cost: 1,
-        votes: 1,
-    },
-    {
-        id: 'gemini-3.1-pro-preview',
-        name: 'Gemini 3.1 Pro Preview',
-        description: 'Most powerful',
-        icon: <Brain size={14} color="#d946ef" />,
-        cost: 2,
-    },
-    {
-        id: 'gemini-2.5-pro',
-        name: 'Gemini 2.5 Pro',
-        description: 'Deep reasoning',
-        icon: <Brain size={14} color="#d946ef" />,
-        cost: 2,
-    }
-];
-
 interface ModelSelectorProps {
+    models: string[];
     selectedModel: string;
     onModelChange: (modelId: string) => void;
 }
 
-const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelChange }) => {
+const ModelSelector: React.FC<ModelSelectorProps> = ({ models, selectedModel, onModelChange }) => {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    const activeModel = MODELS.find(m => m.id === selectedModel) || MODELS[0];
-    const topRatedModel = MODELS.find(m => m.isTopRated);
-    const otherModels = MODELS.filter(m => !m.isTopRated);
+    const options = [{ id: '', name: 'Automatic', description: 'Choose an available model' },
+        ...models.map(id => ({ id, name: id, description: 'Prefer when available' }))];
+    const activeModel = options.find(m => m.id === selectedModel) || options[0];
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -114,7 +34,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
                 type="button"
             >
                 <div className="model-selector-button-content">
-                    {activeModel.icon}
+                    <Zap size={14} />
                     <span className="model-selector-name">{activeModel.name}</span>
                 </div>
                 <ChevronDown size={16} className={`chevron ${isOpen ? 'open' : ''}`} />
@@ -122,35 +42,10 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
 
             {isOpen && (
                 <div className="model-selector-dropdown">
-                    {topRatedModel && (
-                        <div className="model-section">
-                            <div className="model-section-title">Top Rated</div>
-                            <div 
-                                className={`model-option ${selectedModel === topRatedModel.id ? 'selected' : ''}`}
-                                onClick={() => { onModelChange(topRatedModel.id); setIsOpen(false); }}
-                            >
-                                <div className="model-option-left">
-                                    <div className="check-placeholder">
-                                        {selectedModel === topRatedModel.id && <Check size={14} />}
-                                    </div>
-                                    <div className="model-option-details">
-                                        <span className="model-title">{topRatedModel.name}</span>
-                                        <span className="model-desc">
-                                            — {topRatedModel.icon} {topRatedModel.description}
-                                        </span>
-                                    </div>
-                                </div>
-                                <div className="model-option-right">
-                                    <span className="model-cost">{topRatedModel.cost} credit</span>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                    
                     <div className="model-section">
                         <div className="model-section-title">Gemini</div>
-                        {otherModels.map(model => (
-                            <div 
+                        {options.map(model => (
+                            <div
                                 key={model.id}
                                 className={`model-option ${selectedModel === model.id ? 'selected' : ''}`}
                                 onClick={() => { onModelChange(model.id); setIsOpen(false); }}
@@ -162,12 +57,12 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
                                     <div className="model-option-details">
                                         <span className="model-title">{model.name}</span>
                                         <span className="model-desc">
-                                            — {model.icon} {model.description}
+                                            — {model.description}
                                         </span>
                                     </div>
                                 </div>
                                 <div className="model-option-right">
-                                    <span className="model-cost">{model.cost} credit</span>
+                                    <span className="model-cost">1 credit</span>
                                 </div>
                             </div>
                         ))}

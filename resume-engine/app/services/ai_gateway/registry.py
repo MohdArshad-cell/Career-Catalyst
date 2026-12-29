@@ -1,0 +1,211 @@
+"""Only reviewed free-tier Gemini Developer API models may enter a route."""
+import json
+import logging
+import os
+from dataclasses import dataclass, field
+from hashlib import sha256
+from functools import lru_cache
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .quota import Limits
+
+PRIMARY = "gemini-3.5-flash-lite"
+SUPPORTED = (PRIMARY, "gemini-3.1-flash-lite")
+# Stable cache discriminator for the existing prompt/policy, independent of routing.
+CACHE_FAMILY = os.getenv("TAILOR_MODEL", PRIMARY)
+logger = logging.getLogger("uvicorn.error")
+
+
+def alias(value: str) -> str:
+    return sha256(value.encode()).hexdigest()[:24]
+
+
+@dataclass(frozen=True)
+class Credential:
+    secret: str = field(repr=False)
+    project: str
+    identifier: str
+
+
+def credentials(env):
+    raw = env.get("GOOGLE_API_KEYS") or env.get("GOOGLE_API_KEY") or env.get("GEMINI_API_KEY", "")
+    keys = [key.strip() for key in raw.split(",") if key.strip()]
+    unique = list(dict.fromkeys(keys))
+    labels = [x.strip() for x in (env.get("AI_PROJECT_IDS") or env.get("TAILOR_PROJECT_IDS", "")).split(",")]
+    if len(keys) != len(unique):
+        logger.warning("ai_config duplicate_credentials")
+        if len(labels) == len(keys):
+            paired = dict(zip(keys, labels))
+            labels = ([paired[key] for key in unique]
+                      if all(paired[key] == label for key, label in zip(keys, labels)) else [])
+    if len(labels) != len(unique) or not all(labels):
+        if unique:
+            logger.warning("ai_config missing_or_invalid_mapping shared_quota")
+        labels = [""] * len(unique)
+    return tuple(Credential(key, alias("project:" + label) if label else "shared",
+                            alias("credential:" + key)) for key, label in zip(unique, labels))
+
+
+class Options(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+
+class Policy(Options):
+    preferred: tuple[str, ...] = ()
+    allowed_models: tuple[str, ...] = ()
+    structured: bool = True
+    streaming: bool = False
+    output: int = Field(8192, ge=1, le=65536)
+    attempts: int = Field(2, ge=1, le=2)
+    timeout: float = Field(30, ge=1, le=35)
+    fallback: bool = True
+    limits: Limits | None = None
+
+
+POLICIES = {
+    "resume_tailor": Policy(output=16384), "ats_scanner": Policy(output=4096),
+    "cover_letter": Policy(output=1600), "letter_editor": Policy(output=1400),
+    "application_question": Policy(output=1200, timeout=18),
+    "bullet_rewriter": Policy(output=1024, timeout=15),
+    "resignation": Policy(output=1600), "outreach": Policy(output=4096),
+    "interview": Policy(), "linkedin": Policy(), "roadmap": Policy(),
+    "project_visualizer": Policy(), "text": Policy(structured=False),
+}
+
+
+class Model(Options):
+    model_id: str
+    priority: int = Field(ge=0)
+    enabled: bool = True
+    text: bool = True
+    structured: bool = True
+    # Capabilities can be restricted locally. This gateway uses unary calls only.
+    streaming: bool = True
+    max_input: int = Field(1048576, gt=0, le=1048576)
+    max_output: int = Field(65536, gt=0, le=65536)
+    timeout: float = Field(12, ge=1, le=30)
+    allowed_services: tuple[str, ...] = ()
+    projects: tuple[str, ...] = ()
+    limits: Limits | None = None
+    pool: str | None = Field(None, pattern=r"^[a-zA-Z0-9_-]{1,48}$")
+    temperature: float | None = Field(None, ge=0, le=2)
+
+
+class Settings(Options):
+    enabled: bool = True
+    telemetry: bool = True
+    health: bool = True
+    fallback: bool = True
+    attempts: int = Field(2, ge=1, le=2)
+    deadline: float = Field(20, ge=1, le=35)
+    threshold: int = Field(2, ge=1, le=100)
+    initial: int = Field(60, ge=1, le=86400)
+    maximum: int = Field(300, ge=1, le=86400)
+    models: tuple[Model, ...]
+    policies: dict[str, Policy]
+    keys: tuple[Credential, ...] = Field(repr=False, exclude=True)
+    limits: Limits
+    user: Limits
+    pools: dict[str, Limits]
+    projects: dict[str, Limits]
+
+    @model_validator(mode="after")
+    def validate_configuration(self):
+        ids = {m.model_id for m in self.models}
+        if not self.keys or not any(m.enabled for m in self.models) or self.initial > self.maximum:
+            raise ValueError("invalid configuration")
+        if not ids <= set(SUPPORTED) or len(ids) != len(self.models):
+            raise ValueError("invalid models")
+        known = {k.project for k in self.keys}
+        if not self.projects.keys() <= known:
+            raise ValueError("unknown project")
+        for model in self.models:
+            if model.pool and model.pool not in self.pools:
+                raise ValueError("unknown quota pool")
+            if set(model.allowed_services) - self.policies.keys() or set(model.projects) - known:
+                raise ValueError("unknown model scope")
+        for p in self.policies.values():
+            if (set(p.preferred) | set(p.allowed_models)) - ids or p.streaming:
+                raise ValueError("unsupported policy")
+        return self
+
+
+def configure(env):
+    def data(name):
+        result = json.loads(env.get("AI_" + name, "{}"))
+        if not isinstance(result, dict):
+            raise ValueError("expected object")
+        return result
+
+    if env.get("AI_ALLOW_PAID_MODELS", "false").lower() != "false":
+        raise ValueError("paid models unavailable")
+    primary = env.get("AI_PRIMARY_MODEL", env.get("TAILOR_MODEL", PRIMARY)).strip()
+    names = [primary] + [x.strip() for x in env.get("AI_FALLBACK_MODELS", "").split(",") if x.strip()]
+    options = data("MODEL_CONFIG")
+    if options.keys() - set(names):
+        raise ValueError("unconfigured model")
+    models = []
+    for i, name in enumerate(names):
+        entry = {"priority": i, "timeout": env.get("AI_REQUEST_TIMEOUT_SECONDS", 12), **options.get(name, {})}
+        if "projects" in entry:
+            entry["projects"] = [alias("project:" + x) for x in entry["projects"]]
+        models.append(Model(model_id=name, **entry))
+    policies = POLICIES.copy()
+    for service, fields in data("SERVICE_POLICIES").items():
+        if service not in policies:
+            raise ValueError("unknown service")
+        policies[service] = Policy(**{**policies[service].model_dump(), **fields})
+    # Preserve the deployed Tailor application caps. These are not provider entitlements.
+    limits = Limits(int(env.get("AI_RPM", env.get("TAILOR_RPM", 5))),
+                    int(env.get("AI_INPUT_TPM", env.get("TAILOR_INPUT_TPM", 60000))),
+                    int(env.get("AI_RPD", env.get("TAILOR_RPD", 20))),
+                    **data("GLOBAL_BUDGET"))
+    user = Limits(**{"rpm": 2, "input_tpm": limits.input_tpm, "rpd": limits.rpd, **data("USER_LIMITS")})
+    keys = credentials(env)
+    if not keys:
+        logger.warning("ai_config missing_credentials")
+    return Settings(
+        models=models, policies=policies, keys=keys, limits=limits, user=user,
+        pools=data("QUOTA_POOLS"),
+        projects={alias("project:" + k): v for k, v in data("PROJECT_LIMITS").items()},
+        enabled=env.get("AI_GATEWAY_ENABLED", True), fallback=env.get("AI_FALLBACK_ENABLED", True),
+        attempts=env.get("AI_MAX_ATTEMPTS", 2), deadline=env.get("AI_OVERALL_TIMEOUT_SECONDS", 20),
+        health=env.get("AI_HEALTH_TRACKING_ENABLED", True), telemetry=env.get("AI_TELEMETRY_ENABLED", True),
+        threshold=env.get("AI_FAILURE_THRESHOLD", 2), initial=env.get("AI_INITIAL_COOLDOWN_SECONDS", 60),
+        maximum=env.get("AI_MAX_COOLDOWN_SECONDS", 300))
+
+
+@lru_cache(maxsize=1)
+def settings():
+    try:
+        return configure(os.environ)
+    except (TypeError, ValueError, AttributeError, KeyError, OverflowError, RecursionError):
+        # Validation exceptions can contain input values. Local features stay available.
+        logger.error("ai_config invalid remote_generation_disabled")
+        return None
+
+
+def routes(cfg, service, structured, size, output, hint=None):
+    policy = cfg.policies[service]
+
+    def rank(model):
+        if model.model_id in policy.preferred:
+            return (0, policy.preferred.index(model.model_id))
+        return (1, model.priority)
+
+    return sorted((m for m in cfg.models if m.enabled and m.text and
+                   (not policy.allowed_models or m.model_id in policy.allowed_models) and
+                   (not structured or m.structured) and not policy.streaming and
+                   (not m.allowed_services or service in m.allowed_services) and
+                   size <= m.max_input and output <= m.max_output),
+                  key=lambda m: (m.model_id != hint, rank(m)))
+
+
+def configured_models(service):
+    """Public registry metadata only. Health and quota are checked at dispatch."""
+    cfg = settings()
+    if not cfg or not cfg.enabled or service not in cfg.policies:
+        return []
+    policy = cfg.policies[service]
+    return [model.model_id for model in routes(cfg, service, policy.structured, 0, policy.output)]

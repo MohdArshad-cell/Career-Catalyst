@@ -41,17 +41,13 @@ def label(key, value):
             current.fields[key] = value
 
 
-def on_request(request):
-    if request.url.path.endswith(":generateContent"):
-        count("provider_attempts")
-
-
 @contextmanager
 def baseline(operation):
     measurements = Measurements()
+    measurements.fields["request_id"] = uuid4().hex
     token = active.set(measurements)
     if operation == "tailor":
-        measurements.fields.update(request_id=uuid4().hex, cache="miss", ai_outcome="not_run",
+        measurements.fields.update(cache="miss", ai_outcome="not_run",
                                    finish_reason="none", fallback="none", provider_status=0)
         measurements.values.update({k: 0 for k in ("accepted_edits", "eligible_bullets", "proposed_edits",
                                     "unchanged_edits", "summary_accepted", "provider_ms", "compile_ms",
@@ -63,13 +59,10 @@ def baseline(operation):
         status = "success"
     finally:
         active.reset(token)
-        if operation == "tailor":
-            logger.info("tailor_metrics %s", json.dumps(dict(operation=operation, status=status,
-                        duration_ms=round((perf_counter()-started)*1000), **measurements.fields,
-                        **measurements.values), separators=(",", ":")))
-        else:
-            logger.info("tailor_metrics operation=%s status=%s duration_ms=%d measurements=%s",
-                    operation, status, (perf_counter() - started) * 1000, dict(measurements.values))
+        logger.info("%s %s", "tailor_metrics" if operation == "tailor" else "service_metrics",
+                    json.dumps(dict(operation=operation, status=status,
+                                    duration_ms=round((perf_counter()-started)*1000),
+                                    **measurements.fields, **measurements.values), separators=(",", ":")))
 
 
 def timed(stage, function, *args, **kwargs):

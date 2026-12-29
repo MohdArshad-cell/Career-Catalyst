@@ -1,5 +1,6 @@
 """Cold Outreach and Networking Service."""
-from app.services.llm_client import call_llm, parse_ai_json, load_prompt
+from app.services import ai_gateway
+from app.services.shared import load_prompt
 from pydantic import BaseModel
 from typing import List
 
@@ -18,7 +19,7 @@ class OutreachResponse(BaseModel):
     coffee_chat_script: str
     twitter_dm: str
 
-def execute_outreach_chain(resume_text: str, job_description: str, tone: str = "Professional", model: str = None) -> dict:
+def execute_outreach_chain(resume_text: str, job_description: str, tone: str = "Professional", model: str = None, *, owner: str) -> dict:
     if not resume_text.strip() or not job_description.strip():
         raise ValueError("Both resume and target JD/Company are required.")
     
@@ -30,10 +31,7 @@ def execute_outreach_chain(resume_text: str, job_description: str, tone: str = "
         .replace('{resume_text}', truncated_resume) \
         .replace('{job_description}', job_description) \
         .replace('{tone}', tone)
-    
-    raw_json = call_llm(prompt, force_json=True, model=model)
-    parsed_data = parse_ai_json(raw_json)
-    
-    # Validate output matches schema
-    validated_data = OutreachResponse(**parsed_data)
-    return validated_data.model_dump()
+
+    return ai_gateway.generate(
+        service="outreach", payload=prompt, owner_id=owner,
+        response_schema=OutreachResponse, model_hint=model).data.model_dump()

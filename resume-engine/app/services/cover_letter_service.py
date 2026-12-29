@@ -9,11 +9,11 @@ from pydantic import BaseModel, Field
 
 from app.generator import ResumeGenerator, PreviewError
 from app.models import CoverLetterData
-from .llm_client import get_redis_client, load_prompt
+from .shared import load_prompt
 from .review_evidence import job_lines, read_resume
 from .tailor import telemetry
 from .tailor.export_checks import normalize
-from .tailor.generation import generate_structured
+from . import ai_gateway
 from .tailor.text_profile import EMAIL
 from .tailor.validation import (OWNERSHIP, TOOLS, UNSAFE, CREDENTIAL, SPECIALIZED, metric_reason,
                                 normalize_aliases, supported_skill)
@@ -44,9 +44,9 @@ def execute_cover_letter_chain(resume_text: str, job_description: str, *, owner:
     if not facts:
         raise HTTPException(422, "Check your resume headings and add a project or work example.")
     entries = {row["id"]: row["entry"] for row in evidence.rows if row["entry"]}
-    draft = generate_structured({"candidate": facts, "entries": entries, "job": lines}, get_redis_client(), owner,
+    draft = ai_gateway.generate(service="cover_letter", payload={"candidate": facts, "entries": entries, "job": lines}, owner_id=owner,
                                 instructions=load_prompt("cover_letter", "prompt_cover_letter.txt"),
-                                response_model=LetterDraft, output_limit=1600)
+                                response_schema=LetterDraft).data
     body = []
     for paragraph in draft.paragraphs:
         source = "\n".join(facts.get(key, "") for key in paragraph.sources)

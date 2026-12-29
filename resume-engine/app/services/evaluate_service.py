@@ -8,9 +8,9 @@ from fastapi import HTTPException
 
 from .ats_xray_service import quality
 from .review_evidence import job_lines, read_resume
-from .llm_client import get_redis_client, load_prompt
+from .shared import load_prompt
 from .tailor import telemetry
-from .tailor.generation import generate_structured
+from . import ai_gateway
 from .tailor.validation import normalize_aliases, supported_skill
 
 
@@ -226,9 +226,9 @@ def execute_evaluate_chain(resume_text: str, job_description: str, *, owner: str
         return build_report(evidence, lines, [])
     # Never send the candidate's resume to the extraction model.
     try:
-        extracted = generate_structured({"job_lines": list(enumerate(lines))}, get_redis_client(), owner,
+        extracted = ai_gateway.generate(service="ats_scanner", payload={"job_lines": list(enumerate(lines))}, owner_id=owner,
                                         instructions=load_prompt("evaluate", "prompt_evaluate.txt"),
-                                        response_model=Requirements, output_limit=4096)
+                                        response_schema=Requirements).data
     except HTTPException as error:
         if error.status_code not in {429, 502, 503, 504}:
             raise

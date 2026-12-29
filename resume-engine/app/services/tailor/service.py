@@ -8,15 +8,15 @@ from uuid import uuid4
 from fastapi import HTTPException
 from redis.exceptions import RedisError
 
-from app.config import TAILOR_MODEL, TAILOR_REMOTE_ALLOWED, TAILOR_ATOMIC_CREDITS_ENABLED
+from app.config import TAILOR_REMOTE_ALLOWED, TAILOR_ATOMIC_CREDITS_ENABLED
 from app.generator import ResumeGenerator, PreviewError
-from app.services.llm_client import get_redis_client
+from app.services.shared import get_redis_client
 from . import telemetry
 from .docx_export import render_docx
 from .emphasis import Emphasis
 from .export_checks import check_pdf
-from .generation import (apply_proposal, generate, local_match, prepare, DailyRequestLimit,
-                         NoImprovement, ProviderUnavailable, ProviderRejected, PROMPT_VERSION)
+from .generation import (apply_proposal, generate, local_match, prepare, NoImprovement, PROMPT_VERSION)
+from app.services.ai_gateway import CACHE_FAMILY, DailyRequestLimit, ProviderUnavailable, ProviderRejected
 from .ingest import flatten, import_text
 from .jobs import claim, digest, job_keys, save_partial, transition
 from .layout import PAGE_LIMIT
@@ -203,7 +203,6 @@ def remember_fallback(redis, key, job_id, error):
 
 
 def _run(request, database, owner, idempotency_key=None):
-    telemetry.label("model", TAILOR_MODEL if TAILOR_MODEL.startswith("gemini-") else "custom")
     if request.local_only:
         # Older clients explicitly prohibit remote processing.
         profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
@@ -220,7 +219,7 @@ def _run(request, database, owner, idempotency_key=None):
     profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
                if request.resume_id else import_text(request.resume_text))
     content_key, export_key = job_keys(owner, request, digest(profile["source"]),
-                                        profile.get("revision"), TAILOR_MODEL, PROMPT_VERSION, "6")
+                                        profile.get("revision"), CACHE_FAMILY, PROMPT_VERSION, "6")
     redis = get_redis_client()
     if redis is None:
         raise HTTPException(503, "Tailoring is temporarily unavailable. Please try again later.")

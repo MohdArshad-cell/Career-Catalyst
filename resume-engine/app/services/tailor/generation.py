@@ -1,46 +1,21 @@
 """One structured request for both parsed profiles and unfamiliar document layouts."""
 from copy import deepcopy
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
-from math import ceil
-from hashlib import sha256
-import json
-import os
 import re
-import time
 
 from fastapi import HTTPException
-from google import genai
-from google.genai import types
-from google.genai.errors import APIError
-import httpx
 from pydantic import BaseModel, Field, ValidationError
 from pydantic_core import from_json
-from redis.exceptions import RedisError
 
-from app.config import GOOGLE_API_KEYS, TAILOR_MODEL
+from app.services import ai_gateway
 from . import telemetry
 from .ingest import flatten
 from .links import link_row
 from .text_profile import DATE_RANGE, HEADINGS
 from .dates import known_employment_months
-from .quota import Limits, ProviderBudget, pacific_day
 from .alignment import clarify_result, enough_value, improvement, job_weights, priorities, relevance
 from .validation import (OWNERSHIP, TEAM, edit_reason, metrics, normalize_aliases, safe_summary,
                          metric_reason, safe_to_replace_summary, supported_skill, terms)
 
-
-def configured_limits():
-    return Limits(int(os.getenv("TAILOR_RPM", "5")), int(os.getenv("TAILOR_INPUT_TPM", "60000")),
-                  int(os.getenv("TAILOR_RPD", "20")))
-
-
-try:
-    telemetry.logger.info("tailor_quota model=%s distinct_keys=%d project_rpd=%d",
-                          TAILOR_MODEL if re.fullmatch(r"gemini-[a-z0-9.-]+", TAILOR_MODEL) else "custom",
-                          len(set(GOOGLE_API_KEYS)), configured_limits().rpd)
-except ValueError:
-    telemetry.logger.error("Invalid Tailor quota settings")
 
 PROMPT_VERSION = "recruiter-6"
 INSTRUCTIONS = """Write the strongest truthful resume for this role in the candidate's language.
@@ -600,209 +575,15 @@ def generate(data, redis, owner, dispatch):
     prompt = {key: value for key, value in data.items() if value and key not in {"alignment", "employment_months"}}
     prompt["edit_limit"] = data["edit_limit"]
     prompt["priority_ids"] = data["alignment"]["priority_ids"]
-    return generate_structured(prompt, redis, owner, instructions=INSTRUCTIONS,
-                               response_model=Proposal, dispatch=dispatch)
-
-
-class ProviderRejected(HTTPException):
-    """A provider request failed before any model output was returned."""
-
-
-class ProviderUnavailable(HTTPException):
-    """Transient upstream failure, distinct from quota, billing and storage errors."""
-
-
-class DailyRequestLimit(HTTPException):
-    """No configured project has a daily request available before dispatch."""
-
-
-def provider_delay(error):
-    headers = getattr(getattr(error, "response", None), "headers", {}) or {}
-    delay = str(headers.get("retry-after", "")).strip()
-    if delay.isdigit() and len(delay) < 10:
-        return max(1, min(86400, int(delay)))
-    if delay:
-        try:
-            wait = (parsedate_to_datetime(delay) - datetime.now(timezone.utc)).total_seconds()
-            return max(1, min(86400, ceil(wait)))
-        except (ValueError, TypeError, OverflowError):
-            pass
-    details = getattr(error, "details", None)
-    if isinstance(details, dict):
-        payload = details.get("error", details)
-        details_list = payload.get("details") if isinstance(payload, dict) else None
-        for item in details_list if isinstance(details_list, list) else []:
-            value = str(item.get("retryDelay", "")) if isinstance(item, dict) else ""
-            if re.fullmatch(r"\d{1,8}(?:\.\d+)?s", value):
-                return max(1, min(86400, ceil(float(value[:-1]))))
-    return 60
-
-
-def project_slots(keys):
-    """Explicit account labels group keys. Unknown keys share one project budget."""
-    labels = [item.strip() for item in os.getenv("TAILOR_PROJECT_IDS", "").split(",")]
-    if len(labels) != len(keys) or not all(labels):
-        return tuple("shared" for _ in keys)
-    return tuple(sha256(("project:" + label).encode()).hexdigest()[:24] for label in labels)
-
-
-def provider_diagnostic(error, code):
-    # Neither the SDK message nor arbitrary fields from Google's error JSON may
-    # reach logs. Record only the known status and a fixed diagnostic category.
-    category = {400: "invalid_request", 401: "authentication", 403: "permission",
-                404: "model_unavailable", 408: "timeout", 429: "quota",
-                500: "internal", 502: "bad_gateway", 503: "unavailable", 504: "timeout"}
-    reason = category.get(code, "provider_error")
-    if code == 400:
-        message = str(getattr(error, "message", "")).lower()
-        for fragment, label in (("schema", "response_schema"), ("token", "token_limit"),
-                                ("api key", "key_invalid"), ("model", "model_parameter"),
-                                ("generation_config", "generation_config")):
-            if fragment in message:
-                reason = label
-                break
-    telemetry.label("provider_status", code)
-    telemetry.label("provider_category", category.get(code, "provider_error"))
-    telemetry.label("provider_reason", reason)
-
-
-def generate_structured(data, redis, owner, *, instructions, response_model, dispatch=None, output_limit=None,
-                        retry_transient=False):
-    """Use one key per separately configured free project, never retry a provider 429."""
-    keys = tuple(dict.fromkeys(GOOGLE_API_KEYS))
-    project_ids = project_slots(keys)
-    contents = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    schema = response_model.model_json_schema()
-    estimate = len(contents.encode()) + len(instructions) + len(json.dumps(schema))
-    if response_model is Proposal and not output_limit:
-        # The job description and metadata do not need to be echoed. Allow for
-        # complete rewrites of the longest eligible points and JSON punctuation.
-        points = data.get("lines") or [point for key in ("experience", "projects")
-                                       for entry in data.get(key, []) for point in entry["points"]]
-        sizes = sorted((len(row.encode()) for _, row in points), reverse=True)[:data["edit_limit"]]
-        output_limit = min(16384, max(1600, 750 + sum(size // 2 + 24 for size in sizes)))
-    output = output_limit or min(16384, max(1600, len(contents) // 2 + 900))
+    points = prompt.get("lines") or [point for key in ("experience", "projects")
+                                     for entry in prompt.get(key, []) for point in entry["points"]]
+    sizes = sorted((len(row.encode()) for _, row in points), reverse=True)[:data["edit_limit"]]
+    output = max(1600, 750 + sum(size // 2 + 24 for size in sizes))
     try:
-        limits = configured_limits()
-    except ValueError:
-        raise HTTPException(503, "Tailoring quota settings are unavailable.") from None
-    budget = ProviderBudget(redis, "tailor", limits, Limits(2, limits.input_tpm, limits.rpd))
-    if estimate > limits.input_tpm:
-        raise HTTPException(413, "The request exceeds the input budget. Shorten the job description or resume.")
-    # Leave time for one application-answer retry inside the browser's 45s timeout.
-    timeout = 16000 if retry_transient else 30000
-    config = types.GenerateContentConfig(
-        system_instruction=instructions, response_mime_type="application/json", response_json_schema=schema,
-        max_output_tokens=output, temperature=0.25,
-        http_options=types.HttpOptions(timeout=timeout, retry_options=types.HttpRetryOptions(attempts=1)))
-    for attempt in range(2 if retry_transient else 1):
-        if attempt:
-            time.sleep(1.5)
-        reason, reservation = budget.admit(owner, estimate, output_tokens=output, project_ids=project_ids)
-        if not reservation:
-            # Log only known admission outcomes. A local refusal never reaches Gemini.
-            if reason in {"rpd", "daily_tokens", "rpm", "tpm", "cooldown", "unavailable", "spend"}:
-                telemetry.count("quota_" + reason)
-            if reason == "unavailable":
-                raise HTTPException(503, "The quota service is unavailable. Please try again later.")
-            if reason in {"rpd", "daily_tokens", "spend"}:
-                _, remaining_ms = pacific_day(datetime.now(timezone.utc))
-                hours, minutes = divmod((remaining_ms + 59_999) // 60_000, 60)
-                limit_error = DailyRequestLimit if reason == "rpd" else HTTPException
-                raise limit_error(429, f"Daily tailoring limit reached. Resets in {hours}h {minutes}m. "
-                                       "No credits were charged.",
-                                  headers={"Retry-After": str((remaining_ms + 999) // 1000)})
-            if reason in {"rpm", "tpm", "cooldown"}:
-                delay = 60
-                if reason == "cooldown":
-                    try:
-                        delay = max(1, redis.ttl(budget.prefix + "project:cooldown"))
-                    except RedisError:
-                        pass
-                raise HTTPException(429, "AI requests are temporarily limited. No credits were charged.",
-                                    headers={"Retry-After": str(delay)})
-            raise HTTPException(429, "The tailoring quota is in use. Please try again later.")
-        if not attempt:
-            if dispatch is not None and not dispatch():
-                raise HTTPException(409, "This request is already in progress.")
-            telemetry.count("logical_calls")
-        key_index = reservation.project_index if len(keys) > 1 else 0
-        try:
-            with genai.Client(api_key=keys[key_index]) as client:
-                telemetry.count(f"project_slot_{key_index + 1}")
-                telemetry.label("project_slot", project_ids.index(project_ids[key_index]) + 1)
-                telemetry.count("provider_attempts")
-                response = telemetry.timed("provider", client.models.generate_content,
-                                           model=TAILOR_MODEL, contents=contents, config=config)
-            break
-        except APIError as error:
-            code = error.code if isinstance(error.code, int) else 0
-            provider_diagnostic(error, code)
-            telemetry.logger.warning("tailor_provider status=%d attempt=%d", code, attempt + 1)
-            if code == 429:
-                telemetry.count("provider_rate_limited")
-                delay = provider_delay(error)
-                try:
-                    budget.suspend(delay)
-                except RedisError:
-                    telemetry.count("quota_cooldown_failed")
-                raise HTTPException(429, "Gemini is rate limited. Please try again later.",
-                                    headers={"Retry-After": str(delay)}) from None
-            if code in {408, 500, 502, 503, 504}:
-                if code == 503 and (getattr(getattr(error, "response", None), "headers", {}) or {}).get("retry-after"):
-                    delay = provider_delay(error)
-                    try:
-                        budget.suspend(delay)
-                    except RedisError:
-                        telemetry.count("quota_cooldown_failed")
-                    raise ProviderUnavailable(503, "Gemini is temporarily unavailable.",
-                                              headers={"Retry-After": str(delay)}) from None
-                if retry_transient and not attempt:
-                    continue
-                raise ProviderUnavailable(503, "Gemini is temporarily unavailable. Please try again later.") from None
-            if code in {400, 401, 403, 404}:
-                raise ProviderRejected(502, "Gemini rejected the request. Please contact support.") from None
-            raise ProviderUnavailable(503, "Gemini is temporarily unavailable. Please try again later.") from None
-        except (httpx.TransportError, TimeoutError) as error:
-            telemetry.label("provider_category", "transport")
-            telemetry.label("provider_reason", "timeout" if isinstance(error, (TimeoutError, httpx.TimeoutException)) else "connection")
-            telemetry.logger.warning("tailor_provider transport=%s attempt=%d", type(error).__name__, attempt + 1)
-            if retry_transient and not attempt:
-                continue
-            if isinstance(error, (httpx.TimeoutException, TimeoutError)):
-                raise ProviderUnavailable(504, "Gemini timed out. Please try again later.") from None
-            raise ProviderUnavailable(503, "Could not connect to Gemini. Please try again later.") from None
-        except (httpx.HTTPError, ValueError, RuntimeError) as error:
-            telemetry.label("provider_category", "client")
-            telemetry.label("provider_reason", "invalid_request_or_transport")
-            telemetry.logger.warning("tailor_provider failure=%s", type(error).__name__)
-            raise ProviderUnavailable(503, "Could not connect to Gemini. Please try again later.") from None
-    telemetry.label("provider_status", 200)
-    usage = response.usage_metadata
-    if usage:
-        prompt, generated = usage.prompt_token_count or 0, usage.candidates_token_count or 0
-        thinking = usage.thoughts_token_count or 0
-        telemetry.count("input_tokens", prompt)
-        telemetry.count("output_tokens", generated)
-        telemetry.count("thinking_tokens", thinking)
-        try:
-            budget.reconcile(reservation, prompt, 0, output_tokens=generated, thinking_tokens=thinking)
-        except RedisError:
-            telemetry.count("usage_reconciliation_failed")
-    reason = response.candidates[0].finish_reason if response.candidates else None
-    telemetry.label("finish_reason", getattr(reason, "name", "unknown"))
-    truncated = response_model is Proposal and reason == types.FinishReason.MAX_TOKENS
-    if reason != types.FinishReason.STOP and not truncated:
-        if response_model is Proposal:
-            telemetry.count("unusable_response")
-            raise NoImprovement(reason="invalid_response")
-        raise HTTPException(502, "Gemini could not finish the response. No credits were charged.")
-    try:
-        if response_model is Proposal:
-            return parse_proposal(response.text or "", truncated)
-        return response_model.model_validate_json(response.text or "")
-    except (ValueError, ValidationError):
-        if response_model is Proposal:
-            telemetry.count("malformed_response")
-            raise NoImprovement(reason="invalid_response") from None
-        raise HTTPException(502, "Gemini returned an incomplete response. No credits were charged.") from None
+        return ai_gateway.generate(
+            service="resume_tailor", payload=prompt, redis=redis, owner_id=owner,
+            instructions=INSTRUCTIONS, response_schema=Proposal, parser=parse_proposal,
+            dispatch=dispatch, output_limit=output).data
+    except ai_gateway.InvalidOutput:
+        telemetry.count("unusable_response")
+        raise NoImprovement(reason="invalid_response") from None

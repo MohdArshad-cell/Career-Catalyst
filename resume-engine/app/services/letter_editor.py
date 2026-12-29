@@ -7,11 +7,11 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .letter_export import export, letter_header
-from .llm_client import get_redis_client, load_prompt
+from .shared import load_prompt
 from .review_evidence import job_lines, read_resume
 from .tailor import telemetry
 from .tailor.alignment import job_weights, relevance
-from .tailor.generation import generate_structured
+from . import ai_gateway
 from .tailor.validation import NEGATION, UNSAFE, edit_reason, safe_summary
 
 
@@ -131,12 +131,11 @@ def compose(request, owner, sample=False):
         reason = "Add a specific responsibility from the job posting."
     else:
         try:
-            draft = generate_structured(
-                {"candidate": {key: row["text"] for key, row in sources.items()},
+            draft = ai_gateway.generate(
+                service="letter_editor", payload={"candidate": {key: row["text"] for key, row in sources.items()},
                  "job": list(enumerate(lines)), "opening": [evidence.redact(s) for s in openings],
-                 "closing": closings}, get_redis_client(), owner,
-                instructions=load_prompt("cover_letter", "editor.txt"), response_model=Composition,
-                output_limit=1400)
+                 "closing": closings}, owner_id=owner,
+                instructions=load_prompt("cover_letter", "editor.txt"), response_schema=Composition).data
         except HTTPException as error:
             if error.status_code not in {429, 502, 503, 504}:
                 raise

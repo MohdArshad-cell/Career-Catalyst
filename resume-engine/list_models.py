@@ -1,21 +1,10 @@
-import os
-import sys
-import google.generativeai as genai
-from dotenv import load_dotenv
+"""Show local routing configuration without sending a provider request."""
+from app.services.ai_gateway import settings
 
-load_dotenv()
-api_key = os.getenv("GOOGLE_API_KEY")
-if not api_key:
-    # Try GOOGLE_API_KEYS
-    keys = os.getenv("GOOGLE_API_KEYS", "")
-    api_key = keys.split(",")[0].strip() if keys else ""
-
-genai.configure(api_key=api_key)
-
-print("Available models supporting generateContent:")
-try:
-    for m in genai.list_models():
-        if 'generateContent' in m.supported_generation_methods:
-            print(m.name)
-except Exception as e:
-    print(f"Error: {e}")
+if __name__ == "__main__":
+    config = settings()
+    if config and config.enabled:
+        for model in sorted(config.models, key=lambda m: m.priority):
+            print(model.model_id, "configured" if model.enabled else "disabled")
+    else:
+        print("Remote generation disabled or configuration unavailable.")

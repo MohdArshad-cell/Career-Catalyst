@@ -5,10 +5,11 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import TAILOR_ATOMIC_CREDITS_ENABLED, TAILOR_REMOTE_ALLOWED
-from app.services.llm_client import get_redis_client
+from app.services import ai_gateway
+from app.services.ai_gateway import ProviderRejected
 from .additional_formats import read_latex
 from .emphasis import Emphasis, RESULT
-from .generation import PERSONAL, ProviderRejected, generate_structured
+from .generation import PERSONAL
 from .links import link_row
 from .text_profile import BULLET, HEADINGS
 from .validation import metrics
@@ -120,8 +121,8 @@ def draft_answer(request, owner):
         fields.update(previous_question=request.previous_question, previous_answer=request.previous_answer)
     data = {key: PERSONAL.sub("[private]", value) for key, value in fields.items()}
     try:
-        draft = generate_structured(data, get_redis_client(), owner, instructions=INSTRUCTIONS,
-                                    response_model=Draft, output_limit=1200, retry_transient=True)
+        draft = ai_gateway.generate(service="application_question", payload=data, owner_id=owner, instructions=INSTRUCTIONS,
+                                    response_schema=Draft).data
     except HTTPException as error:
         if error.status_code not in {429, 503, 504} and not isinstance(error, ProviderRejected):
             raise

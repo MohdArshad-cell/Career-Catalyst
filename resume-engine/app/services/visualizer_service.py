@@ -1,5 +1,6 @@
 from pydantic import BaseModel
-from app.services.llm_client import call_llm_structured, load_prompt
+from app.services import ai_gateway
+from app.services.shared import load_prompt
 
 class ProjectVisualizerResponse(BaseModel):
     system_architecture_mermaid: str
@@ -13,7 +14,7 @@ class ProjectVisualizerResponse(BaseModel):
     cloud_cost_estimate: str
     scaling_bottleneck_100k: str
 
-def execute_visualizer_chain(project_description: str, model: str = None) -> dict:
+def execute_visualizer_chain(project_description: str, model: str = None, *, owner: str) -> dict:
     if not project_description.strip():
         raise ValueError("Project description is required.")
     
@@ -22,10 +23,10 @@ def execute_visualizer_chain(project_description: str, model: str = None) -> dic
     
     prompt_template = load_prompt("project_visualizer", "prompt_visualizer.txt")
     prompt = prompt_template.replace('{project_description}', truncated_description)
-    
-    # Use Structured Output to completely bypass raw JSON formatting errors
-    parsed_data = call_llm_structured(prompt, response_schema=ProjectVisualizerResponse, model=model, thinking_level="medium")
-    
+
+    parsed_data = ai_gateway.generate(
+        service="project_visualizer", payload=prompt, owner_id=owner,
+        response_schema=ProjectVisualizerResponse, model_hint=model).data.model_dump()
     # Clean up mermaid code if LLM included backticks
     mermaid_keys = ["system_architecture_mermaid", "sequence_diagram_mermaid", "database_erd_mermaid"]
     for key in mermaid_keys:
