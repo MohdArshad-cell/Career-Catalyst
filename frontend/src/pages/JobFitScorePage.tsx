@@ -272,7 +272,7 @@ const JobFitScorePage: React.FC = () => {
                             <div className="relative z-10">
                                 <h3 className="text-2xl font-bold text-white mb-3">Fix your score instantly with AI</h3>
                                 <p className="text-blue-200 mb-8 max-w-xl mx-auto">
-                                    Our Premium AI Tailor will rewrite your resume to naturally include these missing keywords and guarantee a 90%+ ATS score.
+                                    Tailor your resume to the job using experience and skills you can support.
                                 </p>
                                 <button 
                                     onClick={() => navigate('/ai-tailor')} 

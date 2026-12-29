@@ -49,33 +49,33 @@ const featuresList: Feature[] = [
         route: '/ai-tools',
         buttonText: 'Launch Engine 🚀',
         accent: '#00e5ff', // Neon Cyan
-        tags: ['Gemini 3.1', 'LaTeX Core', 'ATS Bypass'],
+        tags: ['Gemini 3.1', 'LaTeX Core', 'ATS Readability'],
         stats: [{ label: 'Speed', value: '< 12s' }, { label: 'Cost', value: '3 Tokens' }]
     },
     {
         id: 'evaluator',
-        title: 'Brutal ATS Scanner',
+        title: 'ATS Scanner',
         icon: '🔥',
-        description: 'Find out exactly why you are getting rejected. Zero sugarcoating. Get a brutal score and fix weak bullets instantly.',
+        description: 'Compare job requirements with resume evidence. Review gaps and see how each point was scored.',
         status: 'live',
         badge: 'Live Now',
         route: '/ats-evaluator',
         buttonText: 'Scan Resume 🔍',
         accent: '#ef4444', // Neon Red
-        tags: ['Harsh Feedback', 'Score System', 'Auto-Rewrite'],
-        stats: [{ label: 'Accuracy', value: '99%' }, { label: 'Cost', value: '2 Tokens' }]
+        tags: ['Job Match', 'Source Evidence', 'Writing Review'],
+        stats: [{ label: 'Scoring', value: 'Weighted' }, { label: 'Cost', value: '2 Tokens' }]
     },
     {
         id: 'xray',
-        title: 'Autonomous ATS X-Ray',
+        title: 'Resume X-Ray',
         icon: '👁️',
-        description: 'Paste your resume and let our AI instantly hunt down formatting red flags, weak bullets, and generic fluff. No JD required.',
+        description: 'Review structure, repeated wording and bullet clarity without a job description or Gemini calls.',
         status: 'live',            
-        badge: 'Elite AI',          
-        route: '/ats-xray',         
+        badge: 'Free',
+        route: '/ats-xray',
         buttonText: 'Scan Deep Structure 🚀',
         accent: '#10b981', 
-        tags: ['Health Score', 'Red Flags', 'Auto-Rewrite'],
+        tags: ['Writing', 'Sections', 'Bullet Feedback'],
         stats: [{ label: 'Depth', value: 'Deep Scan' }, { label: 'Cost', value: 'Free' }]
     },
     {
@@ -89,7 +89,7 @@ const featuresList: Feature[] = [
         buttonText: 'Draft Letter ✍️',
         accent: '#8b5cf6', // Vivid Purple
         tags: ['Context Aware', 'Hyper-Targeted'],
-        stats: [{ label: 'Words', value: '~300' }, { label: 'Cost', value: '1 Token' }]
+        stats: [{ label: 'Words', value: '150–240' }, { label: 'Cost', value: '1 Token' }]
     },
     {
         id: 'mock-interview',
@@ -209,7 +209,7 @@ const FeaturesPage: React.FC = () => {
                         The Ultimate <span className="text-gradient">Arsenal.</span>
                     </h1>
                     <p className="hero-subtitle">
-                        Stop guessing. Start dominating. Deploy our suite of AI tools to bypass ruthless ATS algorithms, write killer cover letters, and crush your interviews.
+                        Compare your resume with a job, draft your letter and prepare for interviews.
                     </p>
                 </header>
 

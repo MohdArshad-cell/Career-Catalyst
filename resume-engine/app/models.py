@@ -125,13 +125,15 @@ class GenerationRequest(BaseModel):
     model_config = {"extra": "ignore"} 
 
 class EvaluateRequest(BaseModel):
-    resume_text: str = Field(..., validation_alias=AliasChoices('resume_text', 'resumeText', 'resume'))
+    source_revision: Optional[str] = Field(None, max_length=200)
+    resume_text: str = Field(..., max_length=200000, validation_alias=AliasChoices('resume_text', 'resumeText', 'resume'))
     job_description: str = Field(..., validation_alias=AliasChoices('job_description', 'jobDescription'))
     ai_model: Optional[str] = None
     model_config = {"extra": "ignore"}
 
 class CoverLetterRequest(BaseModel):
-    resume_text: str = Field(..., validation_alias=AliasChoices('resume_text', 'resumeText'))
+    source_revision: Optional[str] = Field(None, max_length=200)
+    resume_text: str = Field(..., max_length=200000, validation_alias=AliasChoices('resume_text', 'resumeText'))
     job_description: str = Field(..., validation_alias=AliasChoices('job_description', 'jobDescription'))
     ai_model: Optional[str] = None
     model_config = {"extra": "ignore"}
@@ -180,7 +182,8 @@ class ResignationRequest(BaseModel):
     model_config = {"extra": "ignore"}
 
 class AtsXrayRequest(BaseModel):
-    resume_text: str = Field(..., validation_alias=AliasChoices('resume_text', 'resumeText', 'resume'))
+    source_revision: Optional[str] = Field(None, max_length=200)
+    resume_text: str = Field(..., max_length=200000, validation_alias=AliasChoices('resume_text', 'resumeText', 'resume'))
     ai_model: Optional[str] = None
     model_config = {"extra": "ignore"}
 class ProjectVisualizerRequest(BaseModel):

@@ -47,7 +47,7 @@ def _get_redis():
             )
             _redis_client.ping()
         except Exception as e:
-            print(f"⚠️ Redis unavailable ({e}). Falling back to round-robin key rotation.")
+            telemetry.logger.warning("provider_lock_unavailable")
             _redis_client = False  # Sentinel: attempted but failed
     return _redis_client if _redis_client else None
 
@@ -332,7 +332,7 @@ def parse_ai_json(raw_text: str) -> dict:
     try:
         return json.loads(clean_text)
     except json.JSONDecodeError as e:
-        print(f"❌ FATAL JSON ERROR. Raw Output:\n{raw_text[:500]}")
+        telemetry.logger.warning("invalid_provider_json")
         raise RuntimeError("CRITICAL: AI returned malformed JSON.") from e
 
 

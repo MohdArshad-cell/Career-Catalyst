@@ -77,7 +77,6 @@ const PdfUploadButton: React.FC<PdfUploadButtonProps> = ({ onTextExtracted, disa
                 throw new Error('No text returned from server.');
             }
         } catch (err: any) {
-            console.error('PDF Upload Error:', err);
             const detail = err.response?.data?.detail || err.message || 'Failed to extract text from PDF.';
             showToast(String(detail), 'error');
         } finally {

@@ -1,0 +1,100 @@
+"""Account-scoped, one-hour replay for verified reports. Redis never holds readable resumes."""
+import base64
+from datetime import date
+import hashlib
+import hmac
+import json
+import os
+
+from cryptography.fernet import Fernet
+from fastapi import HTTPException
+from redis.exceptions import RedisError
+
+from app.config import TAILOR_MODEL
+from .tailor import telemetry
+from .tailor.ingest import PARSER_VERSION
+from .tailor.jobs import digest
+
+VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v2"}
+
+
+def normalized(text):
+    return "\n".join(line.rstrip() for line in text.strip().splitlines())
+
+
+def report_key(owner, operation, request):
+    return digest([owner, operation, VERSIONS[operation], PARSER_VERSION,
+                   normalized(request.resume_text), normalized(getattr(request, "job_description", "")),
+                   request.source_revision, TAILOR_MODEL if operation != "ai_ats_xray" else "local",
+                   date.today().isoformat() if operation == "ai_coverletter" else None])
+
+
+def codec(key):
+    # Bind ciphertext to this owner and content. Derive a separate key per report.
+    secret = os.environ["SUPABASE_SERVICE_KEY"].encode()
+    material = hmac.digest(secret, b"career-review:v1:" + key.encode(), hashlib.sha256)
+    return Fernet(base64.urlsafe_b64encode(material))
+
+
+def run_report(database, redis, owner, operation, request, action_id, generate):
+    key = report_key(owner, operation, request)
+    free = operation == "ai_ats_xray"
+    cache = "report:v1:" + key
+    cipher = codec(key)
+
+    def publish(payload=None):
+        row = database.rpc("review_result", {
+            "p_owner": owner, "p_operation": operation, "p_key": key, "p_payload": payload,
+        }).execute().data
+        if row["status"] == "insufficient":
+            raise HTTPException(402, "Insufficient available credits for a new result.")
+        if row["status"] not in ("cached", "new" if payload is None else "saved"):
+            raise HTTPException(503, "Could not confirm the report. Retry the same request.")
+        return row
+
+    def replay(payload):
+        verified = json.loads(cipher.decrypt(payload))
+        telemetry.count("cache_hits")
+        return dict(verified, cached=True, charged_credits=0)
+
+    if free:
+        try:
+            hit = redis.get(cache)
+            if hit:
+                return replay(hit)
+        except RedisError:
+            pass
+        result = generate()
+        try:
+            redis.set(cache, cipher.encrypt(json.dumps(result).encode()), ex=3600)
+        except RedisError:
+            telemetry.count("cache_unavailable")
+        return dict(result, cached=False, charged_credits=0)
+
+    # Keys prevent accidental reuse for changed inputs. Content identity also
+    # covers a double click or reconnect that produced two different keys.
+    if action_id:
+        binding = "review:action:" + digest([owner, operation, action_id])
+        if not redis.set(binding, key, nx=True, ex=3600) and redis.get(binding) not in (key, key.encode()):
+            raise HTTPException(409, "This action belongs to different inputs. Start a new request.")
+    lock = redis.lock(cache + ":building", timeout=120, blocking_timeout=0)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "This report is being prepared. Reopen it with the same inputs shortly.")
+    try:
+        current = publish()
+        if current["status"] == "cached":
+            return replay(current["payload"])
+        result = generate()
+        if operation == "ai_evaluate" and result["score"] is None:
+            return dict(result, cached=False, charged_credits=0)
+        payload = cipher.encrypt(json.dumps(result, ensure_ascii=False).encode()).decode()
+        saved = publish(payload)
+        if saved["status"] == "cached":
+            return replay(saved["payload"])
+        telemetry.count("credit_delta", -saved["charged"])
+        return dict(result, cached=False, charged_credits=saved["charged"])
+    finally:
+        try:
+            lock.release()
+        except RedisError:
+            telemetry.count("lock_expiry")

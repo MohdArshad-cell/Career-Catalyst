@@ -32,6 +32,7 @@ from .models import (
 from .generator import ResumeGenerator
 from app.services.tailor import telemetry
 from app.generator import PreviewError
+from app.services.review_results import run_report
 from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
 from app.services.cover_letter_service import execute_cover_letter_chain
@@ -235,7 +236,7 @@ def log_generation(user_id: str, action: str, status: str, latency_ms: int, erro
         supabase.table("generation_logs").insert(log_data).execute()
     except Exception as e:
         # We don't want a logging failure to break the user's flow
-        print(f"⚠️ [LOGGING ERROR]: Could not insert generation log: {str(e)}")
+        telemetry.logger.warning("generation_log_unavailable")
 
 # ==========================================
 # 3. PYDANTIC MODELS (FastAPI Validators)
@@ -479,76 +480,49 @@ def tailor(payload: dict = Body(...), user_auth: dict = Depends(verify_user_only
     return result
 
 
-@app.post("/api/ai/evaluate")
-async def evaluate(request: EvaluateRequest, user_auth: dict = Depends(verify_user_and_tokens)): 
-    if user_auth["current_tokens"] < 2:
-        raise HTTPException(status_code=402, detail="This tool requires 2 tokens.")
-    
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    # 1. Execute AI Logic FIRST
-    start_time = time.time()
+def review(operation, wrapper, request, auth, key, generate):
+    owner = auth["user_id"]
+    start = time.monotonic()
+    charged = 0
+    status = "failed"
     try:
-        result = execute_evaluate_chain(request.resume_text, request.job_description, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_evaluate", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_evaluate", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
+        with telemetry.baseline(operation):
+            check_user_rate_limit(owner)
+            result = run_report(supabase, redis_client, owner, operation, request, key, generate)
+            charged = result["charged_credits"]
+            status = "success"
+            return {wrapper: result}
+    except HTTPException:
+        raise
+    except Exception as error:
+        telemetry.logger.error("review_failure operation=%s type=%s", operation, type(error).__name__)
+        raise HTTPException(503, "Could not confirm the result. Retry with the same inputs.") from None
+    finally:
+        log_generation(owner, operation, status, int((time.monotonic()-start)*1000),
+                       tokens_deducted=charged)
 
-    # 2. Deduct Token and Log SECOND
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_evaluate", cost=2)
-    return {"evaluation_result": result}
+
+@app.post("/api/ai/evaluate")
+def evaluate(request: EvaluateRequest, user_auth: dict = Depends(verify_user_only),
+             idempotency_key: Optional[str] = Header(None, max_length=200)):
+    return review("ai_evaluate", "evaluation_result", request, user_auth, idempotency_key,
+                  lambda: execute_evaluate_chain(request.resume_text, request.job_description,
+                                                 owner=user_auth["user_id"]))
+
 
 @app.post("/api/ai/ats-xray")
-async def ats_xray(request: AtsXrayRequest, user_auth: dict = Depends(verify_user_only)):
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    # 1. Execute AI Logic FIRST
-    start_time = time.time()
-    try:
-        result = execute_ats_xray_chain(request.resume_text, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_ats_xray", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_ats_xray", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed.")
-
-    # Free tool, no token deduction
-    return {"xray_data": result}
+def ats_xray(request: AtsXrayRequest, user_auth: dict = Depends(verify_user_only),
+             idempotency_key: Optional[str] = Header(None, max_length=200)):
+    return review("ai_ats_xray", "xray_data", request, user_auth, idempotency_key,
+                  lambda: execute_ats_xray_chain(request.resume_text))
 
 
 @app.post("/api/ai/coverletter")
-async def coverletter(request: CoverLetterRequest, background_tasks: BackgroundTasks, user_auth: dict = Depends(verify_user_and_tokens)): 
-    # 0. Rate Limit Check
-    check_user_rate_limit(user_auth["user_id"])
-    
-    # 1. Execute AI Logic FIRST
-    start_time = time.time()
-    try:
-        result = execute_cover_letter_chain(request.resume_text, request.job_description, model=request.ai_model)
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_coverletter", "success", latency_ms)
-    except Exception as ai_error:
-        latency_ms = int((time.time() - start_time) * 1000)
-        log_generation(user_auth["user_id"], "ai_coverletter", "failed", latency_ms, str(ai_error))
-        print(f"❌ [AI ERROR]: {str(ai_error)}")
-        raise HTTPException(status_code=500, detail="AI processing failed. Your token was not deducted.")
-
-    # Handle ephemeral directory cleanup
-    session_dir = result.pop("session_dir", None)
-    if session_dir:
-        background_tasks.add_task(cleanup_session_and_task, "ephemeral_cl_task", session_dir)
-
-    # 2. Deduct Token and Log SECOND
-    deduct_token_and_log(user_auth["user_id"], user_auth["current_tokens"], "ai_coverletter")
-    return {"cover_letter": result}
+def coverletter(request: CoverLetterRequest, user_auth: dict = Depends(verify_user_only),
+                idempotency_key: Optional[str] = Header(None, max_length=200)):
+    return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,
+                  lambda: execute_cover_letter_chain(request.resume_text, request.job_description,
+                                                     owner=user_auth["user_id"]))
 
 @app.post("/api/ai/interview")
 async def interview(request: InterviewRequest, user_auth: dict = Depends(verify_user_and_tokens)): 

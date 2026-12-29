@@ -1,144 +1,229 @@
-"""
-Evaluate Service — Career Catalyst Resume Engine.
-Performs ATS scoring with deterministic math-based scoring (not LLM-scored).
-"""
-import json
-import hashlib
-from datetime import datetime
-from typing import List
+"""Gemini sees the job only. All evidence, scoring and suggested edits stay local."""
+import re
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.services.llm_client import call_llm_structured, load_prompt, get_redis_client
+from .ats_xray_service import quality
+from .review_evidence import job_lines, read_resume
+from .llm_client import get_redis_client, load_prompt
+from .tailor import telemetry
+from .tailor.generation import generate_structured
+from .tailor.validation import normalize_aliases, supported_skill
 
 
-# ==========================================
-# 1. AI DATA EXTRACTION SCHEMA (NO SCORING)
-# ==========================================
-class RoastDetail(BaseModel):
-    weak_bullet: str = Field(..., description="The exact weak, generic bullet point quoted from the resume.")
-    critique: str = Field(..., description="Brutally honest reason why a recruiter would reject this.")
-    rewrite: str = Field(..., description="A hard-hitting, metric-driven AI rewrite incorporating missing keywords.")
-
-class SkillEvaluation(BaseModel):
-    skill_name: str = Field(..., description="The exact noun-based skill extracted FROM THE JOB DESCRIPTION (e.g., 'Spring Boot', 'Redis'). NO VERBS.")
-    is_found: bool = Field(..., description="True ONLY IF the skill OR a direct semantic equivalent (e.g., 'React' for 'React.js') is explicitly in the resume. False if missing.")
-
-class DangerZone(BaseModel):
-    question: str = Field(..., description="The hard interview question targeting the gap between JD and Resume.")
-    reasoning: str = Field(..., description="Why this question is being asked.")
-
-class TaskVsImpact(BaseModel):
-    tasks_percentage: int = Field(..., description="Percentage of bullet points that are just tasks (0-100).")
-    impact_percentage: int = Field(..., description="Percentage of bullet points that show measurable impact (0-100).")
-    feedback: str = Field(..., description="Harsh feedback on the ratio.")
-
-class SeniorityAlignment(BaseModel):
-    jd_required_yoe: str = Field(..., description="Years of experience required by JD (e.g. '3-5 Years').")
-    resume_yoe: str = Field(..., description="Years of experience inferred from resume (e.g. '1.5 Years').")
-    alignment_feedback: str = Field(..., description="Brutally honest feedback comparing required vs actual seniority.")
-
-class JdQualityCheck(BaseModel):
-    is_generic: bool = Field(..., description="True if the JD is vague, extremely short, or lacks specific technical requirements.")
-    missing_context: List[str] = Field(..., description="What the JD fails to specify (e.g. 'Missing tech stack', 'Missing exact YOE requirements').")
-    strategy_suggestion: str = Field(..., description="Actionable strategy for applying to a vague JD (e.g. 'Focus on general problem solving and leadership').")
-
-class AIResumeExtractionSchema(BaseModel):
-    hard_skills_evaluation: List[SkillEvaluation] = Field(..., description="Evaluation of technical tools, frameworks, and hard skills REQUIRED BY THE JD.")
-    soft_skills_evaluation: List[SkillEvaluation] = Field(..., description="Evaluation of methodologies (e.g., Agile) and soft skills REQUIRED BY THE JD.")
-    red_flags: List[str] = Field(..., description="Critical dealbreakers.")
-    constructive_roasts: List[RoastDetail] = Field(..., description="3 specific roasts targeting weak bullet points.")
-    metrics_score: int = Field(..., description="Score out of 100 on how well the resume uses quantifiable metrics and data.")
-    brevity_score: int = Field(..., description="Score out of 100 on brevity, conciseness, and readability.")
-    action_verbs_score: int = Field(..., description="Score out of 100 on the use of strong, active verbs vs passive language.")
-    keyword_context_warnings: List[str] = Field(..., description="Warnings for keywords listed in Skills but missing from Experience.")
-    interview_danger_zones: List[DangerZone] = Field(..., description="Top 3 hard interview questions based on gaps.")
-    task_vs_impact: TaskVsImpact = Field(..., description="Analysis of Task vs Impact ratio.")
-    seniority_alignment: SeniorityAlignment = Field(..., description="Analysis of YOE and seniority.")
-    jd_quality: JdQualityCheck = Field(..., description="Analysis of whether the Job Description is well-written or generic.")
+class Requirement(BaseModel):
+    line: int
+    terms: list[str]
+    priority: Literal["required", "preferred", "unclear"]
+    basis: Literal["knowledge", "work", "credential", "duration"]
 
 
-# ==========================================
-# 2. CORE EXECUTION CHAIN
-# ==========================================
-def _hash_eval(resume: str, jd: str, model: str | None = None) -> str:
-    combined = json.dumps(["eval-v2", resume, jd, model], ensure_ascii=False)
-    return hashlib.sha256(combined.encode()).hexdigest()
+class Requirements(BaseModel):
+    requirements: list[Requirement] = Field(max_length=80)
 
-def execute_evaluate_chain(resume_text: str, job_description: str, model: str = None) -> dict:
-    try:
-        print("--- 🧠 ATS Evaluator: Checking Cache ---")
-        eval_hash = _hash_eval(resume_text, job_description, model)
-        redis_client = get_redis_client()
-        
-        if redis_client:
-            cached = redis_client.get(f"eval_cache:{eval_hash}")
-            if cached:
-                print("--- ⚡ ATS Evaluator: Cache Hit! Returning cached result ---")
-                return json.loads(cached)
 
-        print("--- 🧠 ATS Evaluator: Extracting Semantic Data ---")
-        prompt_template = load_prompt("evaluate", "prompt_evaluate.txt")
-        today_date = datetime.now().strftime("%B %Y")
+PREFERRED = re.compile(r"\b(?:preferred|optional|bonus|nice[- ]to[- ]have|a plus|desirable)\b", re.I)
+REQUIRED = re.compile(r"\b(?:must|requires?|required|requirements?|essential|mandatory|minimum|need to)\b", re.I)
+DURATION = re.compile(r"\b(\d{1,2})(?:\s*[-–]\s*\d{1,2})?\+?\s*(years?|yrs?|months?)\b", re.I)
+GENERAL_TENURE = re.compile(
+    r"^\s*(?:of\s+)?(?:(?:overall|professional|total|work|industry|relevant)\s+)*"
+    r"(?:experience\s*)?(?:required|preferred|minimum)?\s*(?:[.,;]|$)", re.I)
+VERSION_OPTIONS = re.compile(
+    r"\b(?P<tool>[a-z][\w.+#-]*)\s+(?P<first>\d+(?:\.\d+)*)\s+(?:or|/)\s+"
+    r"(?:(?P=tool)\s+)?(?P<second>\d+(?:\.\d+)*)\b", re.I)
+WORK = re.compile(r"\b(?:hands[- ]on|production|develop\w*|built|building|implement\w*|deployed|using)\b", re.I)
+GENERIC = {"experience", "skills", "team", "work", "years", "required", "preferred",
+           "candidate", "qualifications", "responsibilities", "knowledge", "ability", "communication skills"}
+EQUIVALENTS = {"relational database": ("mysql", "postgresql", "sqlite", "mariadb", "sql server"),
+               "relational databases": ("mysql", "postgresql", "sqlite", "mariadb", "sql server")}
 
-        prompt = prompt_template.replace('{resume_text}', resume_text) \
-                                .replace('{job_description}', job_description) \
-                                .replace('{current_date}', today_date)
 
-        # Single LLM call with structured output
-        ai_data = call_llm_structured(
-            prompt,
-            response_schema=AIResumeExtractionSchema,
-            temperature=0.0,
-            max_output_tokens=4096,
-            model=model,
-            thinking_level="medium",
-        )
+def canonical(value):
+    text = normalize_aliases(value).casefold()
+    text = re.sub(r"\b(?:react\.js|reactjs)\b", "react", text)
+    text = re.sub(r"\brest api development\b", "rest api", text)
+    return " ".join(text.split())
 
-        hard_skills = ai_data.get("hard_skills_evaluation", [])
-        soft_skills = ai_data.get("soft_skills_evaluation", [])
 
-        # Extract Missing Keywords (Where is_found == False)
-        missing_hard = [skill.get("skill_name", "Unknown") for skill in hard_skills if not skill.get("is_found", False)]
-        missing_soft = [skill.get("skill_name", "Unknown") for skill in soft_skills if not skill.get("is_found", False)]
+def verified_candidates(lines, candidates):
+    """Require literal evidence in the cited JD line. Dedupe before assigning weight."""
+    verified = {}
+    categories = []
+    heading = None
+    invalid = 0
+    for line in lines:
+        if len(line.split()) <= 5 and (line.endswith(":") or line.lower() in
+                                        {"requirements", "qualifications", "preferred qualifications", "responsibilities"}):
+            heading = "preferred" if PREFERRED.search(line) else "required" if REQUIRED.search(line) else None
+        categories.append(heading)
+    for item in candidates:
+        if not 0 <= item.line < len(lines) or not item.terms:
+            telemetry.count("invalid_jd_reference")
+            invalid += 1
+            continue
+        line = lines[item.line]
+        labels = list(dict.fromkeys(term.strip() for term in item.terms))
+        if all(term.casefold() in GENERIC for term in labels):
+            continue
+        if any(not term or term.casefold() in GENERIC or "[private]" in term or
+               not supported_skill(term, line) for term in labels):
+            telemetry.count("invalid_jd_reference")
+            invalid += 1
+            continue
+        # A shorthand such as Java 11 or 17 must never match an unrelated 17.
+        for group in VERSION_OPTIONS.finditer(line):
+            options = [group["tool"] + " " + group[k] for k in ("first", "second")]
+            tokens = {canonical(t) for t in [*options, group["second"], group["tool"], group[0]]}
+            if all(canonical(t) in tokens for t in labels):
+                labels = options
+                break
+        if len(labels) > 1 and not re.search(r"\bor\b|/", line, re.I):
+            telemetry.count("invalid_alternative")
+            invalid += 1
+            continue
+        priority = categories[item.line] or item.priority
+        if PREFERRED.search(line) and REQUIRED.search(line):
+            priority = item.priority
+        if PREFERRED.search(line) and not REQUIRED.search(line):
+            priority = "preferred"
+        elif REQUIRED.search(line) and not PREFERRED.search(line):
+            priority = "required"
+        if re.search(r"\b(?:not required|no experience necessary)\b", line, re.I):
+            priority = "unclear"
+        basis = item.basis
+        if DURATION.search(line) and (basis == "duration" or any(DURATION.search(t) for t in labels)
+                                     or any(re.search(r"\b(?:with|using|of|in)\s+" + re.escape(t), line, re.I)
+                                            for t in labels)):
+            basis = "duration"
+        elif basis == "knowledge" and WORK.search(line):
+            basis = "work"
+        key = tuple(sorted(set(map(canonical, labels))))
+        order = {"required": 3, "preferred": 1, "unclear": 0}
+        row = dict(label=" or ".join(labels), terms=labels, priority=priority,
+                   basis=basis, jd_quote=line, weight=order[priority])
+        if key not in verified or row["weight"] > verified[key]["weight"]:
+            verified[key] = row
+    # Collapse redundant single entries from the same alternative clause.
+    grouped = {(term, row["jd_quote"]) for key, row in verified.items() if len(key) > 1 for term in key}
+    return [row for key, row in verified.items()
+            if len(key) != 1 or (key[0], row["jd_quote"]) not in grouped], invalid
 
-        # Renormalize across available evidence. Empty categories have no denominator.
-        coverage = [
-            (len(skills) - len(missing), len(skills), weight)
-            for skills, missing, weight in ((hard_skills, missing_hard, 3), (soft_skills, missing_soft, 1))
-            if skills
-        ]
-        keyword_score = (100 * sum(matched / total * weight for matched, total, weight in coverage)
-                         / sum(weight for _, _, weight in coverage)) if coverage else None
 
-        dimensions = {"keyword_match": keyword_score}
-        for name in ("metrics", "brevity", "action_verbs"):
-            score = ai_data.get(f"{name}_score")
-            dimensions[name] = min(100, max(0, score)) if isinstance(score, int) else None
-        weights = {"keyword_match": 60, "metrics": 15, "brevity": 10, "action_verbs": 15}
-        scored = {name: value for name, value in dimensions.items() if value is not None}
-        final_score = (round(sum(value * weights[name] for name, value in scored.items())
-                             / sum(weights[name] for name in scored))
-                       if keyword_score is not None else None)
-        result = {
-            "score": final_score,
-            "dimension_scores": {name: round(value) if value is not None else None
-                                 for name, value in dimensions.items()},
-            "red_flags": ai_data.get("red_flags", []),
-            "missing_keywords": missing_hard + missing_soft,
-            "constructive_roasts": ai_data.get("constructive_roasts", []),
-            "keyword_context_warnings": ai_data.get("keyword_context_warnings", []),
-            "interview_danger_zones": ai_data.get("interview_danger_zones", []),
-            "task_vs_impact": ai_data.get("task_vs_impact", {}),
-            "seniority_alignment": ai_data.get("seniority_alignment", {}),
-            "jd_quality": ai_data.get("jd_quality", {})
-        }
-        
-        if redis_client:
-            redis_client.setex(f"eval_cache:{eval_hash}", 3600, json.dumps(result))
-            
-        return result
+def assess(item, evidence, rows):
+    basis = item["basis"]
+    amount = DURATION.search(item["jd_quote"])
+    if not item["weight"]:
+        return "unclear", None, "Confirm how important this requirement is before scoring it."
+    if basis == "duration":
+        if not amount:
+            return "unclear", None, "The required duration is unclear."
+        months = int(amount[1]) * (1 if amount[2].lower().startswith("month") else 12)
+        if DURATION.search(item["label"]):
+            if not GENERAL_TENURE.match(item["jd_quote"][amount.end():]) or re.search(
+                    r"\b(?:with|using|for|of|in)\s*$", item["jd_quote"][:amount.start()], re.I):
+                return "unclear", None, "Overall tenure cannot establish time spent on one skill."
+            if not evidence.months:
+                return "unclear", None, "Complete employment dates are needed to estimate tenure."
+            result = "matched" if evidence.months >= months else "partial"
+            return result, None, f"{evidence.months} documented work months after merging overlapping dates."
+    best = None
+    for term in item["terms"]:
+        name = canonical(term)
+        for row, normalized in rows:
+            if not any(supported_skill(alt, normalized) for alt in (name, *EQUIVALENTS.get(name, ()))):
+                continue
+            work = (row["kind"] == "bullet" and row["section"] in {"projects", "experience", "custom"}
+                    and len(normalized.split()) >= 3 and not re.match(
+                        r"^(?:skills|tools|stack|technologies|languages)\s*:", normalized))
+            credential = row["section"] in {"certifications", "education"}
+            if basis == "credential" and not credential:
+                continue
+            rank = 2 if work or credential else 1
+            if best is None or rank > best[0]:
+                best = (rank, row)
+            if basis == "duration":
+                continue
+            if basis == "work" and (not work or
+                    ("production" in item["jd_quote"].lower() and "production" not in normalized)):
+                continue
+            return "matched", row, "Supported by this resume entry."
+    if best:
+        reason = ("A mention cannot establish how long you used this skill." if basis == "duration" else
+                  "Mentioned, but the requested work is not demonstrated here.")
+        return "partial", best[1], reason
+    return "missing", None, "No matching evidence found in the extracted resume."
 
-    except Exception as e:
-        print(f"❌ ATS Evaluation Pipeline Halted: {e}")
-        raise RuntimeError(f"Service Execution Failure: {str(e)}") from e
+
+def build_report(evidence, lines, candidates):
+    health = quality(evidence)
+    normalized = [(r, canonical(r["text"])) for r in evidence.rows]
+    normalized.sort(key=lambda pair: pair[0]["kind"] != "bullet")
+    items, invalid = verified_candidates(lines, candidates)
+    earned = possible = 0
+    for item in items:
+        status, row, reason = assess(item, evidence, normalized)
+        if status == "unclear":
+            item["weight"] = 0
+        points = item["weight"] * {"matched": 1, "partial": .5}.get(status, 0)
+        item.update(status=status, evidence=row, reason=reason, points=points)
+        earned += points
+        possible += item["weight"]
+        telemetry.count("requirement_" + status)
+    # Do not publish an inflated score when requirements failed source checks.
+    score = round(100 * earned / possible) if possible and not invalid else None
+    if invalid:
+        health["red_flags"].append(
+            "Some job requirements could not be verified against the posting. Only verified rows are shown. "
+            "Try putting each requirement on its own line.")
+    if score is None:
+        telemetry.count("unscored")
+    gaps = sorted((r for r in items if r["status"] in {"missing", "partial"}), key=lambda r: -r["weight"])
+    missing = [r["label"] for r in gaps if r["status"] == "missing"]
+    questions = [dict(question=f"What is a specific example of your work with {r['label']}?",
+                      reasoning=r["reason"]) for r in gaps[:3]]
+    actions = [dict(title=r["label"], jd=r["jd_quote"], source=r["evidence"],
+                    advice=(f"Where have you used {r['label']}? Add the task under that role or project only if accurate."
+                            if r["status"] == "missing" else
+                            "If accurate, add the role, task and scope that demonstrate this requirement."))
+               for r in gaps]
+    for fix in health["suggestions"]:
+        match = next((r for r in items if r["evidence"] and
+                      r["evidence"]["id"] == fix["source_id"]), None)
+        action = dict(title=fix["context"], advice=fix["critique"], rewrite=fix["rewrite_suggestion"],
+                      source={"text": fix["weak_point"]}, jd=match["jd_quote"] if match else "")
+        if action["rewrite"] and len(actions) >= 3 and not any(a.get("rewrite") for a in actions[:3]):
+            actions.insert(2, action)
+        else:
+            actions.append(action)
+    durations = list(dict.fromkeys(m[0] for line in lines for m in DURATION.finditer(line)))
+    ratio = health["impact_percentage"]
+    return dict(score=score, rubric="Job match v1", earned=earned, possible=possible, requirements=items,
+                quality=health, actions=actions[:3], missing_keywords=missing,
+                dimension_scores=dict(keyword_match=score, **health["dimensions"]),
+                red_flags=[f"Required evidence missing · {x['label']}" for x in gaps
+                           if x["weight"] == 3 and x["status"] == "missing"] + health["red_flags"],
+                keyword_context_warnings=[f"{x['label']} · {x['reason']}" for x in gaps if x["status"] == "partial"],
+                interview_danger_zones=questions,
+                constructive_roasts=[dict(weak_bullet=f["weak_point"], critique=f["critique"],
+                                          rewrite=f["rewrite_suggestion"]) for f in health["suggestions"]
+                                      if f["rewrite_suggestion"]],
+                seniority_alignment=dict(jd_required_yoe=", ".join(durations) or "Not specified",
+                                         resume_yoe=f"{evidence.months} documented months" if evidence.months else "Unclear",
+                                         alignment_feedback="Overlapping dates count once. Tool-specific tenure is assessed separately."),
+                task_vs_impact=dict(tasks_percentage=100-ratio if ratio is not None else None,
+                                    impact_percentage=ratio, feedback=health["executive_summary"]),
+                jd_quality=dict(is_generic=not possible, missing_context=[] if possible else ["Specific job requirements"],
+                                strategy_suggestion="Include the role's required skills and responsibilities."))
+
+
+def execute_evaluate_chain(resume_text: str, job_description: str, *, owner: str):
+    evidence = read_resume(resume_text)
+    lines = job_lines(job_description, evidence)
+    if not lines or not any(re.search(r"\w{2}", line) for line in lines):
+        return build_report(evidence, lines, [])
+    # Never send the candidate's resume to the extraction model.
+    extracted = generate_structured({"job_lines": list(enumerate(lines))}, get_redis_client(), owner,
+                                    instructions=load_prompt("evaluate", "prompt_evaluate.txt"),
+                                    response_model=Requirements, output_limit=4096)
+    return build_report(evidence, lines, extracted.requirements)

@@ -14,9 +14,9 @@ import './ToolPages.css';
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
 
 const loadingSteps = [
-    "⏳ Analyzing Job Description & Identifying Pain Points...",
+    "⏳ Reviewing job responsibilities...",
     "🧠 Extracting Top Matching Achievements from Resume...",
-    "✍️ Drafting No-Bullshit Cover Letter..."
+    "✍️ Preparing your letter and PDF..."
 ];
 
 const CoverLetterGeneratorPage: React.FC = () => {
@@ -31,9 +31,21 @@ const CoverLetterGeneratorPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [loadingStep, setLoadingStep] = useState(0);
     const [error, setError] = useState('');
+    const [warnings, setWarnings] = useState<string[]>([]);
+    const [confirmed, setConfirmed] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [savedResumes, setSavedResumes] = useState<any[]>([]);
     const [selectedResumeId, setSelectedResumeId] = useState<string>('');
+    const edited = React.useRef(false);
+
+    const updateResume = (text: string, notes: string[] = []) => {
+        edited.current = true;
+        setSelectedResumeId('');
+        setResumeText(text);
+        setWarnings(notes);
+        setConfirmed(false);
+        setError('');
+    };
 
     // --- AUTO-LOAD MASTER RESUMES ---
     React.useEffect(() => {
@@ -46,12 +58,13 @@ const CoverLetterGeneratorPage: React.FC = () => {
                 });
                 if (res.data.resumes && res.data.resumes.length > 0) {
                     setSavedResumes(res.data.resumes);
+                    if (edited.current) return;
                     // Select the first one by default
                     setSelectedResumeId(res.data.resumes[0].id);
                     setResumeText(res.data.resumes[0].resume_text);
                 }
             } catch (err) {
-                console.error("Failed to load master resumes", err);
+                setError('Vault unavailable. You can paste your resume.');
             }
         };
         fetchMasterResumes();
@@ -59,6 +72,8 @@ const CoverLetterGeneratorPage: React.FC = () => {
 
     const handleResumeSelection = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const id = e.target.value;
+        setWarnings([]);
+        setConfirmed(false);
         setSelectedResumeId(id);
         if (id) {
             const selected = savedResumes.find(r => r.id === id);
@@ -85,7 +100,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
         if (file && (file.type === "application/json" || file.type === "text/plain")) {
             const reader = new FileReader();
             reader.onload = (event) => {
-                if (event.target?.result) setResumeText(event.target.result as string);
+                if (event.target?.result) updateResume(event.target.result as string);
             };
             reader.readAsText(file);
         } else if (file && file.type === "application/pdf") {
@@ -130,12 +145,15 @@ const CoverLetterGeneratorPage: React.FC = () => {
                 setLoadingStep(prev => prev < 2 ? prev + 1 : prev);
             }, 3000);
 
-            const payload = { resume_text: resumeText, job_description: jobDescription };
+            const selected = savedResumes.find(r => r.id === selectedResumeId);
+            const payload = { resume_text: resumeText, job_description: jobDescription,
+                source_revision: selected ? selected.id + '/' + (selected.tailor_source_version ?? '') : undefined };
             
             // ✅ API CALL WITH HEADERS: Sending the session token to the FastAPI Gatekeeper
             const response = await axios.post(`${API_BASE_URL}/api/ai/coverletter`, payload, {
                 headers: {
                     'Authorization': `Bearer ${session.access_token}`,
+                    'Idempotency-Key': crypto.randomUUID(),
                     'Content-Type': 'application/json'
                 }
             });
@@ -145,18 +163,15 @@ const CoverLetterGeneratorPage: React.FC = () => {
             if (response.data && response.data.cover_letter && response.data.cover_letter.pdf_base64) {
                 setLatexCode(response.data.cover_letter.latex_code);
                 setPdfData(response.data.cover_letter.pdf_base64);
+                showToast(response.data.cover_letter.cached ? 'Reopened without an additional charge.' : 'Letter ready.', 'success');
             } else {
                 throw new Error("Invalid response format received from server.");
             }
         } catch (err: any) {
             if (stepInterval) clearInterval(stepInterval); // Prevent infinite loading loop on failure
-            console.error("Error generating cover letter:", err);
-            
-            // ✅ HANDLE EMPTY TOKENS OR UNAUTHORIZED SESSIONS
-            if (err.response?.status === 402 || err.response?.status === 401 || err.response?.status === 403) {
-                showToast('🚫 Tokens Empty or Session Expired! Redirecting to Premium upgrade...', 'error');
-                setIsLoading(false);
-                setTimeout(() => navigate('/pricing'), 3000);
+
+            if (err.response?.status === 401 || err.response?.status === 403) {
+                setError('Sign in again to continue.');
                 return;
             }
 
@@ -166,7 +181,8 @@ const CoverLetterGeneratorPage: React.FC = () => {
                 return;
             }
 
-            setError(err.response?.data?.detail || 'Failed to generate cover letter. Ensure backend is running.');
+            const detail = err.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : 'Could not retrieve your letter. Check your inputs and try again.');
         } finally {
             setIsLoading(false);
         }
@@ -207,7 +223,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
                         <Mail size={16} /> Pitch Perfect
                     </div>
                     <h1 className="tool-header-title">AI Cover Letter Generator</h1>
-                    <p className="tool-header-subtitle">Hook recruiters instantly. Generate a "No-BS", highly targeted cover letter in seconds.</p>
+                    <p className="tool-header-subtitle">Connect your experience to the role. Contact details are added locally.</p>
                 </div>
 
                 <div className="tool-input-grid">
@@ -217,7 +233,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
                                 <FileText size={22} color="#67e8f9" /> Your Resume
                             </h2>
                             {!selectedResumeId && (
-                                <PdfUploadButton onTextExtracted={(text) => setResumeText(text)} disabled={isLoading} />
+                                <PdfUploadButton structured onTextExtracted={updateResume} disabled={isLoading} />
                             )}
                         </div>
                         
@@ -243,17 +259,17 @@ const CoverLetterGeneratorPage: React.FC = () => {
                             <div style={{ padding: '2rem', textAlign: 'center', backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid #10b981', borderRadius: '12px', flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', marginTop: '1rem' }}>
                                 <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>✅</div>
                                 <h3 style={{ color: '#10b981', margin: '0 0 10px 0' }}>Using Saved Resume</h3>
-                                <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: 0 }}>This resume will be sent to the AI automatically.</p>
+                                <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: 0 }}>The letter uses relevant details from your selected resume.</p>
                             </div>
                         ) : (
                             <textarea
                                 className={`premium-textarea drop-zone ${isDragging ? 'drag-active' : ''}`}
                                 value={resumeText}
-                                onChange={(e) => setResumeText(e.target.value)}
+                                onChange={(e) => updateResume(e.target.value, warnings)}
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
-                                placeholder='Paste your resume text, or click "Upload PDF" above...'
+                                placeholder='Paste your resume text, or choose "Import resume" above...'
                                 disabled={isLoading}
                                 style={{ flexGrow: 1 }}
                             />
@@ -275,14 +291,20 @@ const CoverLetterGeneratorPage: React.FC = () => {
                     </div>
                 </div>
 
+                {warnings.length > 0 && <aside className="panel glass-panel">
+                    {warnings.map(note => <p key={note}>{note}</p>)}
+                    <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>
+                        I reviewed the extracted text and corrected any issues.</label>
+                </aside>}
                 <div className="action-row text-center" style={{ margin: '3rem 0' }}>
+                    <p>Gemini receives redacted resume evidence and job details. Reopen the same dated letter within one hour for free.</p>
                     <button 
                         className="btn-premium pulse-glow massive-btn" 
                         onClick={handleGenerateCoverLetter} 
-                        disabled={isLoading || !resumeText.trim() || !jobDescription.trim()}
+                        disabled={isLoading || (!!warnings.length && !confirmed) || !resumeText.trim() || !jobDescription.trim()}
                         style={{ padding: '1.2rem 3rem', fontSize: '1.2rem', borderRadius: '50px', background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)' }}
                     >
-                        {isLoading ? 'Drafting Letter...' : 'Generate My Cover Letter ✍️'}
+                        {isLoading ? 'Drafting Letter...' : 'Generate letter · 1 credit'}
                     </button>
                     {error && <div className="error-status" style={{ marginTop: '1rem', fontSize: '1.1rem' }}>{error}</div>}
                 </div>

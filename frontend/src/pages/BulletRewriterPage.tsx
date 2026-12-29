@@ -175,7 +175,7 @@ const BulletRewriterPage: React.FC = () => {
                         <div className="mt-8 p-6 bg-gradient-to-br from-purple-900/40 to-black rounded-2xl border border-purple-500/20 text-center">
                             <h4 className="text-xl font-bold text-white mb-2">Want to upgrade your ENTIRE resume?</h4>
                             <p className="text-gray-400 mb-6 max-w-lg mx-auto text-sm">
-                                Let our AI Tailor scan your full resume and rewrite it perfectly for any job description, guaranteeing a 90%+ ATS score.
+                                Tailor your resume to the job using experience and skills you can support.
                             </p>
                             <button 
                                 onClick={() => navigate('/ai-tailor')} 
