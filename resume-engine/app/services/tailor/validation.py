@@ -4,11 +4,11 @@ from dataclasses import dataclass
 import re
 
 METRIC = re.compile(
-    r"(?<!\w)(?P<sign>[+\-\u2212])?\s*(?P<currency>[$\u20b9\u20ac\u00a3]|USD\s+|EUR\s+|GBP\s+|INR\s+)?"
+    r"(?<!\w)(?P<sign>[<>]=?|[+\-\u2212])?\s*(?P<currency>[$\u20b9\u20ac\u00a3]|USD\s+|EUR\s+|GBP\s+|INR\s+)?"
     r"\s*(?P<value>\d+(?:,\d{3})*(?:\.\d+)?)"
     r"(?:\s*(?P<scale>thousand|million|billion|[kmb](?!\w)))?"
     r"(?:\s*(?P<unit>percentage points?|percent\b|%|milliseconds?|ms\b|seconds?|minutes?|hours?|"
-    r"days?|weeks?|months?|years?|users?|requests?|customers?|kg\b|km\b|[kmgt]b\b|rps\b|"
+    r"days?|weeks?|months?|years?|users?|requests?|customers?|kg\b|km\b|[kmgt]b\b|rps\b|tps\b|"
     r"secs?\b|mins?\b|hrs?\b|s\b|x\b|×))?(?P<plus>\+)?", re.I
 )
 
@@ -20,7 +20,7 @@ INCREASE = re.compile(r"\b(?:increas\w*|rais\w*|boost\w*|grew|grow\w*|lift\w*|ga
 OUTCOME = re.compile(
     r"\b(?:(?P<latency>latenc(?:y|ies)|response times?)|(?P<cost>costs?|expenses?|spending|expenditure)"
     r"|(?P<revenue>revenues?)|(?P<profit>profits?)|(?P<error>errors?|failures?|defects?)"
-    r"|(?P<throughput>throughput)|(?P<availability>uptime|availability)|(?P<downtime>downtime)"
+    r"|(?P<reads>(?:database )?reads?)|(?P<throughput>throughput)|(?P<availability>uptime|availability)|(?P<downtime>downtime)"
     r"|(?P<retention>retention)|(?P<churn>churn)|(?P<conversion>conversions?)"
     r"|(?P<accuracy>accuracy)|(?P<time>time|duration)|(?P<memory>memory)|(?P<cpu>cpu)"
     r"|(?P<sales>sales)|(?P<satisfaction>satisfaction)|(?P<engagement>engagement)"
@@ -35,7 +35,7 @@ UNIT_ALIASES = {"percent": "%", "millisecond": "ms", "milliseconds": "ms",
 def metrics(text):
     """Bind each amount to its outcome and direction within the same clause."""
     result = []
-    for clause in CLAUSE.split(text):
+    for clause in CLAUSE.split(normalize_aliases(text)):
         amounts = list(METRIC.finditer(clause))
         if not amounts:
             continue
@@ -47,6 +47,10 @@ def metrics(text):
                 return max(item.start() - match.end(), match.start() - item.end(), 0)
 
             outcome = min(outcomes, key=distance).lastgroup if outcomes else None
+            if outcome == "latency":
+                percentile = re.search(r"\bp\d{1,3}\b", clause, re.I)
+                if percentile:
+                    outcome += ":" + percentile[0].lower()
             direction = min(directions, key=lambda pair: distance(pair[0]))[1] if directions else 0
             unit = (item["unit"] or "").casefold()
             # A baseline, endpoint and relative change are different claims.
@@ -100,12 +104,20 @@ def supported_skill(term, evidence):
 
 # Normalize proven equivalents, never infer related tools or versions.
 ALIASES = {
+    "transactions per second": "tps", "large language model": "llm",
+    "large language models": "llm", "application programming interface": "api",
+    "application programming interfaces": "api", "role-based access control": "rbac",
+    "role based access control": "rbac", "json web token": "jwt", "json web tokens": "jwt",
+    "jwts": "jwt", "99th percentile": "p99", "99th-percentile": "p99",
+    "utilizing": "using", "utilized": "used",
     "restful": "rest", "apis": "api", "postgres": "postgresql", "k8s": "kubernetes",
     "node.js": "nodejs", "js": "javascript", "amazon web services": "aws",
     "continuous integration": "ci", "response times": "latency", "response time": "latency",
     "springboot": "spring boot", "llms": "llm", "percent": "%", "milliseconds": "ms",
     "millisecond": "ms", "seconds": "s", "minutes": "min", "hours": "hr",
 }
+# Canonicalize short and long spellings in both directions, including casing.
+ALIASES.update({v: v for v in ("tps", "llm", "api", "rbac", "jwt", "p99", "ci", "rest")})
 ALIAS = re.compile(r"(?<![\w+#])(?:" + "|".join(map(re.escape, ALIASES)) + r")(?![\w+#])", re.I)
 TOKEN = re.compile(r"\.?\w+(?:[.]\w+)*(?:\+\+|#)?")
 GRAMMAR = set("a an the and or of for in at on via with by using used use through into to from as "
@@ -146,7 +158,15 @@ NEGATION = re.compile(r"\b(?:no|not|never|without|lack\w*|unable|except|excludin
 
 
 def normalize_aliases(text):
-    return ALIAS.sub(lambda m: ALIASES[m[0].casefold()], text)
+    text = ALIAS.sub(lambda m: ALIASES[m[0].casefold()], text)
+    text = re.sub(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?!\d|,\d)", lambda m: m[0].replace(",", ""), text)
+    text = re.sub(r"\b(?:under|less than)\s+(?=\d)", "<", text, flags=re.I)
+    text = re.sub(r"\b(?:over|more than)\s+(?=\d)", ">", text, flags=re.I)
+    text = re.sub(r"([<>]=?)\s+(?=\d)", r"\1", text)
+    text = re.sub(r"(?<=\d)\s*(milliseconds?|ms|percent|%)(?!\w)",
+                  lambda m: " " + UNIT_ALIASES.get(m[1].lower(), m[1].lower()), text, flags=re.I)
+    # Collapse only a redundant, known expansion, not arbitrary parentheticals.
+    return re.sub(r"\b(api|tps|llm|rbac|jwt|p99) \(\1\)", r"\1", text, flags=re.I)
 
 
 def terms(text):
@@ -164,15 +184,24 @@ def metric_reason(source, text, summary=False):
     return None
 
 
+def technical_names(text):
+    # Typography alone does not make a capitalized action or filler word a tool.
+    # Unfamiliar names and factual nouns are still checked by the claim matcher.
+    return set(TOOLS.findall(text)) | {
+        token for token in SPECIALIZED.findall(text)
+        if token.casefold() not in GRAMMAR and token.casefold() not in FORMS
+    }
+
+
 def claim_reason(source, text, *, bullet=False):
-    checked = text
+    # metric_reason checks the comparator together with its amount and outcome.
+    # Still reject markup and any comparator outside a recognized numeric bound.
+    checked = re.sub(r"(?<![\w<>])[<>]=?(?=\d)", "", text)
     if bullet:
-        # Only permit literal source annotations and numeric bounds. Dropping a
-        # comparison sign is also a change to the claim, even if the number matches.
-        literal = re.compile(r"(?<![\w.])@[A-Za-z_]\w*|[<>]=?\s*\d+(?:[.,]\d+)*[%\w]*")
-        if literal.findall(source) != literal.findall(text):
-            return "changed_numbers" if re.search(r"[<>]", source) else "unsafe_format"
-        checked = literal.sub("", text)
+        literal = re.compile(r"(?<![\w.])@[A-Za-z_]\w*")
+        if Counter(literal.findall(source)) != Counter(literal.findall(text)):
+            return "unsafe_format"
+        checked = literal.sub("", checked)
     if not text.strip() or UNSAFE.search(checked):
         return "unsafe_format"
     if any(not supported_skill(term, source) for term in OWNERSHIP.findall(text)
@@ -185,7 +214,7 @@ def claim_reason(source, text, *, bullet=False):
     if (DECREASE.search(text) and not DECREASE.search(source)) or (
             INCREASE.search(text) and not INCREASE.search(source)):
         return "semantic_mismatch"
-    names = set(SPECIALIZED.findall(text) + TOOLS.findall(text) + CREDENTIAL.findall(text))
+    names = technical_names(text) | set(CREDENTIAL.findall(text))
     if any(not supported_skill(name, source) for name in names):
         return "unsupported_technology" if not CREDENTIAL.search(text) else "qualification"
     return None
@@ -336,6 +365,15 @@ def facts(value):
     front = re.match(r"^(?:using|with|via)\s+([^,]+),\s*(.+)$", value, re.I)
     if front:
         value = front[2] + " using " + front[1]
+    # Invert only one explicit cause/result pair. Preserve the attachment,
+    # and never move an outcome between multiple actions or collaborators.
+    inverse = re.fullmatch(r"(reduced|cut|lowered|increased|boosted|improved) ([^,;]+?) by "
+                           r"((?:implementing|building|developing|integrating|optimizing|"
+                           r"automating|configuring|creating) .+)", value, re.I)
+    if inverse and len(PREDICATE.findall(value)) == 1:
+        verb = {"reduced": "reducing", "cut": "cutting", "lowered": "reducing",
+                "increased": "increasing", "boosted": "increasing", "improved": "improving"}[inverse[1].lower()]
+        value = f"{inverse[3].rstrip('.')}, {verb} {inverse[2]}"
     clauses = PREDICATE.split(value)
     separators = ["", *(m[0].strip().lower() for m in PREDICATE.finditer(value))]
     result = []
@@ -424,7 +462,7 @@ def edit_reason(source, text):
         return reason
     if (NEGATION.search(source) or NEGATION.search(text)) and terms(source) != terms(text):
         return "semantic_mismatch"
-    if not all(supported_skill(name, text) for name in TOOLS.findall(source) + SPECIALIZED.findall(source)):
+    if not all(supported_skill(name, text) for name in technical_names(source)):
         return "missing_technology"
     if not text.strip():
         return "semantic_mismatch"
@@ -465,14 +503,15 @@ def supported_overview(sentence, rows):
         return False
     items = re.split(r",\s*(?:and\s+)?|\s+and\s+", match[2], flags=re.I)
     return bool(items) and all(
-        not re.search(r"\b(?:years?|months?)\b|[%$]", item, re.I)
+        not OWNERSHIP.search(item) and not TEAM.search(item) and not QUALIFIER.search(item)
+        and not re.search(r"\b(?:years?|months?)\b|[%$]", item, re.I)
         and any(supported_skill(item, row) for row in rows)
         for item in items)
 
 
 def safe_summary(evidence, text):
     """Check each sentence against resume facts only, never the job or priority hints."""
-    if not text.strip() or len(text.split()) > 90 or UNSAFE.search(text):
+    if not text.strip() or len(text.split()) > 90:
         return False
     evidence, text = normalize_aliases(evidence), normalize_aliases(text)
     rows = [row for row in evidence.splitlines() if row.strip() and not NEGATION.search(row)]

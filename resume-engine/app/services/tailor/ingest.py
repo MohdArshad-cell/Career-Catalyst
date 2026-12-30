@@ -13,7 +13,7 @@ from .links import normalize_legacy_links, pdf_destinations, with_link_row
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 200_000
-PARSER_VERSION = "12"
+PARSER_VERSION = "13"
 
 
 METRIC = re.compile(r"(?<!\w)(?:[$€£₹]\s*)?\d[\d,.]*(?:\s?(?:%|ms\b|hours?\b|days?\b|users?\b|[KM]\b))?", re.I)

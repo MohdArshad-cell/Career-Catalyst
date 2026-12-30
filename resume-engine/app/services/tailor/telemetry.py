@@ -47,11 +47,11 @@ def baseline(operation):
     measurements.fields["request_id"] = uuid4().hex
     token = active.set(measurements)
     if operation == "tailor":
-        measurements.fields.update(cache="miss", ai_outcome="not_run",
+        measurements.fields.update(cache="miss", credits_charged=0, summary_rejection="none", ai_outcome="not_run",
                                    finish_reason="none", fallback="none", provider_status=0)
         measurements.values.update({k: 0 for k in ("accepted_edits", "eligible_bullets", "proposed_edits",
                                     "unchanged_edits", "summary_accepted", "provider_ms", "compile_ms",
-                                    "verify_pdf_ms", "partial_recovery")})
+                                    "verify_pdf_ms", "recovered_edits", "rejected_edits", "unsupported_edits", "partial_recovery")})
     started = perf_counter()
     status = "failed"
     try:

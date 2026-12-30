@@ -287,7 +287,9 @@ def parse_text(lines):
             if coursework and current is not None and "coursework" not in current:
                 current["coursework"] = coursework["courses"]
                 continue
-            if len(parts) == 3 and all(parts):
+            if len(parts) == 4 and all(parts) and (DATE_RANGE.fullmatch(parts[3]) or re.fullmatch(DATE, parts[3], re.I)):
+                current = {"degree": parts[0], "institution": parts[1], "location": parts[2], "endYear": parts[3]}
+            elif len(parts) == 3 and all(parts):
                 current = {"degree": parts[0], "institution": parts[1], "endYear": parts[2]}
             else:
                 entry = multiline_education(header_lines(lines, index))
@@ -297,6 +299,13 @@ def parse_text(lines):
                     continue
                 current, count = entry
                 skip_until = index + count
+            # Split only explicit separators or two-part locations following a school.
+            # Avoid guessing whether a single trailing word belongs to a campus name.
+            if not current.get("location"):
+                school = current["institution"]
+                place = re.fullmatch(r"(.+?)(?:\s+\|\s+|,\s+|\s+[–—]\s+)([^,|]+,\s*[^,|]+)", school)
+                if place and SCHOOL.search(place[1]) and LOCATION.fullmatch(place[2]):
+                    current.update(institution=place[1], location=place[2])
             fact.kind = "credential"
             fact.text_value = current["degree"]
             resume.setdefault("education", []).append(current)

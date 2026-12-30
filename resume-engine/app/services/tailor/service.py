@@ -155,7 +155,7 @@ def free_export(profile, request, owner, job_id, export_key, fallback, retry_at,
         "rejected": "Gemini rejected this request.",
         "invalid_response": "Gemini returned an unreadable or incomplete response.",
         "already_optimized": "Gemini proposed no changes.",
-        "retained": "No proposed AI wording passed both evidence and writing checks.",
+        "retained": "No AI changes passed verification.",
     }
     note = messages.get(fallback, "No verified AI improvement was available.")
     if document["mode"] == "original":
@@ -274,7 +274,7 @@ def _run(request, database, owner, idempotency_key=None):
         charge = fresh
         if fresh:
             try:
-                prepared = prepare(profile, request.job_description)
+                prepared = telemetry.timed("prepare", prepare, profile, request.job_description)
             except Exception:
                 transition(database, owner, job, "fail", {"reason": "no_edits"})
                 raise
@@ -358,4 +358,7 @@ def run_tailoring_request(request, database, owner, idempotency_key=None):
     mode = result.get("mode", "unknown")
     telemetry.label("ai_outcome", "cached" if result.get("cached") else mode)
     telemetry.label("result_mode", mode)
+    telemetry.label("credits_charged", result.get("charged_credits", 0))
+    if result.get("fallback"):
+        telemetry.label("fallback", result["fallback"])
     return result

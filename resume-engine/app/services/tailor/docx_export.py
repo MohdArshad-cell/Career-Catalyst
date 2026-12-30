@@ -56,7 +56,7 @@ def render_docx(resume, *, emphasis=None):
         paragraph("Summary", "Heading 1")
         paragraph(resume["summary"], kind="summary")
 
-    for title, section, fields in (
+    sections = [
         ("Experience", "experience", ("role", "company", "location", "startDate", "endDate")),
         ("Projects", "projects", ("name", "tech_stack", "startDate", "endDate")),
         ("Skills", "skills", ("name", "value")),
@@ -64,7 +64,10 @@ def render_docx(resume, *, emphasis=None):
                                      "startYear", "endYear", "grade", "coursework")),
         ("Certifications", "certifications", ("name", "issuer", "date")),
         ("Achievements", "achievements", ("description",)),
-    ):
+    ]
+    if resume.get("tailor_skills_first"):
+        sections.sort(key=lambda item: item[1] != "skills")
+    for title, section, fields in sections:
         if resume.get(section):
             paragraph(title, "Heading 1")
             for item in resume[section]:

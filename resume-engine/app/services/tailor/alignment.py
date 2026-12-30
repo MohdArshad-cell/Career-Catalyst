@@ -110,6 +110,10 @@ def improvement(source, text, weights):
     before, after = words(source), words(text)
     if not after or before == after or text.endswith(("...", "…")):
         return 0
+    # Formatting a number, changing spacing or expanding an abbreviation
+    # alone should never accumulate enough points to charge for a rewrite.
+    if words(normalize_aliases(source)) == words(normalize_aliases(text)):
+        return 0
     if WEAK.match(text) and not WEAK.match(source):
         return 0
     if WEAK.match(source) and not WEAK.match(text):

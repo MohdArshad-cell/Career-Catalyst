@@ -166,6 +166,8 @@ def send(credential, model, contents, instructions, schema, output, deadline):
     try:
         config = types.GenerateContentConfig(
             system_instruction=instructions or None, temperature=model.temperature,
+            thinking_config=(types.ThinkingConfig(thinking_level=model.thinking_level.upper())
+                             if model.thinking_level else None),
             response_mime_type="application/json" if schema is not None else None,
             response_json_schema=schema, max_output_tokens=output,
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),

@@ -41,6 +41,8 @@ class AIResult(Generic[T]):
     fallback_skip_reason: str | None = None
     excluded_models: dict[str, str] = field(default_factory=dict)
     primary_failure: str = ""
+    input_estimate: int = 0
+    usage_reported: bool = False
     input_tokens: int = 0
     output_tokens: int = 0
     thinking_tokens: int = 0
@@ -105,6 +107,7 @@ def reconcile(response, budget, ticket, result):
         return
     prompt, output, thoughts = (usage.prompt_token_count or 0, usage.candidates_token_count or 0,
                                 usage.thoughts_token_count or 0)
+    result.usage_reported = True
     result.input_tokens += prompt
     result.output_tokens += output
     result.thinking_tokens += thoughts
@@ -207,6 +210,7 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
         result.error_category = "schema_required"
         raise ProviderRejected(502, "This operation requires structured output.")
     estimate = len(contents.encode()) + len(instructions.encode()) + len(json.dumps(wire)) + 64
+    result.input_estimate = estimate
     output = min(output_limit or policy.output, policy.output)
     if estimate > cfg.limits.input_tpm or output < 1:
         result.error_category = "input_budget"
@@ -236,6 +240,7 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
                                                   estimate, output, remaining, index+1 < len(models))
         except GatewayError as exc:
             last = exc
+            result.excluded_models[model.model_id] = result.error_category
             if not result.primary_failure:
                 result.primary_failure = result.error_category
             if not index:
@@ -296,11 +301,9 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
             result.fallback_used = result.fallback_attempted
             return result
         last = provider_error(failure)
-        if result.fallback_attempted:
-            break
         if failure.delay:
             result.fallback_skip_reason = "provider_retry_after"
-        elif not sent or failure.reason == "inflight_timeout":
+        elif not sent or failure.reason == "inflight_timeout" or (failure.code == 0 and failure.reason == "timeout"):
             result.fallback_skip_reason = failure.reason
         elif not failure.transient:
             result.fallback_skip_reason = "non_retryable"
@@ -357,7 +360,7 @@ def generate(*, service: str, payload: object, owner_id: str, instructions: str 
         error.result = result
         raise
     finally:
-        if lock and result.error_category != "inflight_timeout":
+        if lock and result.fallback_skip_reason not in {"inflight_timeout", "timeout"}:
             try:
                 lock.release()
             except RedisError:
@@ -373,6 +376,12 @@ def generate(*, service: str, payload: object, owner_id: str, instructions: str 
                 result.fallback_skip_reason = result.error_category or "dispatch_aborted"
         result.latency_ms = round((monotonic() - started)*1000)
         telemetry.label("finish_reason", result.finish_reason or "none")
+        telemetry.label("service", result.service)
+        telemetry.label("primary_model", result.primary_model or "none")
+        telemetry.label("fallback_reason", result.fallback_reason or "none")
+        telemetry.label("fallback_used", result.fallback_used)
+        telemetry.label("usage_reported", result.usage_reported)
+        telemetry.count("input_estimate", result.input_estimate)
         for field_name in ("input_tokens", "output_tokens", "thinking_tokens"):
             telemetry.count(field_name, getattr(result, field_name))
         telemetry.count("provider_attempts", result.attempts)

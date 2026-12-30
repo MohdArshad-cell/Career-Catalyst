@@ -287,7 +287,7 @@ export default function AiTailorPage() {
                 {error && <p role="alert">{error}</p>}
                 {result && <>
                     {!edited && !result.fallback && (result.mode === 'ai_verified' || result.mode === 'verified_partial') &&
-                        <p role="status">{result.cached ? 'Saved result' : 'AI tailoring'} · {result.accepted_edits || 0} bullet rewrites
+                        <p role="status">{result.cached ? 'Saved result · ' : ''}{result.mode === 'verified_partial' ? 'Partial AI tailoring' : 'Verified AI tailoring'} · {result.accepted_edits || 0} bullet rewrites
                             {result.summary_accepted ? ' · Summary updated' : ''} · {result.charged_credits} credits used</p>}
                     {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
                     {result.fallback && <div className="tailor-editor-actions">

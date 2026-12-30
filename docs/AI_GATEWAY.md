@@ -35,13 +35,29 @@ FastAPI still authenticates private operations. Free tools keep their existing I
 
 ## Models and free access
 
-Reviewed the Google model pages for [3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and [3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite). Both stable IDs document text and structured output, 1,048,576 input and 65,536 output tokens, and free-tier standard text generation. The [lifecycle schedule](https://ai.google.dev/gemini-api/docs/deprecations) lists May 7, 2027 as the earliest shutdown for 3.1 Flash-Lite. Recheck before enabling it and before that date. No shutdown was listed for 3.5 Flash-Lite at review time.
+The registry covers these stable text models. Google documents structured output and standard free-tier text generation on the linked model pages. Project and regional availability vary.
 
-The installed [Google Gen AI SDK](https://ai.google.dev/gemini-api/docs/libraries) is pinned at 3.12.0. Offline HTTP tests cover both model paths. [Structured outputs](https://ai.google.dev/gemini-api/docs/structured-output) use a reduced wire schema. The [stream endpoint](https://ai.google.dev/api/generate-content) is outside the current unary service contract. Unsupported streaming policies fail startup validation.
+| Model | Default thinking on this route | Access requirement |
+|---|---|---|
+| [gemini-3.5-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) | Provider default, minimal | Existing primary |
+| [gemini-helium](https://ai.google.dev/gemini-api/docs/models/gemini-helium) | Minimal | Explicit mapped projects |
+| [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) | Provider default, minimal | Existing backup until May 1, 2027 UTC |
+| [gemini-3.8-flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) | Low | Explicit mapped projects |
+| [gemini-3.6-flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash) | Minimal | Explicit mapped projects |
+| [gemini-4-hydrogen](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen) | Low | Explicit mapped projects |
+
+The [lifecycle schedule](https://ai.google.dev/gemini-api/docs/deprecations) lists May 7, 2027 for 3.1 Flash-Lite. Verify and configure a replacement before May 1. The worker excludes 3.1 at request time from that day even without a restart. If only the primary remains, requests can still run with a single model.
+
+The [Google Gen AI SDK](https://ai.google.dev/gemini-api/docs/libraries) is pinned at 3.12.0. Mock HTTP tests exercise all six SDK paths with the existing unary [generateContent](https://ai.google.dev/api/generate-content) method and [structured output](https://ai.google.dev/gemini-api/docs/structured-output). Check the actual project's [models.get](https://ai.google.dev/api/models) supported generation methods and free quota before authorizing a route. Perform a separately authorized synthetic structured request before rollout. Local SDK serialization cannot establish service access. Live, streaming and media generation are excluded.
+
+The registry limits input to 1,048,576 tokens and output to 65,536. Helium and Hydrogen share the total window across input and output. Service and quota caps still apply. [Thinking levels](https://ai.google.dev/gemini-api/docs/thinking) can be set with lowercase `thinking_level`. Minimal is excluded for 3.8 and Hydrogen. Only the two Lite routes allow a temperature override. Leave sampling controls unset. Unknown IDs, invalid model options and unmapped project filters exclude the affected route. An explicit service allowlist never expands on a typo. Invalid global settings or zero valid models disable remote generation.
 
 In Google AI Studio, confirm the actual project of every key, that billing is disabled, Gemini Developer API access is permitted, free-tier data processing is authorized, and current [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) cover each enabled model. Public pricing does not prove project entitlement. The gateway cannot verify billing status from a key. Use only confirmed free projects. Paid-mode configuration fails closed.
 
 ## Render configuration
+
+No environment change is required for the two existing Lite routes. Keep the shared quota when the real key-to-project order cannot be confirmed. Adding a model to the registry does not activate it. For an authorized expansion, merge a per-model entry into AI_MODEL_CONFIG such as `{"gemini-helium":{"projects":["<verified-project-id>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal"}}` after mapping AI_PROJECT_IDS. Append that exact model ID to AI_FALLBACK_MODELS. Replace placeholders privately and preserve other policies and caps. At most two provider sends are permitted regardless of candidate count. A skipped route consumes no provider attempt.
+
 
 Keep existing `REDIS_HOST`, `REDIS_PORT`, Supabase, auth, credit and consent settings. Keep `TAILOR_ATOMIC_CREDITS_ENABLED`, `TAILOR_REMOTE_ALLOWED`, review switches and editor mode as already authorized. No migration is needed. The backend validates settings once at startup and requires a restart for changes.
 
@@ -96,7 +112,8 @@ An unavailable admission store prevents remote generation. Ambiguous reservation
 | 401, invalid key | Temporarily quarantine that credential |
 | 403, 404 | Restrict the affected project and model, or the whole project on explicit project denial |
 | 429 | Stop immediately and share a conservative cooldown. Respect Retry-After, provider retry details and Pacific reset for daily exhaustion |
-| 408, 500, 502, 503, 504, completed transport failure | Try one eligible different model only within remaining time and quota. Explicit server delay stops fallback |
+| Local read timeout or unfinished request | Stop immediately. A provider may still be processing it |
+| 408, 500, 502, 503, 504, completed connection failure | Try one eligible different model only within remaining time and quota. Explicit server delay stops fallback |
 | Safety refusal, empty or malformed output | No model switch. Return typed failure or recover valid Tailor fields |
 | Repeated transient errors | Open the model circuit. One real request may probe after cooldown. Success closes it. Repeated failures extend it |
 
@@ -118,6 +135,14 @@ Each result gives the static `eligible_model_count` and `fallback_available` aft
 | redis_unavailable, non_retryable, malformed, refused_or_empty | Restore admission or diagnose the first response. Do not retry to bypass a refusal |
 
 In Render logs, correlate `ai_gateway_skip`, `ai_gateway_attempt`, `ai_gateway_result`, `tailor_metrics` and `service_metrics` by request_id. Check provider_attempts, provider_status, primary_failure, fallback_used, parsing and quota_admitted. A successful provider response can still fail evidence checks. Check accepted_edits, fallback, result_mode, cache and credit_delta. Cache hits bypass the gateway. The remaining daily count is a local estimate. No request text, owner ID, raw error, token or key belongs in diagnostic fields.
+
+### Verify Tailor after an authorized release
+
+1. Check the startup event and model endpoint. Twelve credentials without a confirmed mapping must still report one quota scope. Do not trigger artificial production failures.
+2. Use a consented, anonymized resume and JD. Compare the downloaded text, metrics, links and project order with the source. Check the numeric counts for eligible, proposed, accepted, recovered and rejected edits. Rejections use `reject_*` counters. Summary acceptance and rejection are separate.
+3. Compare `input_estimate` (conservative preflight units per attempt) with actual input, output and thinking tokens only when `usage_reported` is true. Check prepare_ms, provider_ms, compile_ms, verify_pdf_ms and duration_ms on the same request. Separate fresh requests from cache hits.
+4. Check result_mode and credits_charged after export verification. A qualifying ai_verified PDF costs three app credits once. verified_partial, local_match, original and failed exports are free. A validation fallback records retained or invalid_response. Provider outages record outage.
+5. Repeat identical inputs and switch templates within the checkpoint window. Expect no extra provider sends or charges. Cached downloads also skip compilation. Check owner and lease validation before diagnosing a replay miss.
 
 The prior ATS 400 cannot be attributed to a specific field from the status alone. Its Pydantic schema contained nested definitions and references. The gateway inlines acyclic references, removes unnecessary metadata and preserves full local validation. SDK wire tests verify the emitted schema. A live failure would require the new sanitized reason and a review of project access.
 

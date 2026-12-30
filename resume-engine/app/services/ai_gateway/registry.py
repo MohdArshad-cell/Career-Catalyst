@@ -1,4 +1,5 @@
 """Only reviewed free-tier Gemini Developer API models may enter a route."""
+from datetime import date, datetime, timezone
 import json
 import logging
 import os
@@ -11,7 +12,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .quota import Limits
 
 PRIMARY = "gemini-3.5-flash-lite"
-SUPPORTED = (PRIMARY, "gemini-3.1-flash-lite")
+LEGACY = "gemini-3.1-flash-lite"
+# Ordered from the lowest supported reasoning cost. Lite defaults to minimal.
+LEVELS = {
+    PRIMARY: ("minimal", "low", "medium", "high"),
+    "gemini-helium": ("minimal", "low", "medium", "high", "xhigh"),
+    LEGACY: ("minimal", "low", "medium", "high"),
+    "gemini-3.8-flash": ("low", "medium", "high"),
+    "gemini-3.6-flash": ("minimal", "low", "medium", "high"),
+    "gemini-4-hydrogen": ("low", "medium", "high", "xhigh"),
+}
+SUPPORTED = tuple(LEVELS)
+LITE = (PRIMARY, LEGACY)
+RETIRE_LEGACY = date(2027, 5, 1)
 # Stable cache discriminator for the existing prompt/policy, independent of routing.
 CACHE_FAMILY = os.getenv("TAILOR_MODEL", PRIMARY)
 logger = logging.getLogger("uvicorn.error")
@@ -89,6 +102,7 @@ class Model(Options):
     projects: tuple[str, ...] = ()
     limits: Limits | None = None
     pool: str | None = Field(None, pattern=r"^[a-zA-Z0-9_-]{1,48}$")
+    thinking_level: str | None = None
     temperature: float | None = Field(None, ge=0, le=2)
 
 
@@ -126,7 +140,7 @@ class Settings(Options):
             if set(model.allowed_services) - self.policies.keys() or set(model.projects) - known:
                 raise ValueError("unknown model scope")
         for p in self.policies.values():
-            if (set(p.preferred) | set(p.allowed_models)) - ids or p.streaming:
+            if p.streaming:
                 raise ValueError("unsupported policy")
         return self
 
@@ -142,18 +156,38 @@ def configure(env):
         raise ValueError("paid models unavailable")
     primary = env.get("AI_PRIMARY_MODEL", env.get("TAILOR_MODEL", PRIMARY)).strip()
     names = [primary] + [x.strip() for x in env.get("AI_FALLBACK_MODELS", "").split(",") if x.strip()]
-    if any(name not in SUPPORTED for name in names):
-        logger.warning("ai_config unsupported_model")
-        raise ValueError("unsupported model")
     options = data("MODEL_CONFIG")
-    if options.keys() - set(names):
-        raise ValueError("unconfigured model")
+    keys = credentials(env)
+    known = {key.project for key in keys}
+    pools = data("QUOTA_POOLS")
     models = []
-    for i, name in enumerate(names):
-        entry = {"priority": i, "timeout": env.get("AI_REQUEST_TIMEOUT_SECONDS", 12), **options.get(name, {})}
-        if "projects" in entry:
-            entry["projects"] = [alias("project:" + x) for x in entry["projects"]]
-        models.append(Model(model_id=name, **entry))
+    for i, name in enumerate(dict.fromkeys(names)):
+        if name not in SUPPORTED:
+            logger.warning("ai_config unsupported_model")
+            continue
+        try:
+            entry = {"priority": i, "timeout": env.get("AI_REQUEST_TIMEOUT_SECONDS", 12), **options.get(name, {})}
+            if "projects" in entry:
+                labels = entry["projects"]
+                if not isinstance(labels, list) or not labels or not all(isinstance(x, str) and x.strip() for x in labels):
+                    raise ValueError("invalid scope")
+                entry["projects"] = [alias("project:" + x.strip()) for x in labels]
+            if name not in LITE:
+                if not entry.get("projects"):
+                    raise ValueError("project access unconfirmed")
+                entry.setdefault("thinking_level", LEVELS[name][0])
+            model = Model(model_id=name, **entry)
+            if (model.thinking_level is not None and model.thinking_level not in LEVELS[name]
+                    or model.temperature is not None and name not in LITE
+                    or model.pool and model.pool not in pools
+                    or set(model.allowed_services) - POLICIES.keys() or set(model.projects) - known):
+                raise ValueError("unsupported options")
+        except (ValueError, TypeError):
+            logger.warning("ai_config model_disabled invalid_options_or_scope model=%s", name)
+            continue
+        models.append(model)
+    # Retain explicit allowlists verbatim. Removing their last entry could
+    # accidentally turn a restricted service into an unrestricted one.
     policies = POLICIES.copy()
     for service, fields in data("SERVICE_POLICIES").items():
         if service not in policies:
@@ -165,12 +199,11 @@ def configure(env):
                     int(env.get("AI_RPD", env.get("TAILOR_RPD", 20))),
                     **data("GLOBAL_BUDGET"))
     user = Limits(**{"rpm": 2, "input_tpm": limits.input_tpm, "rpd": limits.rpd, **data("USER_LIMITS")})
-    keys = credentials(env)
     if not keys:
         logger.warning("ai_config missing_credentials")
     return Settings(
         models=models, policies=policies, keys=keys, limits=limits, user=user,
-        pools=data("QUOTA_POOLS"),
+        pools=pools,
         projects={alias("project:" + k): v for k, v in data("PROJECT_LIMITS").items()},
         enabled=env.get("AI_GATEWAY_ENABLED", True), fallback=env.get("AI_FALLBACK_ENABLED", True),
         attempts=env.get("AI_MAX_ATTEMPTS", 2), deadline=env.get("AI_OVERALL_TIMEOUT_SECONDS", 20),
@@ -192,6 +225,8 @@ def settings():
 
 
 def excluded_by(model, policy, service, structured, size, output):
+    if model.model_id == LEGACY and datetime.now(timezone.utc).date() >= RETIRE_LEGACY:
+        return "retired"
     if not model.enabled:
         return "model_unavailable"
     if (policy.allowed_models and model.model_id not in policy.allowed_models or
@@ -199,6 +234,8 @@ def excluded_by(model, policy, service, structured, size, output):
         return "service_restricted"
     if not model.text or (structured and not model.structured) or policy.streaming:
         return "schema_incompatible"
+    if model.model_id in {"gemini-helium", "gemini-4-hydrogen"} and size + output > 1048576:
+        return "input_limit"
     if size > model.max_input or output > model.max_output:
         return "input_limit" if size > model.max_input else "output_limit"
     return None

@@ -89,8 +89,9 @@
 \vspace{2pt}
 \BLOCK{ endif }
 
+\BLOCK{ for slot in (['skills','experience','projects','education','other'] if resume_data.tailor_skills_first else ['education','experience','projects','other','skills']) }
 %-----------EDUCATION-----------
-\BLOCK{ if resume_data.education and resume_data.education|selectattr('institution')|list|length > 0 }
+\BLOCK{ if slot == 'education' and resume_data.education and resume_data.education|selectattr('institution')|list|length > 0 }
 \section{Education}
   \resumeSubHeadingListStart
     \BLOCK{ for edu in resume_data.education }
@@ -111,7 +112,7 @@
 \BLOCK{ endif }
 
 %-----------EXPERIENCE-----------
-\BLOCK{ if resume_data.experience and resume_data.experience|selectattr('company')|list|length > 0 }
+\BLOCK{ if slot == 'experience' and resume_data.experience and resume_data.experience|selectattr('company')|list|length > 0 }
 \section{Experience}
   \resumeSubHeadingListStart
     \BLOCK{ for job in resume_data.experience }
@@ -132,7 +133,7 @@
 \BLOCK{ endif }
 
 %-----------PROJECTS-----------
-\BLOCK{ if resume_data.projects and resume_data.projects|selectattr('name')|list|length > 0 }
+\BLOCK{ if slot == 'projects' and resume_data.projects and resume_data.projects|selectattr('name')|list|length > 0 }
 \section{Projects}
     \resumeSubHeadingListStart
     \BLOCK{ for proj in resume_data.projects }
@@ -152,7 +153,7 @@
 \BLOCK{ endif }
 
 %-----------CUSTOM SECTIONS-----------
-\BLOCK{ if resume_data.custom_sections and resume_data.custom_sections|length > 0 }
+\BLOCK{ if slot == 'other' and resume_data.custom_sections and resume_data.custom_sections|length > 0 }
   \BLOCK{ for section in resume_data.custom_sections }
     \BLOCK{ if section.heading and section['items'] and section['items']|length > 0 }
     \section{\VAR{ section.heading | escape_tex }}
@@ -178,7 +179,7 @@
 \BLOCK{ endif }
 
 %-----------PROGRAMMING SKILLS-----------
-\BLOCK{ if resume_data.skills and resume_data.skills|selectattr('name')|list|length > 0 }
+\BLOCK{ if slot == 'skills' and resume_data.skills and resume_data.skills|selectattr('name')|list|length > 0 }
 \section{Technical Skills}
  \begin{tabularx}{0.97\textwidth}{@{} >{\bfseries}l X @{}}
     \BLOCK{ for skill in resume_data.skills }
@@ -188,6 +189,7 @@
     \BLOCK{ endfor }
  \end{tabularx}
 \BLOCK{ endif }
+\BLOCK{ endfor }
 
 %-----------ACHIEVEMENTS-----------
 \BLOCK{ if resume_data.achievements and resume_data.achievements|selectattr('description')|list|length > 0 }

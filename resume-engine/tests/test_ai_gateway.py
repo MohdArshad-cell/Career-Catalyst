@@ -17,7 +17,7 @@ from app.services.ai_gateway import gateway, gemini, registry, quota
 from app.services.evaluate_service import Requirements
 from app.services.tailor import telemetry
 
-PRIMARY, BACKUP = registry.SUPPORTED
+PRIMARY, BACKUP = registry.LITE
 KEY = "private-fixture-credential"
 ENV = dict(GOOGLE_API_KEYS=KEY, AI_PROJECT_IDS="team", AI_FALLBACK_MODELS=BACKUP,
            AI_RPM="50", AI_RPD="100", AI_USER_LIMITS='{"rpm":40}')
@@ -124,8 +124,8 @@ class Routing(Transport):
         self.assertNotIn("responseJsonSchema", config)
 
     def test_invalid_settings(self):
-        for options in ({"AI_MAX_ATTEMPTS": 3}, {"AI_PRIMARY_MODEL": "unknown"},
-                        {"AI_PRIMARY_MODEL": ""}, {"GOOGLE_API_KEYS": ""},
+        for options in ({"AI_MAX_ATTEMPTS": 3}, {"AI_PRIMARY_MODEL": "unknown", "AI_FALLBACK_MODELS": ""},
+                        {"AI_PRIMARY_MODEL": "", "AI_FALLBACK_MODELS": ""}, {"GOOGLE_API_KEYS": ""},
                         {"AI_ALLOW_PAID_MODELS": "true"}, {"AI_OVERALL_TIMEOUT_SECONDS": 0},
                         {"AI_SERVICE_POLICIES": '{"fake":{}}'}, {"AI_INPUT_TPM": -1},
                         {"AI_REQUEST_TIMEOUT_SECONDS": 0}, {"AI_RPD": 0}):
@@ -148,6 +148,52 @@ class Routing(Transport):
                        AI_MODEL_CONFIG=json.dumps({PRIMARY: {"projects": ["two"]}}))
         self.run_ai()
         self.assertEqual(self.daily()["rpd:" + registry.alias("project:two")], "1")
+
+
+class ExtendedModels(Transport):
+    def test_model_parameters_on_sdk_wire(self):
+        for name, expected in zip(registry.SUPPORTED, [None, "MINIMAL", None, "LOW", "MINIMAL", "LOW"], strict=True):
+            with self.subTest(model=name):
+                self.configure(AI_PRIMARY_MODEL=name, AI_FALLBACK_MODELS="",
+                               AI_MODEL_CONFIG=json.dumps({name: {"projects": ["team"]}}))
+                result = self.run_ai()
+                self.assertTrue(result.usage_reported)
+                self.assertGreater(result.input_estimate, result.input_tokens)
+                request = self.sent[-1]
+                self.assertTrue(request.url.path.endswith(name + ":generateContent"))
+                config = json.loads(request.content)["generationConfig"]
+                self.assertEqual(config.get("thinkingConfig", {}).get("thinking_level"), expected)
+                self.assertFalse(set(config) & {"temperature", "topK", "topP"})
+                self.assertIn("responseJsonSchema", config)
+
+    def test_retirement_applies_without_restart(self):
+        with patch.object(registry, "datetime") as clock:
+            clock.now.return_value = datetime(2027, 5, 1, tzinfo=timezone.utc)
+            result = self.run_ai()
+        self.assertEqual(result.excluded_models, {BACKUP: "retired"})
+        self.assertEqual(result.model_used, PRIMARY)
+        self.assertFalse(result.fallback_available)
+
+    def test_unavailable_entries_isolated(self):
+        self.configure(AI_PRIMARY_MODEL="unsupported", AI_FALLBACK_MODELS=f"gemini-helium,gemini-4-hydrogen,{PRIMARY}",
+                       AI_MODEL_CONFIG=json.dumps({"gemini-4-hydrogen": {"projects": ["team"], "thinking_level": "minimal"}}))
+        self.assertEqual(self.run_ai().model_used, PRIMARY)
+        self.assertEqual([m.model_id for m in self.cfg.models], [PRIMARY])
+        self.configure(AI_SERVICE_POLICIES=json.dumps({"ats_scanner": {"allowed_models": ["unsupported"]}}))
+        self.assertEqual(self.failed(503).attempts, 0)
+
+    def test_two_cooling_models_and_max_two_sends(self):
+        self.configure(AI_FALLBACK_MODELS=f"{BACKUP},gemini-helium,gemini-3.6-flash,gemini-3.8-flash",
+                       AI_MODEL_CONFIG=json.dumps({name: {"projects": ["team"]} for name in registry.SUPPORTED}))
+        budget = quota.ProviderBudget(self.db, "tailor", self.cfg.limits, self.cfg.user)
+        for name in registry.LITE:
+            self.db.hset(budget.prefix + "health:" + name, "until_ms", 4102444800000)
+        result = self.run_ai()
+        self.assertEqual((result.model_used, result.attempts), ("gemini-helium", 1))
+        self.assertEqual(set(result.excluded_models), set(registry.LITE))
+        self.queue = [error(503), error(502), reply()]
+        self.assertEqual(self.failed(503).attempts, 2)
+        self.assertEqual(len(self.sent), 3)
 
 
 class Failures(Transport):
@@ -243,11 +289,14 @@ class Failures(Transport):
         self.assertEqual(len(self.sent), 1)
 
     def test_transport_failure(self):
-        for failure in (httpx.ConnectError("secret"), httpx.ReadTimeout("secret")):
-            self.db.flushdb()
-            self.queue = [failure, reply()]
-            self.assertEqual(self.run_ai().attempts, 2)
-            self.assertEqual(self.daily()["requests"], "2")
+        self.queue = [httpx.ConnectError("secret"), reply()]
+        self.assertEqual(self.run_ai().attempts, 2)
+        self.assertEqual(self.daily()["requests"], "2")
+        self.db.flushdb()
+        # A read timeout does not prove processing stopped on the server.
+        self.queue = [httpx.ReadTimeout("secret"), reply()]
+        self.assertEqual(self.failed(504).attempts, 1)
+        self.assertEqual(self.daily()["requests"], "1")
 
     def test_no_retry_on_invalid_or_blocked_content(self):
         for response in (reply("malformed"), reply(""), reply(reason="MAX_TOKENS"),
