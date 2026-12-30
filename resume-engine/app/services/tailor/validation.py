@@ -271,8 +271,6 @@ def professional_terms(text):
     text = re.sub(r"\b(?:conducted|performed|carried out)\s+(?:a |an )?"
                   r"(analysis|review|inspection|validation|testing|evaluation) of\b", r"\1", text, flags=re.I)
     text = re.sub(r"\b(?:was|were) able to\b", "", text, flags=re.I)
-    text = re.sub(r"\b(?:used|utilized) ([\w.+#-]+) to (build|implement|integrate)\b",
-                  r"\2 using \1", text, flags=re.I)
     # 'performed service testing' and 'tested services' describe the same task.
     text = PRACTICE.sub(lambda m: m[2] + " " + (m[1] or ""), text)
     return terms(text)
@@ -385,7 +383,7 @@ def parallel_objects(clause):
     instruments = re.fullmatch(r"(.+?)\s+(?:using|via|with)\s+(.+?)\.?", clause, re.I)
     if instruments:
         names = re.split(r",\s*(?:and\s+)?|\s+and\s+", instruments[2], flags=re.I)
-        if len(names) > 1 and all(TOOLS.fullmatch(name) for name in names):
+        if len(names) > 1 and all(TOOLS.fullmatch(name) or SPECIALIZED.fullmatch(name) for name in names):
             return frozenset({("object", *professional_terms(instruments[1])[1:]),
                               *(("tool", name.casefold()) for name in names)})
     # A shared temporal qualifier belongs to the monitoring action, not
@@ -425,12 +423,33 @@ def negated_objects(value):
                  for m in NEGATION.finditer(value))
 
 
+def active_voice(value):
+    """Move an agentless passive's object behind its verb before splitting actions."""
+    # A named actor, conditional, negation or collaborator is never disposable.
+    if not re.search(r"\b(?:was|were)\b", value, re.I) or re.search(
+            r"\bby\s+(?![<>$+\d])", value, re.I) or TEAM.search(value) or NEGATION.search(value):
+        return value
+    return re.sub(r"(^|[.;,]\s+|\band\s+)((?:(?!and\b|was\b|were\b)[\w-]+\s+){1,7})"
+                  r"(?:was|were)\s+(\w+ed|built|written|sent|cut)\b",
+                  lambda m: m[1] + ("wrote" if m[3].lower() == "written" else m[3]) + " " + m[2].strip(),
+                  value, flags=re.I)
+
+
 def facts(value):
     """Keep independent tasks movable, but bind results and recipients locally."""
-    value = " ".join(value.split())
+    value = active_voice(" ".join(value.split()))
     # Extract task identity separately from the sentence opening. An introductory
     # instrument or purpose clause is presentation, not a new responsibility.
     # A fronted instrument list belongs to the first action, never its result.
+    method = re.match(r"^used ([^.;]{1,90}?) to ([a-z]+) (.+)$", value, re.I)
+    if method and not (TEAM.search(method[1]) or OWNERSHIP.search(method[1]) or PREDICATE.search(method[1])):
+        # Inflect a known action only. Never infer an achieved result from a
+        # purpose such as "used a dashboard to reduce delays".
+        verb = method[2].lower()
+        action = next((FORMS[w] for w in (verb + "ed", verb + "d", verb + "ing", verb)
+                       if w in FORMS), None)
+        if action and not (DECREASE.search(action) or INCREASE.search(action) or action == "improved"):
+            value = f"Using {method[1]}, {action} {method[3]}"
     front = re.match(r"^(?:using|with|via)\s+(.+?),\s*((?:built|wrote|\w+ed)\b.+)$", value, re.I)
     if front:
         boundary = PREDICATE.search(front[2])
@@ -439,8 +458,7 @@ def facts(value):
     # Invert an explicit cause/result pair. Preserve the attachment,
     # and never move an outcome between multiple actions or collaborators.
     inverse = re.fullmatch(r"(reduced|cut|lowered|increased|boosted|improved) ([^,;]+?) (?:by|through) "
-                           r"((?:implementing|building|developing|integrating|optimizing|"
-                           r"automating|configuring|creating) .+)", value, re.I)
+                           r"((?!using\b|including\b)\w{4,}ing .+)", value, re.I)
     if inverse:
         # One cause may have a second explicit result. Keep it attached to
         # that cause. Never invert across independent actions or team scopes.
@@ -523,11 +541,14 @@ def relationship_reason(source, text, *, summary=False, claims=None):
                 cause = "ownership" if old.scope[:2] != new.scope[:2] else "semantic_mismatch"
                 continue
             if old.parent != new.parent:
-                # Punctuation can turn a coordinated action into a dependent
-                # clause or split off a result. Its adjacent action must survive.
                 old_prior = originals[index-1].anchors if index else None
                 new_prior = candidates[pos-1].anchors if pos else None
-                same_attachment = old_prior is not None and old_prior == new_prior
+                # An explicit result can stand alone after its cause. The converse
+                # would invent causality between previously independent actions.
+                coordinated = (index and re.search(r"\band\s+" + re.escape(old.text), source, re.I)
+                               and not (metrics(new.text) or DECREASE.search(new.text)
+                                        or INCREASE.search(new.text)))
+                same_attachment = (old.parent is not None or coordinated) and old_prior == new_prior
                 if not same_attachment and not (summary and len(candidates) == 1 and new.parent is None):
                     continue
             if not new.versions <= old.versions or (not summary and old.versions != new.versions):
@@ -544,10 +565,7 @@ def relationship_reason(source, text, *, summary=False, claims=None):
             if old.parallel != new.parallel and (not summary or new.parallel):
                 continue
             if old.action != new.action and not summary:
-                # Accept fronted instruments and passive constructions, but do
-                # not exchange a verb with the object of another responsibility.
-                if not re.search(r"\b(?:using|with|via|was|were|by)\b", new.text + " " + old.text, re.I):
-                    continue
+                continue
             remaining.pop(i)
             break
         else:
@@ -638,13 +656,16 @@ def supported_overview(sentence, rows):
     Only match an actual identity and literal skills. Do not split a work claim,
     quantified outcome or duration into a collection of individually valid words.
     """
-    match = re.fullmatch(r"(.{2,80}?) (?:specializing in|focused on|with (?:hands[- ]on )?"
-                         r"(?:skills|experience|a background) (?:in|using|with)) (.+?)\.?", sentence, re.I)
+    match = re.fullmatch(r"(.{2,80}?) (?:specializing in|focused on|(?:experienced|skilled) in|"
+                         r"with (?:hands[- ]on )?(?:skills|experience|expertise|a background) "
+                         r"(?:in|using|with)) (.+?)\.?", sentence, re.I)
     if not match or not any(row.rstrip(".").casefold() == match[1].casefold() for row in rows):
         return False
     items = re.split(r",\s*(?:and\s+)?|\s+and\s+", match[2], flags=re.I)
     return bool(items) and all(
         not OWNERSHIP.search(item) and not TEAM.search(item) and not QUALIFIER.search(item)
+        and not re.search(r"^(?:built|wrote|led|\w+ed)\s", item, re.I)
+        and len(metrics(item)) <= len(versions(item))
         and not re.search(r"\b(?:years?|months?)\b|[%$]", item, re.I)
         and any(supported_skill(item, row) for row in rows)
         for item in items)

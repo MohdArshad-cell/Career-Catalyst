@@ -1,0 +1,140 @@
+{
+  "java": {
+    "resume": "Alex Example\nalex@example.org | https://github.com/example\nSummary\nJava Developer.\nSkills\nLanguages: SQL, Java\nData: Kafka, PostgreSQL\nExperience\nJava Developer | Orchid Utilities | Feb 2022 - May 2025\n- Implemented invoice validation using Java and PostgreSQL, reducing billing errors by 18%.\n- Billing events were processed using Kafka and Java.\n- Assisted with testing refund services.\nProjects\nCatalog Index | SQL\n- Maintained search indexes for product tags.\nBilling Replay | Java, Kafka\n- Built a replay service for billing events using Java and Kafka, cutting reconciliation time by 26%.\n- Documented message formats for billing events.\nEducation\nExample Institute of Technology\nBristol, UK\nBachelor of Science\n2021",
+    "job": "Java Developer building billing services. Required: Java, PostgreSQL and Kafka. Improve invoice accuracy and processing latency.",
+    "response": {
+      "summary": "Java Developer with expertise in Java, Kafka and PostgreSQL. Reduced billing errors by 18% by implementing invoice validation using Java and PostgreSQL. Certified Scrum Master.",
+      "edits": [
+        {
+          "id": 0,
+          "text": "Reduced billing errors by 18% by implementing invoice validation using PostgreSQL and Java."
+        },
+        {
+          "id": 1,
+          "text": "Processed billing events using Java and Kafka."
+        },
+        {
+          "id": 2,
+          "text": "Led testing of refund services."
+        },
+        {
+          "id": 3,
+          "text": "Maintained search indexes for product tags."
+        },
+        {
+          "id": 4,
+          "text": "Cut reconciliation time by 26% by building a replay service for billing events using Java and Kafka."
+        },
+        {
+          "id": 5,
+          "text": "Documented message formats for billing events, cutting reconciliation time by 26%."
+        }
+      ]
+    }
+  },
+  "data": {
+    "resume": "Alex Example\nalex@example.org | https://github.com/example\nSummary\nData Engineer.\nSkills\nLanguages: SQL, Python\nTools: Airflow, Snowflake\nExperience\nData Engineer | Harbor Foods | Feb 2022 - May 2025\n- Responsible for developing inventory pipelines using Python. Monitored daily loads in Airflow.\n- Optimized warehouse queries in Snowflake, cutting ingestion time by 32%.\n- Validated shipment records using Python.\nEducation\nExample Institute of Technology\nBristol, UK\nBachelor of Science\n2021",
+    "job": "Python data engineer for warehouse pipelines. Required: Python, Airflow, Snowflake. Reduce ingestion time and track data quality.",
+    "response": {
+      "summary": "Data Engineer experienced in Python, Airflow and Snowflake. Optimized warehouse queries in Snowflake to reduce ingestion time by 32%.",
+      "edits": [
+        {
+          "id": 0,
+          "text": "Monitored daily loads in Airflow and Databricks. Built inventory pipelines using Python."
+        },
+        {
+          "id": 1,
+          "text": "Cut ingestion time by 32% by optimizing warehouse queries in Snowflake."
+        },
+        {
+          "id": 2,
+          "text": "Validated shipment records using Python and dbt."
+        }
+      ]
+    }
+  },
+  "mechanical": {
+    "resume": "Alex Example\nalex@example.org | https://github.com/example\nSummary\nMechanical Engineer.\nSkills\nTools: AutoCAD, SolidWorks\nExperience\nMechanical Engineer | Linden Drives | Feb 2022 - May 2025\n- Designed assembly fixtures in SolidWorks, reducing setup time by 22%.\n- Performed inspections of bearings and documented wear patterns.\n- Tested torque sensors on 6 production lines.\nEducation\nExample Institute of Technology\nBristol, UK\nBachelor of Science\n2021",
+    "job": "Mechanical Engineer for manufacturing. SolidWorks and AutoCAD required. Improve fixture design, reduce downtime and inspect bearings.",
+    "response": {
+      "summary": "Mechanical Engineer skilled in SolidWorks and AutoCAD. Designed assembly fixtures in SolidWorks. Reduced setup time by 22%.",
+      "edits": [
+        {
+          "id": 0,
+          "text": "Reduced setup time by 22% by designing assembly fixtures in SolidWorks."
+        },
+        {
+          "id": 1,
+          "text": "Inspected bearings. Documented wear patterns."
+        },
+        {
+          "id": 2,
+          "text": "Tested torque sensors on 9 production lines."
+        }
+      ]
+    }
+  },
+  "financial": {
+    "resume": "Alex Example\nalex@example.org | https://github.com/example\nSummary\nFinancial Analyst.\nSkills\nTools: Excel, Power BI\nExperience\nFinancial Analyst | Amber Trading | Feb 2022 - May 2025\n- Responsible for reconciling monthly vendor accounts using Excel and reviewing payment discrepancies.\n- Automated cash flow reports in Power BI, cutting preparation time by 6 hours.\n- Reviewed quarterly expense forecasts.\nEducation\nExample Institute of Technology\nBristol, UK\nBachelor of Science\n2021",
+    "job": "Financial Analyst for cash management. Use Excel and Power BI to forecast cash flows and reconcile expenses.",
+    "response": {
+      "summary": "Financial Analyst with experience in Excel and Power BI. Automated cash flow reports in Power BI, cutting preparation time by 6 hours.",
+      "edits": [
+        {
+          "id": 0,
+          "text": "Reconciled monthly vendor accounts using Excel. Reviewed payment discrepancies."
+        },
+        {
+          "id": 1,
+          "text": "Cut preparation time by 6 hours by automating cash flow reports in Power BI."
+        },
+        {
+          "id": 2,
+          "text": "Approved quarterly expense forecasts."
+        }
+      ]
+    }
+  },
+  "project": {
+    "resume": "Alex Example\nalex@example.org | https://github.com/example\nSummary\nProject Coordinator.\nSkills\nTools: Primavera, Excel\nExperience\nProject Coordinator | Meadow Construction | Feb 2022 - May 2025\n- Coordinated site inspections with contractors, reducing permit delays by 3 days.\n- Responsible for tracking contractor schedules in Primavera. Prepared weekly reports in Excel.\n- Assisted the site team with safety audits.\nEducation\nExample Institute of Technology\nBristol, UK\nBachelor of Science\n2021",
+    "job": "Construction project coordinator for site delivery. Coordinate inspections and contractor schedules using Primavera and Excel.",
+    "response": {
+      "summary": "Project Coordinator focused on Primavera and Excel. Coordinated site inspections with contractors. Reduced permit delays by 3 days.",
+      "edits": [
+        {
+          "id": 0,
+          "text": "Reduced permit delays by 3 days by coordinating site inspections with contractors."
+        },
+        {
+          "id": 1,
+          "text": "Tracked contractor schedules in Primavera. Prepared weekly reports in Excel for 40 clients. Managed five contractors."
+        },
+        {
+          "id": 2,
+          "text": "Independently managed site safety audits."
+        }
+      ]
+    }
+  },
+  "operations": {
+    "resume": "Alex Example\nalex@example.org | https://github.com/example\nSummary\nOperations Specialist.\nSkills\nTools: Tableau, Excel\nExperience\nOperations Specialist | Cedar Clinics | Feb 2022 - May 2025\n- Patient referrals were reviewed and appointment schedules were updated daily.\n- Streamlined patient scheduling, reducing waiting time by 12 minutes.\n- Tracked clinic visits in Tableau.\nEducation\nExample Institute of Technology\nBristol, UK\nBachelor of Science\n2021",
+    "job": "Healthcare operations specialist for scheduling and clinic reporting. Required: Excel and Tableau. Improve patient scheduling and waiting time.",
+    "response": {
+      "summary": "Operations Specialist with skills in Tableau and Excel. Streamlined patient scheduling, reducing waiting time by 12 minutes. Licensed nurse.",
+      "edits": [
+        {
+          "id": 0,
+          "text": "Reviewed patient referrals and updated appointment schedules daily."
+        },
+        {
+          "id": 1,
+          "text": "Reduced waiting time by 12 minutes by streamlining patient scheduling."
+        },
+        {
+          "id": 2,
+          "text": "Tracked clinic visits in Tableau, increasing attendance by 24%."
+        }
+      ]
+    }
+  }
+}
