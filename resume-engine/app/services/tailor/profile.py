@@ -13,17 +13,21 @@ class ProfileConflict(Exception):
 
 
 def get_profile(database, owner, resume_id, expected=None):
-    result = (database.table("user_resumes").select("id,resume_name,resume_text,tailor_source_version")
-              .eq("id", resume_id).eq("user_id", owner).limit(1).execute())
+    # One owner-scoped snapshot via the existing source_resume_id foreign key.
+    # A left embed also returns legacy Vault rows without a parsed revision.
+    result = (database.table("user_resumes")
+              .select("id,resume_name,resume_text,tailor_source_version,"
+                      "resume_profiles(source_version,revision,content_digest,parser_version,profile,warnings)")
+              .eq("id", resume_id).eq("user_id", owner).eq("resume_profiles.owner_id", owner)
+              .order("revision", desc=True, foreign_table="resume_profiles")
+              .limit(1, foreign_table="resume_profiles").limit(1).execute())
     if not result.data:
         raise ProfileNotFound
     saved = result.data[0]
     source = saved["resume_text"]
     digest = sha256(source.encode("utf-8")).hexdigest()
-    result = (database.table("resume_profiles").select("source_version,revision,content_digest,parser_version,profile,warnings")
-              .eq("source_resume_id", resume_id).eq("owner_id", owner)
-              .order("revision", desc=True).limit(1).execute())
-    profile = result.data[0] if result.data else None
+    profiles = saved["resume_profiles"]
+    profile = profiles[0] if profiles else None
     current = (profile and profile["content_digest"] == digest
                and profile["parser_version"] == PARSER_VERSION
                and profile["source_version"] == saved["tailor_source_version"])

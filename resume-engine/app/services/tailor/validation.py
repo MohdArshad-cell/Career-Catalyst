@@ -7,6 +7,7 @@ METRIC = re.compile(
     r"(?<!\w)(?P<sign>[<>]=?|[+\-\u2212])?\s*(?P<currency>[$\u20b9\u20ac\u00a3]|USD\s+|EUR\s+|GBP\s+|INR\s+)?"
     r"\s*(?P<value>\d+(?:,\d{3})*(?:\.\d+)?)"
     r"(?:\s*(?P<scale>thousand|million|billion|[kmb](?!\w)))?"
+    r"(?P<lower>\+)?"
     r"(?:\s*(?P<unit>percentage points?|percent\b|%|milliseconds?|ms\b|seconds?|minutes?|hours?|"
     r"days?|weeks?|months?|years?|users?|requests?|customers?|kg\b|km\b|[kmgt]b\b|rps\b|tps\b|"
     r"secs?\b|mins?\b|hrs?\b|s\b|x\b|×))?(?P<plus>\+)?", re.I
@@ -58,7 +59,7 @@ def metrics(text):
             result.append(((item["sign"] or "").replace("\u2212", "-"),
                            (item["currency"] or "").strip().casefold(),
                            item["value"].replace(",", ""), (item["scale"] or "").casefold(),
-                           UNIT_ALIASES.get(unit, unit), item["plus"], outcome, direction,
+                           UNIT_ALIASES.get(unit, unit), item["lower"] or item["plus"], outcome, direction,
                            bound[1].casefold() if bound else None))
     return tuple(result)
 
@@ -74,7 +75,7 @@ TOOLS = re.compile(r"\b(?:python|java|golang|rust|react|kubernetes|docker|terraf
                    r"tableau|excel|salesforce|sap|oracle|postgresql|mysql|spring boot|redis|figma|linux|azure|"
                    r"spark|django|flask|jenkins|kafka|git|pandas|pytorch|snowflake|databricks|revit|autocad|"
                    r"micrometer|prometheus|grafana|lua|groq|gemini|aws|gcp|mongodb|sqlite|nodejs|typescript|javascript|"
-                   r"fastapi|supabase|graphql|elasticsearch|flutter|php|scala|ruby|sql|html|css)\b", re.I)
+                   r"fastapi|supabase|graphql|elasticsearch|flutter|php|scala|ruby|sql|html|css|onnx runtime|xgboost|spring security)\b", re.I)
 
 # A related technology alone cannot substantiate a new responsibility or outcome.
 CLAIMS = tuple(re.compile(r"\b(?:" + pattern + r")\b", re.I) for pattern in (
@@ -104,11 +105,11 @@ def supported_skill(term, evidence):
 
 # Normalize proven equivalents, never infer related tools or versions.
 ALIASES = {
-    "transactions per second": "tps", "large language model": "llm",
+    "large language model": "llm",
     "large language models": "llm", "application programming interface": "api",
     "application programming interfaces": "api", "role-based access control": "rbac",
     "role based access control": "rbac", "json web token": "jwt", "json web tokens": "jwt",
-    "jwts": "jwt", "99th percentile": "p99", "99th-percentile": "p99",
+    "jwts": "jwt",
     "utilizing": "using", "utilized": "used",
     "restful": "rest", "apis": "api", "postgres": "postgresql", "k8s": "kubernetes",
     "node.js": "nodejs", "js": "javascript", "amazon web services": "aws",
@@ -117,7 +118,7 @@ ALIASES = {
     "millisecond": "ms", "seconds": "s", "minutes": "min", "hours": "hr",
 }
 # Canonicalize short and long spellings in both directions, including casing.
-ALIASES.update({v: v for v in ("tps", "llm", "api", "rbac", "jwt", "p99", "ci", "rest")})
+ALIASES.update({v: v for v in ("llm", "api", "rbac", "jwt", "ci", "rest")})
 ALIAS = re.compile(r"(?<![\w+#])(?:" + "|".join(map(re.escape, ALIASES)) + r")(?![\w+#])", re.I)
 TOKEN = re.compile(r"\.?\w+(?:[.]\w+)*(?:\+\+|#)?")
 GRAMMAR = set("a an the and or of for in at on via with by using used use through into to from as "
@@ -152,7 +153,8 @@ FORMS = {term: group[0] for group in (
     ("gathered", "gathering", "collected", "collecting"), ("planned", "planning"),
     ("organized", "organizing", "organised"),
     ("led", "leading"), ("resolved", "resolving"), ("diagnosed", "diagnosing"),
-    ("orchestrated", "orchestrating"), ("processed", "processing"),
+    ("orchestrated", "orchestrating"), ("processed", "processing", "processes"),
+    ("handled", "handling", "handles"), ("scored", "scoring"),
 ) for term in group}
 NEGATION = re.compile(r"\b(?:no|not|never|without|lack\w*|unable|except|excluding)\b", re.I)
 
@@ -160,13 +162,19 @@ NEGATION = re.compile(r"\b(?:no|not|never|without|lack\w*|unable|except|excludin
 def normalize_aliases(text):
     text = ALIAS.sub(lambda m: ALIASES[m[0].casefold()], text)
     text = re.sub(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?!\d|,\d)", lambda m: m[0].replace(",", ""), text)
-    text = re.sub(r"\b(?:under|less than)\s+(?=\d)", "<", text, flags=re.I)
+    # Normalize number, comparator and dimension independently. A lower
+    # bound may precede the unit (5000+ RPS) or follow it (70%+).
+    text = re.sub(r"\b(?:sub[- ]|(?:under|less than)\s+)(?=\d)", "<", text, flags=re.I)
+    text = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)[ -]percentile\b", r"p\1", text, flags=re.I)
+    text = re.sub(r"\b(request|transaction)s?\s+(?:per|/)\s+(?:second|sec|s)\b",
+                  lambda m: m[1][0].lower() + "ps", text, flags=re.I)
+    text = re.sub(r"\b[rt]ps\b", lambda m: m[0].lower(), text, flags=re.I)
     text = re.sub(r"\b(?:over|more than)\s+(?=\d)", ">", text, flags=re.I)
     text = re.sub(r"([<>]=?)\s+(?=\d)", r"\1", text)
     text = re.sub(r"(?<=\d)\s*(milliseconds?|ms|percent|%)(?!\w)",
                   lambda m: " " + UNIT_ALIASES.get(m[1].lower(), m[1].lower()), text, flags=re.I)
     # Collapse only a redundant, known expansion, not arbitrary parentheticals.
-    return re.sub(r"\b(api|tps|llm|rbac|jwt|p99) \(\1\)", r"\1", text, flags=re.I)
+    return re.sub(r"\b(api|[rt]ps|llm|rbac|jwt|p\d+) \(\1\)", r"\1", text, flags=re.I)
 
 
 def terms(text):
@@ -241,11 +249,20 @@ PRACTICE = re.compile(r"\b(?:performed|conducted|carried out)\s+"
 
 def professional_terms(text):
     text = STYLE.sub(" ", text)
+    # A light verb with an object nominalization can be recast as an
+    # active verb. Keep the object for comparison with the original.
+    def active(match):
+        modifiers, obj, action = match.groups()
+        if re.search(r"\d", modifiers) or TOOLS.fullmatch(obj) or SPECIALIZED.fullmatch(obj):
+            return match[0]
+        return " ".join([action, modifiers, obj])
+
+    text = re.sub(r"\b(?:executing|executed|performing|conducting)\s+"
+                  r"((?:[\w-]+\s+){0,2})(\w+)\s+(\w+ing)\b", active, text, flags=re.I)
     # Discard editorial framing without erasing modal verbs or qualifications.
     text = re.sub(r"\b(?:in charge of|involved in|as part of the role|for the purpose of|"
                   r"in an effort to|the task of)\b", " ", text, flags=re.I)
     # Separate purpose and collaboration framing from the duty itself.
-    text = re.sub(r"\bto (?:support|enable|facilitate)\b", "to enable", text, flags=re.I)
     text = re.sub(r"\bbetween different\b", "between", text, flags=re.I)
     if re.search(r"\b(?:team|assisted|supported|helped)\b", text, re.I):
         text = re.sub(r"\bin collaboration with\b", "with", text, flags=re.I)
@@ -297,6 +314,7 @@ class Claim:
     parent: frozenset | None
     recipient: tuple | None
     scope: tuple
+    negated: tuple
 
 
 def action_root(word):
@@ -307,8 +325,39 @@ def action_root(word):
     return word
 
 
-def anchors(text):
+# Only presentation modifiers can disappear. Never infer a new modifier,
+# technical qualification or degree of responsibility on the candidate side.
+EDITORIAL = frozenset("rapid swift seamless robust efficient effective underlying various numerous "
+                       "successfully effectively proactively carefully consistently".split())
+
+
+def purpose_action(match):
+    """Resolve a purpose construction only for a recognized action."""
+    verb = match[1].casefold()
+    if verb in {"enable", "support", "facilitate"}:
+        return "to enable"
+    if verb in {"eliminate", "prevent", "avoid"}:
+        return "to prevent"
+    # Inflect the infinitive against the existing action vocabulary. Do not
+    # stem arbitrary nouns, products or the object following the predicate.
+    for form in (verb, verb + "ing", verb.removesuffix("e") + "ing"):
+        if form.endswith("ing") and form in FORMS:
+            return "to " + FORMS[form]
+    return match[0]
+
+
+def concepts(text):
+    """Project a claim onto predicate and arguments without prose scaffolding."""
+    text = re.sub(r"\b(?:for (?=\w+ing\b)|to )([a-z]{4,})(?=\s+[a-z])", purpose_action, text)
     words = professional_terms(text)
+    # An explicitly named database already identifies its type.
+    products = {"mongodb", "postgresql", "mysql", "sqlite"}
+    return [word for i, word in enumerate(words)
+            if not (word == "database" and i and words[i-1] in products)]
+
+
+def anchors(text):
+    words = concepts(text)
     if words:
         words[0] = action_root(words[0])
     return frozenset(words), words[0] if words else ""
@@ -348,7 +397,7 @@ def parallel_objects(clause):
         return frozenset()
     groups = []
     for i, part in enumerate(parts):
-        words = professional_terms(part)
+        words = [w for w in concepts(part) if w not in EDITORIAL]
         if not i and words:
             words = words[1:]  # The shared action is protected by the parent claim.
         if words:
@@ -367,6 +416,13 @@ def ownership_terms(text):
         if OWNERSHIP.fullmatch(term):
             found.add(term)
     return found
+
+
+def negated_objects(value):
+    """A rewrite may change the rest of a sentence but not what was excluded."""
+    return tuple(tuple(concepts(re.split(r"[,;.]|\b(?:using|via|with|by|for)\b",
+                                         value[m.end():], maxsplit=1, flags=re.I)[0]))
+                 for m in NEGATION.finditer(value))
 
 
 def facts(value):
@@ -411,7 +467,7 @@ def facts(value):
         scope = (bool(TEAM.search(clause)), frozenset(ownership_terms(clause)),
                  bool(NEGATION.search(clause)), bool(re.search(r"\bor\b", clause, re.I)))
         result.append(Claim(clause, *anchors(clause), route(clause), frozenset(versions(clause)),
-                            parallel_objects(clause), parent, recipient, scope))
+                            parallel_objects(clause), parent, recipient, scope, negated_objects(clause)))
     return result
 
 
@@ -426,15 +482,42 @@ def amounts_by_object(clause):
     return {(frozenset(professional_terms(METRIC.sub(" ", part))), metrics(part)) for part in groups}
 
 
+def object_difference(old, new, summary):
+    """Check action arguments, allowing noun inflection during a grammatical recast.
+
+    An unknown noun is evidence, not a similarity score. Never stem a product,
+    number, actor, version or a quantified count.
+    """
+    wanted = new.anchors - SUMMARY_WORDS if summary else new.anchors
+    added = set(wanted - old.anchors)
+    missing = set(old.anchors - wanted)
+    if (added and missing and old.action == new.action and not metrics(old.text)
+            and re.search(r"\b(?:execut|perform|conduct)\w*\b", old.text + " " + new.text, re.I)):
+        for word in tuple(added):
+            if word == new.action or not word.isalpha() or len(word) < 4:
+                continue
+            counterpart = word[:-1] if word.endswith("s") else word + "s"
+            if counterpart in missing and not TOOLS.fullmatch(counterpart):
+                missing.remove(counterpart)
+                added.remove(word)
+    if added:
+        return "unsupported_capability"
+    if not summary and missing - EDITORIAL:
+        return "missing_evidence"
+    return None
+
+
 def relationship_reason(source, text, *, summary=False, claims=None):
     """Match a proposed action to one source action, never to pooled resume evidence."""
     originals, candidates = (facts(source) if claims is None else claims), facts(text)
     remaining = list(enumerate(originals))
     for pos, new in enumerate(candidates):
-        wanted = new.anchors - SUMMARY_WORDS if summary else new.anchors
         cause = "relationship"
         for i, (index, old) in enumerate(remaining):
             if old.recipient != new.recipient or old.endpoints != new.endpoints:
+                continue
+            if old.negated != new.negated:
+                cause = "semantic_mismatch"
                 continue
             if old.scope != new.scope:
                 cause = "ownership" if old.scope[:2] != new.scope[:2] else "semantic_mismatch"
@@ -453,13 +536,10 @@ def relationship_reason(source, text, *, summary=False, claims=None):
                 continue
             if metrics(new.text) and amounts_by_object(old.text) != amounts_by_object(new.text):
                 continue
-            extra = wanted - old.anchors
-            if extra:
+            difference = object_difference(old, new, summary)
+            if difference:
                 if len(originals) == 1:
-                    cause = "unsupported_capability"
-                continue
-            if not summary and old.anchors - wanted:
-                cause = "missing_evidence"
+                    cause = difference
                 continue
             if old.parallel != new.parallel and (not summary or new.parallel):
                 continue
@@ -483,11 +563,15 @@ class BulletFacts:
     amounts: tuple
     names: frozenset
     ticket_inventory: bool
+    metric_labels: tuple[str, ...]
 
 
 def claim_language(value, ticket_inventory):
     """Normalize constructions with a known object, not isolated synonyms."""
     value = normalize_aliases(value)
+    # Compare quantities by dimension within a claim. The rate unit and
+    # comparator remain in metrics(), including in reordered sentences.
+    value = re.sub(r"\bwithout (\w+ing) (?:anomalies|incidents)\b", r"without \1", value, flags=re.I)
     value = re.sub(r"\bjob (?:assignment|allocation)(?= queues?\b)", "job allocation", value, flags=re.I)
     value = re.sub(r"\b(?:at|under|during) peak (?:concurrent load|concurrency)\b",
                    "at peak concurrency", value, flags=re.I)
@@ -495,7 +579,7 @@ def claim_language(value, ticket_inventory):
         value = re.sub(r"\bprevent(?:ing|ed)? (?:overselling tickets|ticket overselling)\b",
                        lambda m: m[0].split()[0] + " inventory oversubscription", value, flags=re.I)
     # Splitting off a method as "Used X to ..." preserves its instrument.
-    return re.sub(r"\. Used (?=[^.;]+ to \w+)", ", using ", value)
+    return re.sub(r"\. Used (?=[^.;]+ (?:to|for) \w+)", ", using ", value)
 
 
 def protect_bullet(source, context=""):
@@ -503,7 +587,8 @@ def protect_bullet(source, context=""):
                    and re.search(r"\b(?:booking|tickets?)\b", source, re.I)
                    and not re.search(r"\b(?:room|hotel|vehicle|seat|product) inventory\b", source, re.I))
     value = claim_language(source, tickets)
-    return BulletFacts(value, tuple(facts(value)), metrics(value), frozenset(technical_names(value)), tickets)
+    labels = tuple(dict.fromkeys(match[0].strip() for match in METRIC.finditer(value)))
+    return BulletFacts(value, tuple(facts(value)), metrics(value), frozenset(technical_names(value)), tickets, labels)
 
 
 def edit_reason(source, text, *, protected=None):
@@ -517,7 +602,7 @@ def edit_reason(source, text, *, protected=None):
     reason = metric_reason(source, text, amounts=proof.amounts) or claim_reason(source, text, bullet=True)
     if reason:
         return reason
-    if (NEGATION.search(source) or NEGATION.search(text)) and terms(source) != terms(text):
+    if bool(NEGATION.search(source)) != bool(NEGATION.search(text)):
         return "semantic_mismatch"
     if not all(supported_skill(name, text) for name in proof.names):
         return "missing_technology"
@@ -536,7 +621,7 @@ def safe_to_replace_summary(original, replacement, sources):
     if Counter(metrics(original)) - retained:
         return False
     for sentence in re.split(r"(?<=[.!?])\s+", original):
-        if re.search(r"\b(?:won|award\w*|patent\w*|first place|honou?rs|distinction)\b", sentence, re.I):
+        if re.search(r"\b(?:won|award\w*|patent\w*|first place|honou?rs|distinction|certified|licensed|accredited)\b", sentence, re.I):
             facts = set(professional_terms(sentence)) - SUMMARY_WORDS
             if not any(facts <= set(professional_terms(row)) for row in [replacement, *sources]):
                 return False
@@ -553,7 +638,8 @@ def supported_overview(sentence, rows):
     Only match an actual identity and literal skills. Do not split a work claim,
     quantified outcome or duration into a collection of individually valid words.
     """
-    match = re.fullmatch(r"(.{2,80}?) with (?:hands[- ]on )?(?:skills|experience|a background) (?:in|using|with) (.+?)\.?", sentence, re.I)
+    match = re.fullmatch(r"(.{2,80}?) (?:specializing in|focused on|with (?:hands[- ]on )?"
+                         r"(?:skills|experience|a background) (?:in|using|with)) (.+?)\.?", sentence, re.I)
     if not match or not any(row.rstrip(".").casefold() == match[1].casefold() for row in rows):
         return False
     items = re.split(r",\s*(?:and\s+)?|\s+and\s+", match[2], flags=re.I)
@@ -570,14 +656,13 @@ def safe_summary(evidence, text):
         return False
     evidence, text = normalize_aliases(evidence), normalize_aliases(text)
     rows = [row for row in evidence.splitlines() if row.strip() and not NEGATION.search(row)]
-    available = {term for row in rows for term in professional_terms(row)}
     if metric_reason(evidence, text, summary=True) or claim_reason(evidence, text):
         return False
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         if supported_overview(sentence, rows):
             continue
         facts = set(professional_terms(sentence)) - SUMMARY_WORDS
-        if not facts or not facts <= available:
+        if not facts:
             return False
         # Lists of strengths can draw on multiple rows. Actions, ownership and
         # numbers must be attributable to a single source, including team scope.
@@ -595,9 +680,19 @@ def safe_summary(evidence, text):
                 or any(pattern.search(sentence) for pattern in CLAIMS)
                 or any(w.endswith("ed") for w in facts)
                 or facts.intersection(FORMS.values())):
-            if not any(facts <= set(professional_terms(row)) and not metric_reason(row, sentence, summary=True)
-                       and not relationship_reason(row, sentence, summary=True)
-                       and not claim_reason(row, sentence)
-                       and (not TEAM.search(row) or TEAM.search(sentence)) for row in rows):
-                return False
+            # Independently stated accomplishments may have different sources.
+            # Never split dependent results, causes or scoped team statements.
+            clauses = [sentence]
+            if (re.match(r"^(?:built|cut|wrote|\w+ed)\s", sentence, re.I)
+                    and not (TEAM.search(sentence) or OWNERSHIP.search(sentence) or title or route(sentence)
+                             or re.search(r"\b(?:at|for|within|during)\s+[A-Z]", sentence))):
+                clauses = re.split(r"(?:;\s+|\s+and\s+)(?=(?:built|cut|wrote|\w+ed)\s)", sentence, flags=re.I)
+            for clause in clauses:
+                if not any(not metric_reason(row, clause, summary=True)
+                           and not claim_reason(row, clause)
+                           and not relationship_reason(row, clause, summary=True)
+                           and (not TEAM.search(row) or TEAM.search(clause)) for row in rows):
+                    return False
+        elif not all(any(term in professional_terms(row) for row in rows) for term in facts):
+            return False
     return True

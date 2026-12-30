@@ -80,9 +80,11 @@ def job_weights(job, brief=None):
             # Match JD imperatives to demonstrated actions for ranking only.
             word = FORMS.get(word + "ed", FORMS.get(word + "d", word))
             if word not in STOP and not word.isdigit():
-                weights[word] += 4 if role and line.endswith(role) else weight
+                # A recurring preference cannot outweigh a title or a requirement.
+                strength = 8 if role and line.endswith(role) else weight
+                weights[word] = max(weights[word], strength)
         for tool, version in versions(normalize_aliases(line)):
-            weights[f"{tool} {version}"] += weight + 2
+            weights[f"{tool} {version}"] = max(weights[f"{tool} {version}"], weight + 2)
     for example in sorted(related_examples(job)):
         weights.setdefault(example, 2)
     return {word: min(value, 8) for word, value in weights.items()}
@@ -100,6 +102,19 @@ def relevance(text, weights):
     tokens.update(k for k in weights if (" " in k or "-" in k) and not k[-1].isdigit()
                   and k in normalized)
     return sum(weights.get(term, 0) for term in tokens)
+
+
+def project_score(entry, weights):
+    """Reward demonstrated work after matching the target, not a long tool list."""
+    bullets = entry.get("descriptionPoints") or []
+    body = " ".join(bullets)
+    demonstrated = relevance(body, weights)
+    coverage = relevance(" ".join([entry.get("name") or "", entry.get("tech_stack") or "", body]), weights)
+    if not demonstrated:
+        return coverage
+    # Cap both bonuses and count each matching term only once per project.
+    measured = sum(bool(metrics(row)) for row in bullets if relevance(row, weights))
+    return coverage + min(6, demonstrated) + 2 * min(2, measured)
 
 
 def priorities(data, sources, evidence, protected, weights):

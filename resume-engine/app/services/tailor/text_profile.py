@@ -134,6 +134,25 @@ def multiline_role(fields):
     return [title, company, dates], location, 4 if location else 3
 
 
+def separate_campus(item):
+    """Keep PDF line/column boundaries and avoid guessing ambiguous city names."""
+    if item.get("location"):
+        return
+    school = (item.get("institution") or "").strip()
+    if not SCHOOL.search(school):
+        return
+    place = re.fullmatch(r"(.+?)(?:\s+\|\s+|,\s+|\s+[–—]\s+|\s{2,}|\n)"
+                         r"([^,|\n]+,\s*[^,|\n]+)", school)
+    if not place:
+        # A PDF extractor may collapse the horizontal gap after a complete
+        # institution suffix. Restrict the inference to a city/country pair.
+        place = re.fullmatch(r"(.+? (?i:institute of technology|college of engineering|university|"
+                             r"polytechnic|school of business)) ([A-Z][\w'-]*(?: [A-Z][\w'-]*){0,2}, "
+                             r"[A-Z][\w'-]*(?: [A-Z][\w'-]*){0,2})", school)
+    if place and SCHOOL.search(place[1]) and LOCATION.fullmatch(place[2]):
+        item.update(institution=place[1].strip(), location=place[2].strip())
+
+
 def multiline_education(fields):
     for count in range(3, len(fields) + 1):
         date_text = fields[count - 1]
@@ -142,8 +161,10 @@ def multiline_education(fields):
             continue
         metadata = fields[:count - 1]
         location = None
-        if len(metadata) > 2 and LOCATION.fullmatch(metadata[-1]) and not DEGREE.match(metadata[-1]):
-            location = metadata.pop()
+        locations = [i for i, row in enumerate(metadata)
+                     if LOCATION.fullmatch(row) and not DEGREE.match(row) and not SCHOOL.search(row)]
+        if len(metadata) > 2 and len(locations) == 1:
+            location = metadata.pop(locations[0])
         starts = [i for i, field in enumerate(metadata) if DEGREE.match(field)]
         if len(starts) != 1:
             continue
@@ -299,13 +320,6 @@ def parse_text(lines):
                     continue
                 current, count = entry
                 skip_until = index + count
-            # Split only explicit separators or two-part locations following a school.
-            # Avoid guessing whether a single trailing word belongs to a campus name.
-            if not current.get("location"):
-                school = current["institution"]
-                place = re.fullmatch(r"(.+?)(?:\s+\|\s+|,\s+|\s+[–—]\s+)([^,|]+,\s*[^,|]+)", school)
-                if place and SCHOOL.search(place[1]) and LOCATION.fullmatch(place[2]):
-                    current.update(institution=place[1], location=place[2])
             fact.kind = "credential"
             fact.text_value = current["degree"]
             resume.setdefault("education", []).append(current)
