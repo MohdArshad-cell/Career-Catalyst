@@ -45,11 +45,11 @@ In Google AI Studio, confirm the actual project of every key, that billing is di
 
 Keep existing `REDIS_HOST`, `REDIS_PORT`, Supabase, auth, credit and consent settings. Keep `TAILOR_ATOMIC_CREDITS_ENABLED`, `TAILOR_REMOTE_ALLOWED`, review switches and editor mode as already authorized. No migration is needed. The backend validates settings once at startup and requires a restart for changes.
 
-Example placeholders for two keys on one project and a third key on another
+### Production activation
+
+Merge these non-secret variables on the existing Render backend after confirming both models on every authorized free project. Keep the existing credentials, Redis connection, service feature flags and quota limits. A missing or empty backup list intentionally authorizes no additional model. Enabling the fallback switch alone leaves the gateway with a single route.
 
 ```dotenv
-GOOGLE_API_KEYS=<key-a>,<key-b>,<key-c>
-AI_PROJECT_IDS=<project-one>,<project-one>,<project-two>
 AI_GATEWAY_ENABLED=true
 AI_PRIMARY_MODEL=gemini-3.5-flash-lite
 AI_FALLBACK_MODELS=gemini-3.1-flash-lite
@@ -65,7 +65,18 @@ AI_MAX_COOLDOWN_SECONDS=300
 AI_TELEMETRY_ENABLED=true
 ```
 
-- Leave `AI_FALLBACK_MODELS` empty until authorization is confirmed. It defaults to empty. Set `AI_FALLBACK_ENABLED=false` to disable secondary routes. The global cap accepts 1 or 2. Service limits can tighten it.
+For a Git-connected rollout, save the settings without deploying and push the approved commit once. Check the new worker's startup log and `GET /api/ai/project-visualizer/models`. The endpoint reports locally configured candidates and never probes Google. To disable secondary dispatch set `AI_FALLBACK_ENABLED=false` and deploy the configuration. Global and per-service attempt limits can tighten the two-attempt maximum.
+
+### Credential mapping
+
+Compare Render's existing key order privately with [AI Studio API Keys](https://aistudio.google.com/apikey). Use each key's actual project ID in order, including repeated projects. For example, the first two keys below belong to one project and the third to another.
+
+```dotenv
+AI_PROJECT_IDS=<project-one>,<project-one>,<project-two>
+```
+
+Never paste API keys into a ticket, chat or diagnostic log. Leave the mapping unset when uncertain. Both models can operate under one conservative quota scope if both are authorized on every key. A structurally valid mapping cannot prove project ownership.
+
 - Legacy `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `TAILOR_MODEL` and `TAILOR_PROJECT_IDS` are accepted. Keep the existing project labels stable across releases and key replacement. Duplicate secrets are removed. Missing or conflicting labels collapse to one shared allowance. Explicit project filters require valid mappings.
 - `AI_RPM`, `AI_INPUT_TPM`, `AI_RPD` override `TAILOR_RPM`, `TAILOR_INPUT_TPM`, `TAILOR_RPD`. Inherited application ceilings are 5, 60000 and 20 respectively. These numbers are not Google quota guarantees. Lower them to fit actual available capacity, including other consumers. The default owner minute cap is two attempts across services.
 - `AI_PROJECT_LIMITS`, `AI_QUOTA_POOLS` map project labels or pool names to JSON limits. A limit object requires `rpm`, `input_tpm`, `rpd` and optionally accepts `daily_tokens`, `output_tpm`, `spend_micros`. `AI_USER_LIMITS` overrides individual owner fields. `AI_GLOBAL_BUDGET` accepts the optional caps. Spend stays zero under the free-only policy.
@@ -90,6 +101,21 @@ An unavailable admission store prevents remote generation. Ambiguous reservation
 | Repeated transient errors | Open the model circuit. One real request may probe after cooldown. Success closes it. Repeated failures extend it |
 
 Health records include recent success and failure counts, latency, timestamps, consecutive failures and cooldown. Configuration handles disabled routes. A degraded model whose latency exceeds remaining time can yield to a backup. Historical health cannot guarantee current availability.
+
+### Reading fallback decisions
+
+At startup, look for one `ai_gateway_initialized` per worker. Check the primary and backup IDs, credential count, mapping status, quota scopes, maximum attempts and health tracking. `ai_config no_secondary_route` lists affected policies. A missing mapping warning and a missing route warning describe different problems.
+
+Each result gives the static `eligible_model_count` and `fallback_available` after policy, schema and token filtering. Check `excluded_models` for the filter that removed a route. The circuit and quota checks still run immediately before dispatch. `fallback_reason` records the original failure. `fallback_attempted` requires a secondary HTTP send and `fallback_used` requires a parsed backup response. Business validation and billing run afterwards.
+
+| Fallback skip reason | What to check |
+|---|---|
+| no_backup_configured, fallback_disabled, attempt_limit_reached | The deployed environment and the service-specific policy |
+| service_restricted, schema_incompatible, input_limit, output_limit | Allowed models and services, schema and token budgets |
+| model_unavailable, no_authorized_capacity | Model enablement, circuit and project access |
+| quota_exhausted, shared_cooldown, provider_retry_after | The matching skip or attempt log. Wait for permission to resume |
+| insufficient_deadline, inflight_timeout | Remaining request budget or a still-running call. No overlapping attempt is allowed |
+| redis_unavailable, non_retryable, malformed, refused_or_empty | Restore admission or diagnose the first response. Do not retry to bypass a refusal |
 
 In Render logs, correlate `ai_gateway_skip`, `ai_gateway_attempt`, `ai_gateway_result`, `tailor_metrics` and `service_metrics` by request_id. Check provider_attempts, provider_status, primary_failure, fallback_used, parsing and quota_admitted. A successful provider response can still fail evidence checks. Check accepted_edits, fallback, result_mode, cache and credit_delta. Cache hits bypass the gateway. The remaining daily count is a local estimate. No request text, owner ID, raw error, token or key belongs in diagnostic fields.
 
@@ -119,7 +145,17 @@ def optimize(owner, approved_profile, instructions):
 4. With live testing approved, submit one consented synthetic request. Confirm one primary attempt, verified content and the correct single credit deduction. Repeat inside the cache window and export again with zero extra calls. Verify failover via offline fixtures or observed real outages without intentionally consuming production quota.
 5. To contain a problem, disable fallback first or set `AI_GATEWAY_ENABLED=false` to pause all remote operations. For rollback, revert the release commit on main after approval and restore the prior environment. Keep the quota counters intact. The previous legacy client lacks shared quota enforcement, so restrict its traffic until the next reset if headroom is uncertain.
 
-## Offline release evidence
+## Fallback activation checks
+
+On 30 December 2026, 91 backend tests passed with zero failures or skips. The offline Tailor workflow verified the second model's approved rewrite in the actual PDF, excluded an unsupported edit, and charged once. The two-failure path released the hold without charging. Every registered policy was also exercised with a mocked primary 503. Selected fields from a simulated Tailor result using the rollout settings follow.
+
+```json
+{"service":"resume_tailor","success":true,"model_used":"gemini-3.1-flash-lite","provider_attempts":2,"fallback_reason":"primary_503","fallback_skip_reason":null,"fallback_used":true,"fallback_attempted":true,"fallback_model":"gemini-3.1-flash-lite","eligible_model_count":2}
+```
+
+These tests do not establish live Google access or production fallback success.
+
+## Original offline release evidence
 
 On 29 December 2026 the full backend discovery run passed 85 tests in 44.627 seconds, with no failures or skips. This includes the 47 Tailor regressions and 38 gateway and integration tests. The existing tests now patch the moved provider boundary. TypeScript 5.9.3 passed with no emit and the frontend production build completed with existing lint and bundle-size warnings.
 

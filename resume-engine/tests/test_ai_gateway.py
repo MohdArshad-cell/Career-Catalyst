@@ -291,6 +291,107 @@ class Failures(Transport):
         self.assertEqual(self.run_ai().model_used, PRIMARY)
 
 
+class FallbackDiagnostics(Transport):
+    def test_startup_once_and_no_secret_values(self):
+        self.addCleanup(registry.settings.cache_clear)
+        for overrides, warning in [
+            ({"AI_FALLBACK_MODELS": ""}, "no_backup_configured"),
+            ({"AI_GATEWAY_ENABLED": "false"}, "remote_generation_disabled"),
+            ({"AI_FALLBACK_MODELS": KEY}, "unsupported_model"),
+            ({"AI_PROJECT_IDS": "first,second"}, "missing_or_invalid_mapping"),
+            ({"AI_SERVICE_POLICIES": '{"resume_tailor":{"attempts":1}}'}, "attempt_limit_reached"),
+        ]:
+            registry.settings.cache_clear()
+            with patch.dict(os.environ, {**ENV, **overrides}, clear=True), self.assertLogs(
+                    "uvicorn.error", level="INFO") as logs:
+                registry.settings()
+                registry.settings()
+            messages = [r.getMessage() for r in logs.records]
+            summaries = [json.loads(m) for m in messages if m.startswith("{")]
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(summaries[0]["event"], "ai_gateway_initialized")
+            self.assertIn(warning, str(messages))
+            self.assertNotIn(KEY, str(messages))
+            self.assertNotIn("first,second", str(messages))
+
+    def test_all_registered_services_with_fallback(self):
+        for service, policy in self.cfg.policies.items():
+            with self.subTest(service=service):
+                self.db.flushdb()
+                self.queue = [error(503), reply()]
+                result = self.run_ai(service=service, response_schema=Requirements if policy.structured else None)
+                self.assertTrue(result.fallback_enabled)
+                self.assertTrue(result.fallback_available)
+                self.assertEqual(result.eligible_model_count, 2)
+                self.assertEqual((result.model_used, result.attempts), (BACKUP, 2))
+                self.assertEqual(result.fallback_reason, "primary_503")
+                self.assertTrue(result.fallback_attempted and result.fallback_used)
+                self.assertIsNone(result.fallback_skip_reason)
+
+    def test_static_restrictions_are_distinct(self):
+        def backup(**options):
+            return {"AI_MODEL_CONFIG": json.dumps({BACKUP: options})}
+
+        for options, reason in [
+            ({"AI_FALLBACK_MODELS": ""}, "no_backup_configured"),
+            ({"AI_FALLBACK_ENABLED": "false"}, "fallback_disabled"),
+            ({"AI_MAX_ATTEMPTS": 1}, "attempt_limit_reached"),
+            ({"AI_SERVICE_POLICIES": '{"ats_scanner":{"fallback":false}}'}, "fallback_disabled"),
+            (backup(enabled=False), "model_unavailable"),
+            (backup(allowed_services=["cover_letter"]), "service_restricted"),
+            (backup(structured=False), "schema_incompatible"),
+            (backup(max_output=50), "output_limit"),
+            (backup(max_input=50), "input_limit")
+        ]:
+            with self.subTest(reason=reason):
+                self.db.flushdb()
+                self.configure(**options)
+                self.queue = [error(503)]
+                result = self.failed(503)
+                self.assertEqual(result.attempts, 1)
+                self.assertFalse(result.fallback_attempted or result.fallback_available)
+                self.assertEqual(result.fallback_skip_reason, reason)
+
+    def test_shared_mapping_does_not_disable_model_fallback(self):
+        for labels in ("", "one", "one,one"):
+            self.db.flushdb()
+            self.configure(GOOGLE_API_KEYS="a,b", AI_PROJECT_IDS=labels)
+            self.queue = [error(503)]
+            result = self.run_ai()
+            self.assertTrue(result.fallback_used)
+            self.assertEqual(len({k.project for k in self.cfg.keys}), 1)
+            self.assertEqual(self.daily()["requests"], "2")
+
+    def test_dynamic_restrictions(self):
+        self.queue = [error(429, "per minute", 80)]
+        self.assertEqual(self.failed(429).fallback_skip_reason, "provider_retry_after")
+        self.assertEqual(self.failed(429).fallback_skip_reason, "shared_cooldown")
+        self.db.flushdb()
+        self.queue = [error(400)]
+        self.assertEqual(self.failed(502).fallback_skip_reason, "non_retryable")
+        self.assertEqual(self.failed(504, deadline=monotonic()).fallback_skip_reason, "insufficient_deadline")
+        self.db.flushdb()
+        self.configure(AI_RPD=1)
+        self.queue = [error(503)]
+        self.assertEqual(self.failed(429).fallback_skip_reason, "quota_exhausted")
+        self.assertEqual(self.daily()["requests"], "1")
+
+    def test_unavailable_backup_and_recovered_primary(self):
+        self.configure(AI_FAILURE_THRESHOLD=1, AI_MAX_ATTEMPTS=1)
+        self.queue = [error(503)]
+        self.failed(503, model_hint=BACKUP)
+        self.configure()
+        self.queue = [error(503)]
+        blocked = self.failed(503)
+        self.assertEqual(blocked.fallback_skip_reason, "model_unavailable")
+        self.assertEqual(blocked.fallback_model, BACKUP)
+        self.assertEqual(blocked.attempts, 1)
+        normal = self.run_ai()
+        self.assertEqual(normal.model_used, PRIMARY)
+        self.assertFalse(normal.fallback_attempted)
+        self.assertIsNone(normal.fallback_skip_reason)
+
+
 class SharedBudget(Transport):
     def test_project_and_user_limits(self):
         self.configure(AI_RPD=1, GOOGLE_API_KEYS="one,two", AI_PROJECT_IDS="team,team")
@@ -389,7 +490,7 @@ class SharedBudget(Transport):
 class Integration(Transport):
     def test_tailor_fallback_and_export_charge(self):
         from test_tailor_stability import workflow
-        from test_tailor_quality import MIXED
+        from test_tailor_quality import GOOD, MIXED, REVERSED
         from app.services.tailor import service
 
         for second, cost in [(reply(json.dumps(MIXED)), 3), (error(503), 0)]:
@@ -399,11 +500,24 @@ class Integration(Transport):
                     patch.object(service, "get_redis_client", return_value=self.db), \
                     patch.object(gemini, "client", return_value=self.sdk), \
                     patch.object(gateway, "settings", return_value=self.cfg):
-                result = case.submit()
+                with self.assertLogs("uvicorn.error", level="INFO") as logs:
+                    result = case.submit()
+                event = next(json.loads(row.getMessage()) for row in logs.records
+                             if '"event":"ai_gateway_result"' in row.getMessage())
+                self.assertEqual(event["service"], "resume_tailor")
+                self.assertEqual(event["provider_attempts"], 2)
+                self.assertTrue(event["fallback_attempted"])
+                self.assertEqual(event["fallback_used"], bool(cost))
+                self.assertEqual(event["fallback_model"], BACKUP)
+                self.assertEqual(event["fallback_reason"], "primary_503")
+                self.assertIsNone(event["fallback_skip_reason"])
                 self.assertEqual(result["charged_credits"], cost)
                 self.assertEqual(case.actions, ["hold", "dispatch", "verified_ready" if cost else "fail"])
                 self.assertEqual(self.daily()["requests"], "2")
                 if cost:
+                    pdf_text = case.read_pdf(result)
+                    self.assertIn(GOOD, pdf_text)
+                    self.assertNotIn(REVERSED, pdf_text)
                     self.assertEqual(case.submit()["charged_credits"], 0)
                     self.assertEqual(case.submit(job_id=result["job_id"], export_format="docx")["charged_credits"], 0)
                     self.assertEqual(self.daily()["requests"], "2")

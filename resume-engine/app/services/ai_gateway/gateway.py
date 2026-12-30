@@ -15,7 +15,7 @@ from app.services.shared import get_redis_client
 from app.services.tailor import telemetry
 from . import gemini, health
 from .quota import ProviderBudget, pacific_day
-from .registry import routes, settings, logger
+from .registry import fallback_block, routes, settings, logger
 
 T = TypeVar("T")
 
@@ -30,7 +30,16 @@ class AIResult(Generic[T]):
     model_used: str = ""
     attempts: int = 0
     provider_status: int = 0
+    fallback_enabled: bool = False
+    fallback_available: bool = False
+    eligible_model_count: int = 0
+    max_attempts: int = 0
+    fallback_attempted: bool = False
     fallback_used: bool = False
+    fallback_model: str | None = None
+    fallback_reason: str | None = None
+    fallback_skip_reason: str | None = None
+    excluded_models: dict[str, str] = field(default_factory=dict)
     primary_failure: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -133,6 +142,18 @@ def parse(response, result, schema, parser):
     return value
 
 
+def admission_block(reason):
+    if reason in {"circuit", "probing", "degraded"}:
+        return "model_unavailable"
+    if reason == "cooldown":
+        return "shared_cooldown"
+    if reason == "access":
+        return "no_authorized_capacity"
+    if reason == "unavailable":
+        return "redis_unavailable"
+    return "quota_exhausted"
+
+
 def reserve(redis, cfg, policy, result, model, owner, estimate, output, remaining, backup):
     pools = []
     if model.limits:
@@ -175,6 +196,8 @@ def observe(cfg, budget, circuit, ticket, key, model, elapsed, failure):
 def execute(cfg, result, redis, owner, contents, instructions, schema, parser, dispatch,
             output_limit, hint, until):
     policy = cfg.policies[result.service]
+    result.fallback_enabled = cfg.fallback and policy.fallback
+    result.max_attempts = min(cfg.attempts, policy.attempts) if result.fallback_enabled else 1
     try:
         wire = gemini.schema_for(schema) if schema else None
     except (ValueError, TypeError, RecursionError):
@@ -188,17 +211,23 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
     if estimate > cfg.limits.input_tpm or output < 1:
         result.error_category = "input_budget"
         raise GatewayError(413, "The request exceeds the AI budget. Shorten the input.")
-    models = routes(cfg, result.service, bool(schema), estimate, output, hint)
+    models = routes(cfg, result.service, bool(schema), estimate, output, hint,
+                    excluded=result.excluded_models)
+    result.eligible_model_count = len(models)
+    block = fallback_block(cfg, policy, models, result.excluded_models)
+    result.fallback_available = block is None
     if not models:
         result.error_category = "no_eligible_model"
+        result.fallback_skip_reason = next(iter(result.excluded_models.values()), "model_unavailable")
         raise limited("access")
     result.primary_model = models[0].model_id
-    cap = min(cfg.attempts, policy.attempts) if cfg.fallback and policy.fallback else 1
-    if not cfg.fallback or not policy.fallback:
+    if not result.fallback_enabled:
         models = models[:1]
     last = None
     for index, model in enumerate(models):
         remaining = int((until - monotonic()) * 1000)
+        if index:
+            result.fallback_model = model.model_id
         if remaining < 500:
             result.error_category = "deadline"
             raise ProviderUnavailable(504, "AI request timed out.")
@@ -209,6 +238,11 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
             last = exc
             if not result.primary_failure:
                 result.primary_failure = result.error_category
+            if not index:
+                result.fallback_reason = "primary_" + result.error_category
+            result.fallback_skip_reason = admission_block(result.error_category)
+            if not index and block and result.error_category not in {"unavailable", "cooldown"}:
+                result.fallback_skip_reason = block
             if cfg.telemetry:
                 publish("ai_gateway_skip", request_id=result.request_id, service=result.service,
                         model=model.model_id, reason=result.error_category, quota_admitted=False,
@@ -223,11 +257,12 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
             result.error_category = "duplicate"
             raise GatewayError(409, "This request is already in progress.")
         result.model_used = model.model_id
-        result.fallback_used = index > 0
+        result.fallback_skip_reason = None
         started = monotonic()
         response, failure, sent = gemini.send(key, model, contents, instructions, wire, output, until)
         elapsed = round((monotonic() - started) * 1000)
         result.attempts += int(sent)
+        result.fallback_attempted = index > 0 and sent
         telemetry.count("provider_ms", elapsed)
         code = failure.code if failure else 200
         result.provider_status = code
@@ -235,6 +270,9 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
         telemetry.label("provider_status", code)
         telemetry.label("provider_reason", result.error_category or "ok")
         telemetry.label("model", model.model_id)
+        if failure and not index:
+            result.primary_failure = failure.reason
+            result.fallback_reason = "primary_" + (str(code) if code else failure.reason)
         if not failure:
             reconcile(response, budget, ticket, result)
         try:
@@ -242,6 +280,7 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
         except RedisError:
             telemetry.count("health_update_failed")
             if failure:
+                result.fallback_skip_reason = "redis_unavailable"
                 raise provider_error(failure) from None
             cooldown = None
         if cfg.telemetry:
@@ -254,13 +293,24 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
         if not failure:
             result.data = parse(response, result, schema, parser)
             result.success = True
+            result.fallback_used = result.fallback_attempted
             return result
-        if not result.primary_failure:
-            result.primary_failure = failure.reason
         last = provider_error(failure)
-        if (not sent or not failure.transient or failure.delay or result.attempts >= cap
-                or failure.reason == "inflight_timeout"):
+        if result.fallback_attempted:
             break
+        if failure.delay:
+            result.fallback_skip_reason = "provider_retry_after"
+        elif not sent or failure.reason == "inflight_timeout":
+            result.fallback_skip_reason = failure.reason
+        elif not failure.transient:
+            result.fallback_skip_reason = "non_retryable"
+        elif block:
+            result.fallback_skip_reason = block
+        elif result.attempts >= result.max_attempts:
+            result.fallback_skip_reason = "attempt_limit_reached"
+        else:
+            continue
+        break
     raise last or limited("access")
 
 
@@ -312,6 +362,15 @@ def generate(*, service: str, payload: object, owner_id: str, instructions: str 
                 lock.release()
             except RedisError:
                 telemetry.count("lock_expiry")
+        if result.fallback_attempted:
+            result.fallback_skip_reason = None
+        elif not result.success:
+            if result.error_category == "deadline":
+                result.fallback_skip_reason = "insufficient_deadline"
+            elif result.error_category in {"unsupported_schema", "schema_required"}:
+                result.fallback_skip_reason = "schema_incompatible"
+            elif not result.fallback_skip_reason:
+                result.fallback_skip_reason = result.error_category or "dispatch_aborted"
         result.latency_ms = round((monotonic() - started)*1000)
         telemetry.label("finish_reason", result.finish_reason or "none")
         for field_name in ("input_tokens", "output_tokens", "thinking_tokens"):

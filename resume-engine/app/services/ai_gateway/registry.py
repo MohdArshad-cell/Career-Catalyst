@@ -142,6 +142,9 @@ def configure(env):
         raise ValueError("paid models unavailable")
     primary = env.get("AI_PRIMARY_MODEL", env.get("TAILOR_MODEL", PRIMARY)).strip()
     names = [primary] + [x.strip() for x in env.get("AI_FALLBACK_MODELS", "").split(",") if x.strip()]
+    if any(name not in SUPPORTED for name in names):
+        logger.warning("ai_config unsupported_model")
+        raise ValueError("unsupported model")
     options = data("MODEL_CONFIG")
     if options.keys() - set(names):
         raise ValueError("unconfigured model")
@@ -179,14 +182,29 @@ def configure(env):
 @lru_cache(maxsize=1)
 def settings():
     try:
-        return configure(os.environ)
+        cfg = configure(os.environ)
     except (TypeError, ValueError, AttributeError, KeyError, OverflowError, RecursionError):
         # Validation exceptions can contain input values. Local features stay available.
         logger.error("ai_config invalid remote_generation_disabled")
-        return None
+        cfg = None
+    log_startup(cfg)
+    return cfg
 
 
-def routes(cfg, service, structured, size, output, hint=None):
+def excluded_by(model, policy, service, structured, size, output):
+    if not model.enabled:
+        return "model_unavailable"
+    if (policy.allowed_models and model.model_id not in policy.allowed_models or
+            model.allowed_services and service not in model.allowed_services):
+        return "service_restricted"
+    if not model.text or (structured and not model.structured) or policy.streaming:
+        return "schema_incompatible"
+    if size > model.max_input or output > model.max_output:
+        return "input_limit" if size > model.max_input else "output_limit"
+    return None
+
+
+def routes(cfg, service, structured, size, output, hint=None, *, excluded=None):
     policy = cfg.policies[service]
 
     def rank(model):
@@ -194,12 +212,57 @@ def routes(cfg, service, structured, size, output, hint=None):
             return (0, policy.preferred.index(model.model_id))
         return (1, model.priority)
 
-    return sorted((m for m in cfg.models if m.enabled and m.text and
-                   (not policy.allowed_models or m.model_id in policy.allowed_models) and
-                   (not structured or m.structured) and not policy.streaming and
-                   (not m.allowed_services or service in m.allowed_services) and
-                   size <= m.max_input and output <= m.max_output),
-                  key=lambda m: (m.model_id != hint, rank(m)))
+    eligible = []
+    for model in cfg.models:
+        reason = excluded_by(model, policy, service, structured, size, output)
+        if not reason:
+            eligible.append(model)
+        elif excluded is not None:
+            excluded[model.model_id] = reason
+    return sorted(eligible, key=lambda m: (m.model_id != hint, rank(m)))
+
+
+def fallback_block(cfg, policy, eligible, excluded):
+    """Static routing restrictions only. Redis decides capacity immediately before sending."""
+    if not cfg.fallback or not policy.fallback:
+        return "fallback_disabled"
+    if min(cfg.attempts, policy.attempts) < 2:
+        return "attempt_limit_reached"
+    if len(cfg.models) == 1:
+        return "no_backup_configured"
+    if len(eligible) < 2:
+        return next(iter(excluded.values()), "model_unavailable")
+    return None
+
+
+def log_startup(cfg):
+    if cfg is None:
+        logger.warning('{"event":"ai_gateway_initialized","enabled":false,"reason":"invalid_configuration"}')
+        return
+    mapped = all(k.project != "shared" for k in cfg.keys)
+    summary = dict(event="ai_gateway_initialized", enabled=cfg.enabled,
+                   primary_model=cfg.models[0].model_id,
+                   fallback_models=[m.model_id for m in cfg.models[1:]],
+                   fallback_enabled=cfg.fallback, max_attempts=cfg.attempts,
+                   configured_credentials=len(cfg.keys), project_mapping_valid=mapped,
+                   quota_scopes=len({k.project for k in cfg.keys}), health_tracking=cfg.health,
+                   overall_timeout_seconds=cfg.deadline, telemetry=cfg.telemetry)
+    logger.info(json.dumps(summary, separators=(",", ":")))
+    if not cfg.enabled:
+        logger.warning("ai_config remote_generation_disabled")
+    if len(cfg.models) == 1:
+        logger.warning("ai_config no_backup_configured only_one_model")
+    blocked = {}
+    for service, policy in cfg.policies.items():
+        excluded = {}
+        models = routes(cfg, service, policy.structured, 0, policy.output, excluded=excluded)
+        reason = fallback_block(cfg, policy, models, excluded)
+        if not models:
+            reason = "no_eligible_model"
+        if reason:
+            blocked.setdefault(reason, []).append(service)
+    for reason, services in blocked.items():
+        logger.warning("ai_config no_secondary_route reason=%s services=%s", reason, ",".join(services))
 
 
 def configured_models(service):
