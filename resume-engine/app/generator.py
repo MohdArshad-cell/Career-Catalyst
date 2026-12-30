@@ -208,7 +208,7 @@ class ResumeGenerator:
         plain = environment.filters["escape_tex"]
         url_target = environment.filters["safe_url"]
         template = environment.get_template(f"{template_name}/{template_name}.tex")
-        source = template.render(resume_data=data, emphasis=emphasis)
+        source = telemetry.timed("template", template.render, resume_data=data, emphasis=emphasis)
         contact = data.get("personal_info") or {}
         values = []
         links = data.get("extra_links", [])
@@ -250,7 +250,7 @@ class ResumeGenerator:
         )
 
     def compile_preview(self, source, prewarm=False, *, single_pass=False):
-        if not PREVIEW_COMPILERS.acquire(timeout=2):
+        if not telemetry.timed("compiler_wait", PREVIEW_COMPILERS.acquire, timeout=2):
             raise PreviewError("compiler_busy")
         try:
             return self._compile_preview(source, prewarm, single_pass)

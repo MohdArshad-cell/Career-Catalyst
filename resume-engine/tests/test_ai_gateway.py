@@ -679,6 +679,57 @@ class Endpoints(Transport):
         self.main.app.dependency_overrides[self.main.verify_user_and_tokens] = lambda: {
             "user_id": "verified", "current_tokens": 12}
 
+    def test_complex_tailor_download_primary_and_fallback(self):
+        from test_tailor_backend import COMPLEX_JOB, COMPLEX_RESUME, COMPLEX_MIXED, PAIRS, COMPLEX_SUMMARY
+        from test_tailor_stability import workflow
+        from app.services.tailor import service
+
+        self.main.app.dependency_overrides[self.main.verify_user_only] = lambda: {"user_id": "owner"}
+        upload = self.api.post("/api/tailor/import", files={"file": ("example.txt", COMPLEX_RESUME.encode(), "text/plain")})
+        self.assertEqual(upload.status_code, 200)
+        for fallback in (False, True):
+            self.db.flushdb()
+            self.sent.clear()
+            self.queue = ([error(503)] if fallback else []) + [reply(json.dumps(COMPLEX_MIXED))]
+            with (workflow() as case,
+                  patch.object(gateway, "ProviderBudget", quota.ProviderBudget),
+                  patch.object(service, "get_redis_client", return_value=self.db),
+                  patch.object(gemini, "client", return_value=self.sdk),
+                  patch.object(gateway, "settings", return_value=self.cfg),
+                  patch.object(self.main, "supabase", case.db)):
+                payload = dict(resume_text=upload.json()["source"], job_description=COMPLEX_JOB,
+                               processing_consent=True, template_name="classic")
+                with self.assertLogs("uvicorn.error", level="INFO") as logs:
+                    response = self.api.post("/api/ai/tailor", json=payload)
+                self.assertEqual(response.status_code, 200, response.json().get("detail"))
+                result = response.json()
+                event = next(json.loads(row.getMessage().split(" ", 1)[1]) for row in logs.records
+                             if row.getMessage().startswith("tailor_metrics "))
+                self.assertEqual((event["complete_edits"], event["phrase_edits"]), (5, 1))
+                self.assertEqual((event["accepted_edits"], event["rejected_edits"], event["recovered_edits"]),
+                                 (5, 1, 1), event)
+                self.assertEqual(event["fallback_used"], fallback)
+                self.assertNotIn("Example Labs", str(logs.output))
+                self.assertEqual(len(self.sent), 1 + int(fallback))
+                wire = json.loads(self.sent[-1].content)
+                schema = wire["generationConfig"]["responseJsonSchema"]
+                self.assertEqual(set(schema["properties"]["edits"]["items"]["properties"]), {"id", "text"})
+                self.assertNotIn("anchor", str(wire))
+                self.assertEqual(result["charged_credits"], 3)
+                self.assertTrue(result["summary_accepted"])
+                pdf = case.read_pdf(result)
+                for _, rewritten in PAIRS:
+                    self.assertIn(rewritten, pdf)
+                self.assertIn(COMPLEX_SUMMARY, pdf)
+                self.assertLess(pdf.index("Instrumented"), pdf.index("Assisted with testing"))
+                self.assertIn("Built REST APIs, reducing latency by 15%.", pdf)
+                self.assertIn("Assisted with testing Java services.", pdf)
+                self.assertNotIn("AWS", pdf)
+                self.assertNotIn("70%", pdf)
+                self.assertLess(pdf.index("StreamFlow"), pdf.index("Career Catalyst"))
+                self.assertLess(pdf.index("FlashTix"), pdf.index("Career Catalyst"))
+                self.assertEqual(case.actions, ["hold", "dispatch", "verified_ready"])
+
     def test_legacy_tools_preserve_auth_and_prices(self):
         def example(node):
             kind = node["type"]

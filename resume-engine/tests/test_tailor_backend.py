@@ -136,6 +136,101 @@ class BackendResume(TestCase):
                 self.assertNotIn("Java 21", content)
             self.assertEqual(case.provider.call_count, 1)
             prompt = json.loads(case.provider.call_args.kwargs["contents"])
-            self.assertNotIn("Privacy policy", prompt["job"])
+            self.assertNotIn("Privacy policy", str(prompt["job"]))
             self.assertNotIn("candidate@example.org", str(prompt))
             self.assertEqual(case.actions.count("verified_ready"), 1)
+
+
+PAIRS = [
+    ("Engineered a high-throughput booking engine sustaining 5,000+ TPS under peak concurrent load, "
+     "utilizing Redis Distributed Locks and atomic Lua scripts to prevent inventory oversubscription.",
+     "Built a high-throughput booking engine that sustained 5,000+ TPS at peak concurrency. "
+     "Used Redis distributed locks and atomic Lua scripts to prevent overselling tickets."),
+    ("Engineered distributed job allocation queues and rate-limiting workflows, optimizing LLM token "
+     "consumption and cutting document turnaround latency by 40%.",
+     "Reduced document turnaround latency 40% by building distributed job assignment queues "
+     "and rate-limiting workflows, optimizing LLM token consumption."),
+    ("Instrumented distributed metrics pipeline via Micrometer, Prometheus, and Grafana, monitoring "
+     "lock contention times, p99 latency spikes, and system health in real time.",
+     "Instrumented a distributed metrics pipeline using Grafana, Micrometer and Prometheus. "
+     "Monitored system health, p99 latency spikes and lock contention times in real time."),
+    ("Implemented a Write-Through Caching layer in Redis, serving real-time notification feeds "
+     "at <5ms latency and mitigating 80% of repetitive read loads from MongoDB.",
+     "Built a write-through caching layer in Redis. Served real-time notification feeds at "
+     "under 5 ms latency and mitigated 80% of repetitive read loads from MongoDB."),
+]
+COMPLEX_SUMMARY = ("Backend Developer with hands-on experience in Java, Spring Boot, PostgreSQL and Redis. "
+           "Cut document turnaround latency by 40%. Monitored system health, p99 latency spikes "
+           "and lock contention times in real time. Implemented a write-through caching layer in Redis.")
+COMPLEX_JOB = """Java Backend Developer
+Required: Java, Spring Boot, Redis, REST APIs, PostgreSQL.
+Responsibilities: Build distributed booking services and monitor p99 latency.
+Preferred: Kafka and AWS."""
+COMPLEX_RESUME = f"""Example Candidate
+candidate@example.org | https://github.com/example
+Summary
+Backend Developer.
+Skills
+Languages: Python, Java
+Frameworks: Spring Boot
+Data: PostgreSQL, Redis, Apache Kafka
+Experience
+Backend Developer | Example Labs | Jan 2024 - Dec 2025
+- {PAIRS[2][0]}
+- Assisted with testing Java services.
+Projects
+Career Catalyst | Python
+- {PAIRS[1][0]}
+FlashTix Ticket Booking | Java, Spring Boot, Redis, PostgreSQL
+- {PAIRS[0][0]}
+StreamFlow | Java, Apache Kafka, Redis
+- {PAIRS[3][0]}
+- Responsible for building REST APIs, reducing latency by 15%.
+Education
+Bachelor of Technology | Example College, Bengaluru, India | 2025"""
+COMPLEX_MIXED = {"summary": COMPLEX_SUMMARY + " Certified AWS architect.",
+         "edits": [{"id": i, "text": PAIRS[j][1]} for i, j in [(0, 2), (2, 1), (3, 0), (4, 3)]] + [
+             {"id": 1, "text": "Led testing of Java 17 services."},
+             {"id": 5, "anchor": "Responsible for building REST APIs, reducing latency by 15%",
+              "text": "Built REST APIs, reducing latency by 70%"}]}
+
+class ComplexClaims(TestCase):
+    def test_professional_rewrites_and_attribution(self):
+        from app.services.tailor.validation import protect_bullet
+        for i, (source, text) in enumerate(PAIRS):
+            with self.subTest(bullet=i):
+                proof = protect_bullet(source, "FlashTix Ticket Booking" if i == 0 else "")
+                self.assertIsNone(edit_reason(source, text, protected=proof))
+                self.assertGreater(improvement(source, text, {}), 0)
+        self.assertIsNone(edit_reason(PAIRS[2][0],
+            "Using Grafana, Micrometer and Prometheus, instrumented a distributed metrics pipeline. "
+            "Monitored system health, lock contention times and p99 latency spikes in real time."))
+        # The JD or another project cannot identify the inventory as tickets.
+        self.assertIsNotNone(edit_reason(*PAIRS[0]))
+        for i, old, new in [(0, "5,000+", "10,000+"), (0, "Redis", "AWS ElastiCache"),
+                            (1, "40%", "70%"), (1, "Reduced", "Increased"), (3, "under 5 ms", "5 ms"),
+                            (3, "80%", "40%"), (2, "Grafana", "AWS")]:
+            original, rewritten = PAIRS[i]
+            with self.subTest(change=new):
+                proof = protect_bullet(original, "Ticket Booking")
+                self.assertIn(old, rewritten)
+                self.assertIsNotNone(edit_reason(original, rewritten.replace(old, new), protected=proof))
+
+    def test_legacy_phrase_can_recover_protected_suffix(self):
+        original = "Responsible for building Java services using Redis, sustaining 5,000+ TPS."
+        data = generation.prepare(import_text("Projects\nEngine | Java\n- " + original), COMPLEX_JOB)
+        proposal = generation.parse_proposal(json.dumps({"summary": "", "edits": [
+            {"id": 0, "anchor": original, "text": "Built Java services using AWS, sustaining 5,000+ TPS."}]}))
+        with telemetry.baseline("tailor") as stats:
+            result = generation.apply_proposal(*data, proposal)
+        self.assertEqual(stats.values["recovered_edits"], 1)
+        self.assertEqual(result["resume"]["projects"][0]["descriptionPoints"],
+                         ["Built Java services using Redis, sustaining 5,000+ TPS."])
+
+    def test_summary_supported_independently(self):
+        data = generation.prepare(import_text(COMPLEX_RESUME), COMPLEX_JOB)
+        result = generation.apply_proposal(*data, generation.Proposal(
+            summary=COMPLEX_SUMMARY, edits=[generation.Edit(id=1, text="Led a team of Java experts.")]))
+        self.assertEqual(result["accepted_edits"], 0)
+        self.assertEqual(result["resume"]["summary"], COMPLEX_SUMMARY)
+        self.assertFalse(safe_summary(generation.resume_evidence(data[2]), "Senior Backend Developer with 8 years of experience."))

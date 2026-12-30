@@ -289,7 +289,10 @@ export default function AiTailorPage() {
                     {!edited && !result.fallback && (result.mode === 'ai_verified' || result.mode === 'verified_partial') &&
                         <p role="status">{result.cached ? 'Saved result · ' : ''}{result.mode === 'verified_partial' ? 'Partial AI tailoring' : 'Verified AI tailoring'} · {result.accepted_edits || 0} bullet rewrites
                             {result.summary_accepted ? ' · Summary updated' : ''} · {result.charged_credits} credits used</p>}
-                    {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
+                    {result.warnings?.map((message, index) =>
+                        <p className="tailor-warning" key={message} role={result.fallback && index === 0 ? 'status' : undefined}>
+                            {message}
+                        </p>)}
                     {result.fallback && <div className="tailor-editor-actions">
                         <button className="btn-outline" disabled={now < retryTime}
                             onClick={() => generate(template, layout, true)}><Sparkles size={16}/> Retry AI tailoring</button>

@@ -12,6 +12,7 @@ from app.config import TAILOR_REMOTE_ALLOWED, TAILOR_ATOMIC_CREDITS_ENABLED
 from app.generator import ResumeGenerator, PreviewError
 from app.services.shared import get_redis_client
 from . import telemetry
+from .telemetry import timed
 from .docx_export import render_docx
 from .emphasis import Emphasis
 from .export_checks import check_pdf
@@ -62,7 +63,7 @@ def render(document, request):
         notes.append("Missing URLs for " + ", ".join(missing) +
                      ". Upload the original PDF or paste the full links in your contact details.")
     if request.export_format == "docx":
-        return {"docx_base64": base64.b64encode(render_docx(content, emphasis=emphasis)).decode(), "warnings": notes}
+        return {"docx_base64": base64.b64encode(timed("docx", render_docx, content, emphasis=emphasis)).decode(), "warnings": notes}
     generator = ResumeGenerator()
     limit = PAGE_LIMIT.get(request.layout_mode)
     if request.layout_mode == "preserve":
@@ -74,12 +75,12 @@ def render(document, request):
         if len(rows) <= 52 and sum(len(v) for v in rows) <= 1850:
             content = dict(content, tailor_roomy=True)
     try:
-        source, pdf = generator.render_preview(request.template_name, content, emphasis=emphasis)
-        pages, _, issues = telemetry.timed("verify_pdf", check_pdf, pdf, content)
+        source, pdf = timed("preview", generator.render_preview, request.template_name, content, emphasis=emphasis)
+        pages, _, issues = timed("verify_pdf", check_pdf, pdf, content)
         if limit and pages > limit and (pages == limit + 1 or issues):
             try:
                 compact, smaller = generator.compile_preview(generator.compact_source(source), single_pass=True)
-                count, _, problems = telemetry.timed("verify_pdf", check_pdf, smaller, content)
+                count, _, problems = timed("verify_pdf", check_pdf, smaller, content)
                 if count < pages and not problems:
                     source, pdf, pages, issues = compact, smaller, count, problems
             except PreviewError:
@@ -100,22 +101,22 @@ def render(document, request):
 
 
 def rpc(database, name, **params):
-    return database.rpc(name, params).execute().data
+    return timed("db", database.rpc(name, params).execute).data
 
 
 def new_document(database, owner, job, prepared, redis):
     try:
         resume, sources, data = prepared
-        if transition(database, owner, job, "hold") != "held":
+        if timed("db", transition, database, owner, job, "hold") != "held":
             raise HTTPException(402, "You need 3 available credits to tailor a resume.")
 
         def dispatch():
-            return transition(database, owner, job, "dispatch") == "dispatched"
+            return timed("db", transition, database, owner, job, "dispatch") == "dispatched"
 
-        proposal = generate(data, redis, owner, dispatch)
+        proposal = timed("gateway", generate, data, redis, owner, dispatch)
         telemetry.label("ai_outcome", "proposal_received")
         try:
-            approved = apply_proposal(resume, sources, data, proposal)
+            approved = timed("validate", apply_proposal, resume, sources, data, proposal)
         except NoImprovement as error:
             if not error.document:
                 raise
@@ -123,18 +124,18 @@ def new_document(database, owner, job, prepared, redis):
             telemetry.count("partial_recovery")
             approved = dict(error.document, mode="verified_partial")
             approved["warnings"] = ["Partial AI tailoring. Verified improvements kept at no charge."]
-            if not save_partial(database, owner, job, approved):
+            if not timed("db", save_partial, database, owner, job, approved):
                 raise HTTPException(503, "Could not save your partial result. No credits were charged.")
             return approved
     except Exception as error:
         reason = "quota" if getattr(error, "status_code", None) == 429 else "provider"
         if isinstance(error, NoImprovement) or getattr(error, "status_code", None) == 422:
             reason = "validation"
-        transition(database, owner, job, "fail", {"reason": reason})
+        timed("db", transition, database, owner, job, "fail", {"reason": reason})
         raise
     if not rpc(database, "checkpoint_tailor_edits", p_owner=owner, p_job=job["job_id"],
                p_lease=job["lease_token"], p_edits=[approved]):
-        transition(database, owner, job, "fail", {"reason": "provider"})
+        timed("db", transition, database, owner, job, "fail", {"reason": "provider"})
         raise HTTPException(503, "Could not save the verified changes. Please check your connection.")
     return approved
 
@@ -147,7 +148,7 @@ def free_export(profile, request, owner, job_id, export_key, fallback, retry_at,
     hit = cached_download(key)
     if hit:
         return hit
-    document = local_match(profile, request.job_description, prepared=prepared)
+    document = timed("local_match", local_match, profile, request.job_description, prepared=prepared)
     messages = {
         "daily": "Daily AI request limit reached.",
         "rate_limit": "Gemini is temporarily rate limited.",
@@ -160,10 +161,8 @@ def free_export(profile, request, owner, job_id, export_key, fallback, retry_at,
     note = messages.get(fallback, "No verified AI improvement was available.")
     if document["mode"] == "original":
         note += " Original wording retained."
-    elif document["clarified"]:
-        note += " Locally optimized. Clarified wording using the original resume."
     else:
-        note += " Locally optimized. Prioritized relevant evidence from the resume."
+        note += " Locally optimized."
     if fallback == "daily":
         telemetry.count("daily_limit_fallback")
     elif fallback in {"outage", "rejected"}:
@@ -194,9 +193,9 @@ def remember_fallback(redis, key, job_id, error):
     # Retain the render handle separately. Retrying AI does not change the
     # previous PDF or trigger AI when that preview is exported from another tab.
     try:
-        redis.set(f"{key}:{job_id}", marker, ex=max(1200, delay + 120))
+        timed("redis", redis.set, f"{key}:{job_id}", marker, ex=max(1200, delay + 120))
         if reason != "daily":
-            redis.set(key, marker, ex=max(delay, 180 if isinstance(error, NoImprovement) else 1))
+            timed("redis", redis.set, key, marker, ex=max(delay, 180 if isinstance(error, NoImprovement) else 1))
     except RedisError:
         telemetry.count("original_cache_failed")
     return reason, retry_at
@@ -205,8 +204,8 @@ def remember_fallback(redis, key, job_id, error):
 def _run(request, database, owner, idempotency_key=None):
     if request.local_only:
         # Older clients explicitly prohibit remote processing.
-        profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
-                   if request.resume_id else import_text(request.resume_text))
+        profile = (timed("profile", get_profile, database, owner, str(request.resume_id), request.profile_version)
+                   if request.resume_id else timed("import", import_text, request.resume_text))
         if profile["warnings"]:
             raise HTTPException(422, "Check the source text before local export.")
         return {**render(profile, request), "mode": "local", "charged_credits": 0}
@@ -216,17 +215,17 @@ def _run(request, database, owner, idempotency_key=None):
     replay = request.job_id or request.review_only or request.export_format == "docx"
     if not replay and not (TAILOR_REMOTE_ALLOWED and TAILOR_ATOMIC_CREDITS_ENABLED):
         raise HTTPException(503, "AI tailoring is disabled. Please contact the site administrator.")
-    profile = (get_profile(database, owner, str(request.resume_id), request.profile_version)
-               if request.resume_id else import_text(request.resume_text))
+    profile = (timed("profile", get_profile, database, owner, str(request.resume_id), request.profile_version)
+               if request.resume_id else timed("import", import_text, request.resume_text))
     content_key, export_key = job_keys(owner, request, digest(profile["source"]),
                                         profile.get("revision"), CACHE_FAMILY, PROMPT_VERSION, "6")
-    redis = get_redis_client()
+    redis = timed("redis", get_redis_client)
     if redis is None:
         raise HTTPException(503, "Tailoring is temporarily unavailable. Please try again later.")
     original_key = f"tailor:local:{content_key}"
     reference = request.job_id or request.regenerate_from
     try:
-        marker = redis.get(f"{original_key}:{reference}" if reference else original_key)
+        marker = timed("redis", redis.get, f"{original_key}:{reference}" if reference else original_key)
         if isinstance(marker, bytes):
             marker = marker.decode("ascii")
         if marker:
@@ -238,7 +237,7 @@ def _run(request, database, owner, idempotency_key=None):
                 raise HTTPException(429, "Please wait for the AI retry window.",
                                     headers={"Retry-After": str(max(1, int(reset)-int(time())))})
             # A stale retry link cannot bypass a newer preview's cooldown.
-            current = redis.get(original_key)
+            current = timed("redis", redis.get, original_key)
             if current and current not in (marker, marker.encode()):
                 raise HTTPException(409, "A more recent result is available. Reopen the original inputs.")
         elif request.regenerate_from:
@@ -251,7 +250,7 @@ def _run(request, database, owner, idempotency_key=None):
             raise HTTPException(409, "This preview is unavailable. Check the original resume and job.")
     else:
         payload = request.model_dump(mode="json")
-        job = claim(database, owner, content_key, idempotency_key or str(uuid4()), payload)
+        job = timed("db", claim, database, owner, content_key, idempotency_key or str(uuid4()), payload)
     if not job or job["status"] in {"failed", "conflict"}:
         raise HTTPException(409, "This request could not be completed. Start a new request.")
     job_id = job["job_id"]
@@ -267,16 +266,16 @@ def _run(request, database, owner, idempotency_key=None):
                     raise HTTPException(409, "The preview expired or is still processing. Check your request.")
             return hit
     lock = redis.lock(f"tailor:render:{job_id}", timeout=110)
-    if not lock.acquire(blocking=False):
+    if not timed("redis", lock.acquire, blocking=False):
         raise HTTPException(409, "Your resume is already being prepared. Please wait.")
     try:
         fresh = job["status"] == "claimed" and not replay
         charge = fresh
         if fresh:
             try:
-                prepared = telemetry.timed("prepare", prepare, profile, request.job_description)
+                prepared = timed("prepare", prepare, profile, request.job_description)
             except Exception:
-                transition(database, owner, job, "fail", {"reason": "no_edits"})
+                timed("db", transition, database, owner, job, "fail", {"reason": "no_edits"})
                 raise
             try:
                 approved = new_document(database, owner, job, prepared, redis)
@@ -288,7 +287,7 @@ def _run(request, database, owner, idempotency_key=None):
                 return free_export(profile, request, owner, preview_id, export_key, reason, reset, prepared)
             if request.regenerate_from:
                 try:
-                    redis.delete(original_key)
+                    timed("redis", redis.delete, original_key)
                 except RedisError:
                     telemetry.count("original_cache_failed")
         else:
@@ -333,7 +332,7 @@ def _run(request, database, owner, idempotency_key=None):
             if charge:
                 recovery = dict(approved, mode="verified_partial",
                                 warnings=["Recovered verified changes after export failed. No credits charged."])
-                if not save_partial(database, owner, job, recovery, checkpointed=True):
+                if not timed("db", save_partial, database, owner, job, recovery, checkpointed=True):
                     telemetry.count("release_failed")
             raise
         result = {**rendered, "accepted_edits": approved.get("accepted_edits", 0),
@@ -341,14 +340,14 @@ def _run(request, database, owner, idempotency_key=None):
                   "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision")}
         if charge:
             verified = {**result, "export_key": export_key, "verified_edits": [approved]}
-            if transition(database, owner, job, "verified_ready", verified) != "ready":
+            if timed("db", transition, database, owner, job, "verified_ready", verified) != "ready":
                 raise HTTPException(503, "Could not finalize the export. Please retry the same request.")
             telemetry.count("credit_delta", -3)
         cached_download(cache_key, result)
         return {**result, "charged_credits": 3 if charge else 0, "cached": not fresh}
     finally:
         try:
-            lock.release()
+            timed("redis", lock.release)
         except RedisError:
             telemetry.count("lock_expiry")
 

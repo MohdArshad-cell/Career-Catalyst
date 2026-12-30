@@ -450,7 +450,8 @@ async def import_tailor_resume(file: UploadFile = File(...), user_auth: dict = D
 
 
 @app.post("/api/ai/tailor")
-def tailor(payload: dict = Body(...), user_auth: dict = Depends(verify_user_only),
+def tailor(background_tasks: BackgroundTasks, payload: dict = Body(...),
+           user_auth: dict = Depends(verify_user_only),
            idempotency_key: Optional[str] = Header(None, max_length=200)):
     try:
         request = TailorRequest.model_validate(payload)
@@ -477,8 +478,10 @@ def tailor(payload: dict = Body(...), user_auth: dict = Depends(verify_user_only
                        type(error).__name__, tokens_deducted=0)
         raise HTTPException(503, "Tailoring is temporarily unavailable. Retry with the same resume and job.") from None
     if result.get("charged_credits"):
-        log_generation(owner, "ai_tailor", "success", int((time.monotonic()-start)*1000),
-                       tokens_deducted=result["charged_credits"])
+        # The verified result and debit are already committed. Only the
+        # best-effort analytics insert can run after the response is sent.
+        background_tasks.add_task(log_generation, owner, "ai_tailor", "success",
+                                  int((time.monotonic()-start)*1000), tokens_deducted=result["charged_credits"])
     return result
 
 

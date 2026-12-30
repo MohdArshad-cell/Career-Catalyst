@@ -73,7 +73,7 @@ SPECIALIZED = re.compile(r"(?<![\w+#])(?:[A-Z]{2,}[a-z]*|[A-Za-z]+[A-Z]\w*|[A-Za
 TOOLS = re.compile(r"\b(?:python|java|golang|rust|react|kubernetes|docker|terraform|angular|kotlin|swift|"
                    r"tableau|excel|salesforce|sap|oracle|postgresql|mysql|spring boot|redis|figma|linux|azure|"
                    r"spark|django|flask|jenkins|kafka|git|pandas|pytorch|snowflake|databricks|revit|autocad|"
-                   r"micrometer|groq|gemini|aws|gcp|mongodb|sqlite|nodejs|typescript|javascript|"
+                   r"micrometer|prometheus|grafana|lua|groq|gemini|aws|gcp|mongodb|sqlite|nodejs|typescript|javascript|"
                    r"fastapi|supabase|graphql|elasticsearch|flutter|php|scala|ruby|sql|html|css)\b", re.I)
 
 # A related technology alone cannot substantiate a new responsibility or outcome.
@@ -175,8 +175,8 @@ def terms(text):
             if word not in GRAMMAR]
 
 
-def metric_reason(source, text, summary=False):
-    original, proposed = Counter(metrics(source)), Counter(metrics(text))
+def metric_reason(source, text, summary=False, *, amounts=None):
+    original, proposed = Counter(metrics(source) if amounts is None else amounts), Counter(metrics(text))
     if proposed - original:
         return "changed_numbers"
     if not summary and original - proposed:
@@ -331,7 +331,19 @@ def source_abbreviations(source, text):
 
 def parallel_objects(clause):
     """Associate each coordinated noun phrase with its own modifiers and tool."""
-    parts = re.split(r"\s+(?:and|or)\s+|,\s+", clause, flags=re.I)
+    # A list introduced by "using" is an instrument of this predicate.
+    # Keep the object separate from the first tool so list order is immaterial.
+    instruments = re.fullmatch(r"(.+?)\s+(?:using|via|with)\s+(.+?)\.?", clause, re.I)
+    if instruments:
+        names = re.split(r",\s*(?:and\s+)?|\s+and\s+", instruments[2], flags=re.I)
+        if len(names) > 1 and all(TOOLS.fullmatch(name) for name in names):
+            return frozenset({("object", *professional_terms(instruments[1])[1:]),
+                              *(("tool", name.casefold()) for name in names)})
+    # A shared temporal qualifier belongs to the monitoring action, not
+    # whichever signal happened to be last in a list.
+    if re.match(r"monitor(?:ed|ing)\b", clause, re.I):
+        clause = re.sub(r"\s+in real time\.?$", "", clause, flags=re.I)
+    parts = re.split(r"\s+(?:and|or)\s+|,\s*(?:and\s+)?", clause, flags=re.I)
     if len(parts) < 2:
         return frozenset()
     groups = []
@@ -362,18 +374,29 @@ def facts(value):
     value = " ".join(value.split())
     # Extract task identity separately from the sentence opening. An introductory
     # instrument or purpose clause is presentation, not a new responsibility.
-    front = re.match(r"^(?:using|with|via)\s+([^,]+),\s*(.+)$", value, re.I)
+    # A fronted instrument list belongs to the first action, never its result.
+    front = re.match(r"^(?:using|with|via)\s+(.+?),\s*((?:built|wrote|\w+ed)\b.+)$", value, re.I)
     if front:
-        value = front[2] + " using " + front[1]
-    # Invert only one explicit cause/result pair. Preserve the attachment,
+        boundary = PREDICATE.search(front[2])
+        end = boundary.start() if boundary else len(front[2].rstrip("."))
+        value = front[2][:end] + " using " + front[1] + front[2][end:]
+    # Invert an explicit cause/result pair. Preserve the attachment,
     # and never move an outcome between multiple actions or collaborators.
-    inverse = re.fullmatch(r"(reduced|cut|lowered|increased|boosted|improved) ([^,;]+?) by "
+    inverse = re.fullmatch(r"(reduced|cut|lowered|increased|boosted|improved) ([^,;]+?) (?:by|through) "
                            r"((?:implementing|building|developing|integrating|optimizing|"
                            r"automating|configuring|creating) .+)", value, re.I)
-    if inverse and len(PREDICATE.findall(value)) == 1:
+    if inverse:
+        # One cause may have a second explicit result. Keep it attached to
+        # that cause. Never invert across independent actions or team scopes.
+        cause = inverse[3].rstrip(".")
+        sibling = re.fullmatch(r"(.+?), ((?:optimizing|improving|reducing|increasing) [^,;]+)", cause, re.I)
+        if PREDICATE.search(cause) and (not sibling or len(PREDICATE.findall(cause)) != 1):
+            inverse = None
+    if inverse:
         verb = {"reduced": "reducing", "cut": "cutting", "lowered": "reducing",
                 "increased": "increasing", "boosted": "increasing", "improved": "improving"}[inverse[1].lower()]
-        value = f"{inverse[3].rstrip('.')}, {verb} {inverse[2]}"
+        connector = " and " if sibling else ", "
+        value = f"{cause}{connector}{verb} {inverse[2]}"
     clauses = PREDICATE.split(value)
     separators = ["", *(m[0].strip().lower() for m in PREDICATE.finditer(value))]
     result = []
@@ -403,9 +426,9 @@ def amounts_by_object(clause):
     return {(frozenset(professional_terms(METRIC.sub(" ", part))), metrics(part)) for part in groups}
 
 
-def relationship_reason(source, text, *, summary=False):
+def relationship_reason(source, text, *, summary=False, claims=None):
     """Match a proposed action to one source action, never to pooled resume evidence."""
-    originals, candidates = facts(source), facts(text)
+    originals, candidates = (facts(source) if claims is None else claims), facts(text)
     remaining = list(enumerate(originals))
     for pos, new in enumerate(candidates):
         wanted = new.anchors - SUMMARY_WORDS if summary else new.anchors
@@ -452,21 +475,53 @@ def relationship_reason(source, text, *, summary=False):
     return "missing_evidence" if remaining and not summary else None
 
 
-def edit_reason(source, text):
+@dataclass(frozen=True)
+class BulletFacts:
+    """Local constraints for exactly one source ID. Never pool entries or consult the JD."""
+    source: str
+    claims: tuple[Claim, ...]
+    amounts: tuple
+    names: frozenset
+    ticket_inventory: bool
+
+
+def claim_language(value, ticket_inventory):
+    """Normalize constructions with a known object, not isolated synonyms."""
+    value = normalize_aliases(value)
+    value = re.sub(r"\bjob (?:assignment|allocation)(?= queues?\b)", "job allocation", value, flags=re.I)
+    value = re.sub(r"\b(?:at|under|during) peak (?:concurrent load|concurrency)\b",
+                   "at peak concurrency", value, flags=re.I)
+    if ticket_inventory:
+        value = re.sub(r"\bprevent(?:ing|ed)? (?:overselling tickets|ticket overselling)\b",
+                       lambda m: m[0].split()[0] + " inventory oversubscription", value, flags=re.I)
+    # Splitting off a method as "Used X to ..." preserves its instrument.
+    return re.sub(r"\. Used (?=[^.;]+ to \w+)", ", using ", value)
+
+
+def protect_bullet(source, context=""):
+    tickets = bool(re.search(r"\btickets?\b", context + " " + source, re.I)
+                   and re.search(r"\b(?:booking|tickets?)\b", source, re.I)
+                   and not re.search(r"\b(?:room|hotel|vehicle|seat|product) inventory\b", source, re.I))
+    value = claim_language(source, tickets)
+    return BulletFacts(value, tuple(facts(value)), metrics(value), frozenset(technical_names(value)), tickets)
+
+
+def edit_reason(source, text, *, protected=None):
     """Hard evidence checks only. Writing quality and pricing are downstream."""
-    source, text = normalize_aliases(source), normalize_aliases(text)
+    proof = protected or protect_bullet(source)
+    source, text = proof.source, claim_language(text, proof.ticket_inventory)
     if "(" in source:
         source, text = source_abbreviations(source, text)
-    reason = metric_reason(source, text) or claim_reason(source, text, bullet=True)
+        if source != proof.source:
+            proof = protect_bullet(source)
+    reason = metric_reason(source, text, amounts=proof.amounts) or claim_reason(source, text, bullet=True)
     if reason:
         return reason
     if (NEGATION.search(source) or NEGATION.search(text)) and terms(source) != terms(text):
         return "semantic_mismatch"
-    if not all(supported_skill(name, text) for name in technical_names(source)):
+    if not all(supported_skill(name, text) for name in proof.names):
         return "missing_technology"
-    if not text.strip():
-        return "semantic_mismatch"
-    return relationship_reason(source, text)
+    return relationship_reason(source, text, claims=proof.claims)
 
 
 def safe_edit(source, text):
@@ -498,7 +553,7 @@ def supported_overview(sentence, rows):
     Only match an actual identity and literal skills. Do not split a work claim,
     quantified outcome or duration into a collection of individually valid words.
     """
-    match = re.fullmatch(r"(.{2,80}?) with (?:skills|experience|a background) in (.+?)\.?", sentence, re.I)
+    match = re.fullmatch(r"(.{2,80}?) with (?:hands[- ]on )?(?:skills|experience|a background) (?:in|using|with) (.+?)\.?", sentence, re.I)
     if not match or not any(row.rstrip(".").casefold() == match[1].casefold() for row in rows):
         return False
     items = re.split(r",\s*(?:and\s+)?|\s+and\s+", match[2], flags=re.I)

@@ -100,6 +100,27 @@ Never paste API keys into a ticket, chat or diagnostic log. Leave the mapping un
 - `AI_SERVICE_POLICIES` maps existing service names to preferred and allowed_models arrays, output, timeout, attempts, fallback, structured or limits. For example, `{"ats_scanner":{"timeout":15,"output":4096,"preferred":["gemini-3.5-flash-lite"]}}`. Settings with invalid names or invalid limits disable remote generation and emit a configuration error without secrets.
 - To retire a model, remove its ID from the primary or fallback list and overrides together, or set its `enabled` flag to false with another configured model available. For a new model, review Google lifecycle, supported request parameters, pricing and project access, update the reviewed allowlist and capability ceilings in the registry, then add SDK wire tests and configuration. Business services need no provider changes.
 
+### Optional six-model Tailor configuration
+
+Keep the existing two-model production settings until access is verified. This is a syntax example for a hypothetical three-key deployment. The first two keys share project A, the third belongs to B. It assumes both Lite routes are authorized everywhere and all four additional routes have verified free access on A. Replace the labels with stable, actual project IDs, in the order of GOOGLE_API_KEYS. For twelve keys provide twelve entries, repeating IDs where applicable. Never infer the mapping from the key count. Leave AI_PROJECT_IDS blank and retain the two Lite routes when uncertain.
+
+```dotenv
+AI_PRIMARY_MODEL=gemini-3.5-flash-lite
+AI_FALLBACK_MODELS=gemini-3.1-flash-lite,gemini-helium,gemini-3.6-flash,gemini-3.8-flash,gemini-4-hydrogen
+AI_PROJECT_IDS=<project-a>,<project-a>,<project-b>
+AI_MODEL_CONFIG={"gemini-helium":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal","pool":"additional"},"gemini-3.6-flash":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal","pool":"additional"},"gemini-3.8-flash":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"low","pool":"additional"},"gemini-4-hydrogen":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"low","pool":"additional"}}
+AI_QUOTA_POOLS={"additional":{"rpm":1,"input_tpm":10000,"rpd":2}}
+AI_SERVICE_POLICIES={"resume_tailor":{"preferred":["gemini-3.5-flash-lite","gemini-3.1-flash-lite"],"attempts":2,"fallback":true,"structured":true}}
+AI_ALLOW_PAID_MODELS=false
+AI_MAX_ATTEMPTS=2
+```
+
+The illustrative pool caps all four additional routes together. These are sample local ceilings, not verified Google limits. Replace them with approved limits within available free quotas. Preserve all existing stricter limits and unrelated entries by merging each JSON object. Do not activate a route without checking its project and method. A quota or access skip does not consume a provider attempt. A parsed response that fails Tailor evidence checks never triggers another generation.
+
+### Tailor latency diagnostics
+
+Compare like-for-like warm uncached PDFs with the same template. The numeric fields in tailor_metrics are in milliseconds. import_ms or profile_ms measures parsing or owner-scoped Vault lookup. db_ms includes job claims, holds, dispatch, checkpoints and finalization. redis_ms covers Tailor locks and preview markers. gateway_ms includes gateway admission, provider_ms, parsing and the dispatch callback, so do not add those counters together. validate_ms covers proposal verification. preview_ms includes template_ms, compiler_wait_ms and compilation of the initial PDF. compile_ms includes any optional compact pass as well. verify_pdf_ms includes all PDF checks. Compare renders and cache before attributing a slowdown to the compiler. The best-effort success analytics insert follows the HTTP response. Billing and export verification remain synchronous.
+
 ## Redis, failures and diagnostics
 
 Reuse the existing `tailor:quota:` hash slot and project, minute, day and owner keys. Existing minute members remain readable. Unknown historical daily usage is counted conservatively. New minute members also encode output reservations. The day resets at Pacific midnight including DST. Redis is authoritative for the rolling minute. Do not clear counters. The old unmetered client left no reliable historical counts. If previous activity is unknown, wait for the daily reset or reduce caps to available headroom before rollout. Start new optional budget scopes at reset. Existing global caps remain in force.
