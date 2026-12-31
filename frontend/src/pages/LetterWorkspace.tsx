@@ -21,7 +21,8 @@ export interface Letter extends Files {
     focus: string;
     text: string;
     status: string;
-    mode?: 'verified' | 'partial' | 'local' | 'sample';
+    mode?: 'verified' | 'assisted' | 'needs_review' | 'partial' | 'local' | 'sample';
+    complete?: boolean;
     ticket: string;
     note: string;
     retry_at?: number;
@@ -50,6 +51,19 @@ export function WordDownload({file}: {file: string}) {
 
 function lines(text: string) {
     return text.split(/\r?\n/).map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
+}
+
+export function LetterSummary({letter}: {letter: Letter}) {
+    const sample = letter.status === 'sample';
+    const review = letter.mode === 'needs_review' || letter.mode === 'partial';
+    const note = letter.note || (letter.mode === 'verified' ? 'Written by AI and checked against your resume.' : '');
+    return <>
+        <div className="letter-summary">
+            <h2>{sample ? 'Sample Cover Letter' : 'Your Cover Letter'}</h2>
+            <span>{letter.cached && 'Reopened · '}{letter.charged_credits ? '1 credit used' : 'No credits charged'}</span>
+        </div>
+        {note && <p className={review ? 'letter-warning' : undefined}>{note}{retryWhen(letter.retry_at)}</p>}
+    </>;
 }
 
 export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDirty: (dirty: boolean) => void}) {
@@ -131,13 +145,7 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
     }
 
     return <section className="letter-work">
-        <div className="letter-summary">
-            <h2>{letter.status === 'sample' ? 'Sample letter' : letter.mode === 'local' ? 'Local draft' :
-                letter.mode === 'partial' || letter.status === 'partial' ? 'Partially recovered draft' :
-                letter.status === 'export_failed' ? 'Recovered draft' : 'Verified AI letter'}</h2>
-            <span>{letter.cached && 'Reopened · '}{letter.charged_credits ? '1 credit used' : 'No credits charged'}</span>
-        </div>
-        {letter.note && <p className="letter-warning">{letter.note}{retryWhen(letter.retry_at)}</p>}
+        <LetterSummary letter={letter}/>
         <div className="letter-grid">
             <section className="panel glass-panel">
                 <div className="letter-summary"><h3>Letter text</h3>

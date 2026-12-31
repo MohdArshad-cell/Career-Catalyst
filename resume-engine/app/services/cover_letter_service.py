@@ -12,8 +12,8 @@ from .review_evidence import job_lines, read_resume
 from .shared import load_prompt
 from .tailor import telemetry
 from .tailor.alignment import job_brief, job_weights, relevance
-from .tailor.validation import (NEGATION, UNSAFE, claim_reason, concepts, facts, metric_reason, metrics,
-                                normalize_aliases, relationship_reason, supported_skill, versions)
+from .tailor.validation import (CREDENTIAL, NEGATION, UNSAFE, claim_reason, concepts, facts, metric_reason,
+                                metrics, normalize_aliases, supported_skill, technical_names)
 
 
 class Sentence(BaseModel):
@@ -87,7 +87,11 @@ def local_sentence(row):
     if re.match(r"(?i)^I\b", line):
         return line + "."
     if re.match(r"^([A-Za-z]+ed|Built|Wrote|Led|Grew|Taught|Ran|Won|Drove|Cut|Made|Oversaw|Gave|Met|Took|Held|Brought)\b", line, re.I):
-        return "I " + line[0].lower() + line[1:] + "."
+        action = line[0].lower() + line[1:]
+        task, method, tool = action.partition(" using ")
+        if method and "," not in tool and len(tool.split()) <= 6:
+            return f"Using {tool}, I {task}."
+        return "I " + action + "."
     if row["kind"] == "bullet" and re.match(r"^(Build|Develop|Maintain|Manage|Review|Support|Prepare|Test|Design|Coordinate|Analyze)\b", line):
         return "I " + line[0].lower() + line[1:] + "."
     if row["kind"] == "bullet" and re.match(r"^[A-Za-z]+ing\s", line):
@@ -95,47 +99,63 @@ def local_sentence(row):
     return ""
 
 
-def canonical(text):
-    """Normalize narrative voice and action equivalents before comparing attached facts."""
+def letter_claims(text):
+    """Compare the underlying example without treating narrative transitions as evidence."""
     text = normalize_aliases(text.strip())
-    text = re.sub(r"^I (?:also |have |previously )?", "", text, flags=re.I)
-    text = re.sub(r"^(Using|With) ([^,]+), I (.+?)[.]?$", r"\3 using \2", text, flags=re.I)
-    text = re.sub(r"^(.+?) (?:was|were) (\w+) by me\b", r"\2 \1", text, flags=re.I)
-    text = re.sub(r"\b(?:fixed|resolved|corrected)(?= (?:\w+ ){0,2}(?:bugs?|defects?|issues?|errors?)\b)",
-                  "resolved", text, flags=re.I)
-    return re.sub(r"\b(?:wrote|created|developed|authored)(?= (?:\w+ ){0,3}(?:queries|query|reports?|scripts?|documentation)\b)",
-                  "wrote", text, flags=re.I)
+    text = re.sub(r"^(?:also|additionally|in addition|for example|for instance|in particular|moreover|"
+                  r"on that project|in this work|as part of that work),?\s+", "", text, flags=re.I)
+    text = re.sub(r"\bI (?:also |have |previously )?", "", text)
+    text = re.sub(r"\bby me\b", "", text, flags=re.I)
+    text = re.sub(r"\bto (?:support|enable|facilitate) ", "for ", text, flags=re.I)
+    text = re.sub(r"^for ([^,]+), (.+?)\.?$", r"\2 for \1", text, flags=re.I)
+    return facts(text)
 
 
-def rejection(text, source):
-    if UNSAFE.search(text) or len(text.split()) < 3 or re.search(r"[.!?]\s+", text):
+def letter_terms(text):
+    # Apply these equivalents after voice normalization, and only equate
+    # writing and creating when the object is a written artifact.
+    terms = concepts(text)
+    forms = {"test": "tested", "corrected": "resolved", "fixed": "resolved",
+             "defect": "bug", "defects": "bug", "bugs": "bug"}
+    if {"query", "queries", "report", "reports", "script", "scripts", "documentation"}.intersection(terms):
+        forms["built"] = "wrote"
+    return [forms.get(word, word) for word in terms]
+
+
+def work_objects(claim):
+    """Identify the work separately from the tool or purpose, regardless of word order."""
+    core = re.split(r"\s+(?:using|via|with|in|for|at|on|to|by)\s+", claim.text,
+                    maxsplit=1, flags=re.I)[0]
+    return set(letter_terms(core)[1:])
+
+
+def rejection(text, source, section=""):
+    if UNSAFE.search(text) or re.search(r"[.!?]\s+", text):
         return "format"
-    before, after = canonical(source), canonical(text)
-    if len(after.split()) < 2:
+    if section in {"projects", "education"}:
+        text = re.sub(r"^(?:for|in|on|as part of) (?:my|a|this|the) project,\s+", "", text, flags=re.I)
+    reason = claim_reason(source, text) or metric_reason(source, text, summary=True)
+    if reason:
+        return reason
+    originals = letter_claims(source)
+    proposed = letter_claims(text)
+    if not proposed:
         return "incomplete"
-    if not versions(after) <= versions(before):
-        return "version"
-    reason = claim_reason(before, after) or metric_reason(before, after, summary=True)
-    if reason:
-        return reason
-    # Each action and its objects, quantities and contribution level must come
-    # from one cited fact. Allow a subset without borrowing from adjacent rows.
-    original = facts(before)
-    reason = relationship_reason(before, after, summary=True, claims=original)
-    if reason:
-        return reason
-    # A tool is not the deliverable. "Built services using Redis" cannot
-    # become "I built Redis" merely because Redis occurs in the same row.
-    def same_task(old, new):
-        if old.action != new.action:
-            return False
-        core = re.split(r"\s+(?:using|via|with|in|for|at|on|to|by)\s+", old.text, maxsplit=1, flags=re.I)[0]
-        objects = concepts(core)[1:]
-        return not objects or objects[-1] in new.anchors
-
-    proposed = facts(after)
-    if not proposed or any(not any(same_task(old, new) for old in original) for new in proposed):
-        return "task"
+    for claim in proposed:
+        words = set(letter_terms(claim.text))
+        if len(words) < 2:
+            return "incomplete"
+        for old in originals:
+            if old.scope != claim.scope or not claim.versions <= old.versions:
+                continue
+            if not words.issubset(letter_terms(old.text)) or metric_reason(old.text, claim.text, summary=True):
+                continue
+            objects = work_objects(old)
+            if objects and not objects.intersection(work_objects(claim)):
+                continue
+            break
+        else:
+            return "unsupported_detail"
     return None
 
 
@@ -144,23 +164,24 @@ def supported_sentence(text, source):
 
 
 def framing(text, job):
-    """Only prospective interest and invitations may rely on the job description."""
+    """Interest and future contribution can use job language, never candidate history."""
     text = text.strip()
-    if not text or len(text.split()) > 48 or UNSAFE.search(text) or metrics(text) or re.search(r"[.!?]\s+", text):
+    if not text or UNSAFE.search(text) or re.search(r"[.!?]\s+", text) or metrics(text):
         return False
-    if not text.lower().startswith(("i am applying", "i'm applying", "i am interested", "i'm interested",
-                                   "i am drawn", "i would", "i look forward", "thank you", "i welcome",
-                                   "this experience would", "this opportunity", "i am excited")):
+    if re.search(r"\b(?:I (?:have|had|was|previously|used|led|built|wrote|\w+ed)|I['’]ve|"
+                 r"I(?: am|['’]m) (?:an?|experienced|proficient|skilled)|"
+                 r"my (?:experience|expertise|background|successful|proven|work|skills)|"
+                 r"with (?:an? )?(?:experience|background)|as an? [^,]+, I|"
+                 r"certified|licensed|managed|owned|achieved|earned|years?|clients?|"
+                 r"previously|expertise|track record|after working|having worked)\b", text, re.I):
         return False
-    if re.search(r"\b(?:I (?:have|was|previously)|my (?:experience|expertise|background|successful|proven)|\w+ed at|"
-                 r"certified|licensed|led|built|managed|owned|achieved|earned|years?|clients?|"
-                 r"previous|prior|former|previously|expertise|career|certification|record|"
-                 r"after|having|worked|bringing|bring|since|during)\b", text, re.I):
+    if re.search(r"\bI (?:build|develop|manage|lead|use|maintain|design|test|run|work|specialize|own)\b", text, re.I):
         return False
-    if any(not supported_skill(name.strip(",."), job) for name in text.split()[1:]
-           if name.istitle() and name != "I"):
-        return False
-    return not claim_reason(normalize_aliases(job), normalize_aliases(text))
+    # Verify named entities in the posting. Future intent is not past work.
+    names = {w.strip(".,:;") for w in text.split()[1:] if w.istitle() and w != "I"}
+    names.update(technical_names(text))
+    names.update(CREDENTIAL.findall(text))
+    return all(supported_skill(name, job) for name in names)
 
 
 def select_job(description, evidence, recipient):
@@ -181,69 +202,85 @@ def select_job(description, evidence, recipient):
 
 
 def recover(draft, rows, job):
+    """Keep grounded examples first. Fill an evidence gap only when one remains."""
     sources = {r["id"]: r for r in rows}
-    groups = {1: [], 2: []}
-    links, used, rejected = {}, {}, {}
+    groups, links, used, missing = {1: [], 2: []}, {}, {}, {}
+    seen = set()
     proposals = draft.sentences if draft else []
-    rejected_count = draft._malformed if draft else 0
-    telemetry.count("proposed_sentences", len(proposals) + rejected_count)
-    telemetry.count("rejected_letter_sentences", rejected_count)
-    telemetry.count("letter_reject_malformed", rejected_count)
+    rejected = draft._malformed if draft else 0
+    telemetry.count("proposed_sentences", len(proposals) + rejected)
+    telemetry.count("letter_reject_malformed", rejected)
+    retained = recovered = 0
     for item in proposals:
-        text = item.text.strip()
+        group, text = item.paragraph, item.text.strip()
         row = sources.get(item.source)
         if item.source == "job":
-            if framing(text, job) and item.paragraph not in links:
-                links[item.paragraph] = text
+            if framing(text, job) and text not in links.values() and group not in links:
+                links[group] = text
                 telemetry.count("accepted_sentences")
                 continue
             reason = "framing"
         elif not row:
             telemetry.count("invalid_source_ids")
             reason = "source"
-        elif item.source in used:
-            reason = "duplicate"
         else:
-            reason = rejection(text, row["text"])
+            reason = rejection(text, row["text"], row["section"])
         if reason:
-            rejected_count += 1
-            telemetry.count("rejected_letter_sentences")
+            rejected += 1
             telemetry.count("letter_reject_" + reason)
-            if row:
-                rejected[item.source] = item.paragraph
+            if not row or item.source in used:
+                continue
+            # An independent trailing claim can be removed without rewriting the evidence.
+            lead = re.split(r";\s+|,\s+(?=which\b|and\b|\w+ing\b)", text, maxsplit=1)[0]
+            if lead == text or not supported_sentence(lead + ".", row["text"]):
+                missing.setdefault(group, row)
+                continue
+            text = lead + "."
+        key = frozenset(letter_terms(text))
+        if key in seen:
+            if not reason:
+                rejected += 1
+                telemetry.count("letter_reject_duplicate")
             continue
+        if reason:
+            recovered += 1
+        else:
+            telemetry.count("accepted_sentences")
+        groups[group].append(text)
         used[item.source] = row
-        groups[item.paragraph].append(text)
-        telemetry.count("accepted_sentences")
+        seen.add(key)
+        retained += 1
 
-    accepted = len(used)
-    if not accepted:
-        # Keep the strongest cited example per paragraph when all proposals failed.
-        best = {}
-        for key in sources:
-            if key in rejected:
-                best.setdefault(rejected[key], key)
-        rejected = {key: group for group, key in best.items()}
-    for key, group in rejected.items():
-        if key not in used:
-            groups[group].append(local_sentence(sources[key]))
-            used[key] = sources[key]
-            telemetry.count("source_recoveries")
-    for group in groups:
-        if not groups[group]:
-            row = next((r for r in rows if r["id"] not in used), None)
-            if row:
-                groups[group].append(local_sentence(row))
-                used[row["id"]] = row
-                telemetry.count("source_recoveries")
-        if groups[group] and group in links and accepted:
-            groups[group].append(links[group])
+    # A substantial example tied to the job can stand on its own.
+    standalone = any(links.get(group) and any(metrics(line) or len(line.split()) >= 12 for line in lines)
+                     for group, lines in groups.items())
+    for group, sentences in groups.items():
+        if sentences or standalone or len(used) >= 2:
+            continue
+        row = missing.get(group)
+        if not row or row["id"] in used:
+            row = next((r for r in rows if r["id"] not in used and (r["relevant"] or not retained)), None)
+        if not row or not (line := local_sentence(row)) or not supported_sentence(line, row["text"]):
+            continue
+        key = frozenset(letter_terms(line))
+        if key not in seen:
+            sentences.append(line)
+            seen.add(key)
+            used[row["id"]] = row
+            recovered += 1
+
+    for group, link in links.items():
+        if retained and groups[group]:
+            groups[group].append(link)
+            retained += 1
+    telemetry.count("rejected_letter_sentences", rejected)
+    telemetry.count("source_recoveries", recovered)
+    telemetry.count("retained_ai_sentences", retained)
     body = [" ".join(items) for items in groups.values() if items]
     if not body:
         raise HTTPException(422, "Add a concrete project, internship, coursework or work example to your resume.")
-    recovered = rejected_count or len(used) > accepted or not any(row["relevant"] for row in used.values())
-    mode = "local" if not accepted else "partial" if recovered else "verified"
-    return body, list(used.values()), mode
+    supported = any(row["relevant"] for row in used.values()) and (standalone or len(used) >= 2)
+    return body, list(used.values()), retained, bool(rejected or recovered), supported
 
 
 def generate_letter(request, owner, sample=False):
@@ -286,30 +323,53 @@ def generate_letter(request, owner, sample=False):
             if delay and str(delay).isdigit():
                 retry = int(time()) + int(delay)
 
-    body, used, mode = telemetry.timed("validation", recover, draft, rows, job)
-    if sample:
-        mode = "sample"
-    elif mode == "local":
-        reason = ((reason or "No AI examples could be verified.") + " This draft uses your resume wording.")
-    else:
-        if framing(draft.opening, job + "\n" + target) and (
-                not request.company or request.company.casefold() in draft.opening.casefold()):
+    body, used, retained, changed, supported = telemetry.timed("validation", recover, draft, rows, job)
+    weights = job_weights(job)
+    if retained:
+        if (framing(draft.opening, job + "\n" + target) and relevance(draft.opening, weights)
+                and (not request.company or request.company.casefold() in draft.opening.casefold())):
             opening = draft.opening.strip()
-        if framing(draft.closing, job):
+        else:
+            changed = True
+        if framing(draft.closing, job) and len(draft.closing.split()) >= 4 and re.search(
+                r"\b(?:thank\w*|discuss\w*|conversation|speak\w*|talk\w*|interview|connect\w*|hear\w*|meet\w*)\b",
+                draft.closing, re.I):
             closing = draft.closing.strip()
-        if mode == "partial":
-            reason = "We kept supported wording. Review the recovered details and their connection to this role."
+        else:
+            changed = True
 
     salutation = "Dear " + (request.recipient or "Hiring Manager") + ","
     text = "\n\n".join([salutation, opening, *body, closing, "Sincerely,", header["name"]])
-    result = dict(status="partial" if request.editor and mode == "local" else mode,
-                  mode=mode, header=header, text=text, note=reason, retry_at=retry, focus=role,
-                  evidence=[dict(id=r["id"], context=r["context"], text=r["text"]) for r in used])
+    files = telemetry.timed("pdf_render", export, header, text)
+    exported = bool(files.get("pdf_base64") and files.get("docx_base64"))
+    # Assess what the reader gets, independently of rejection and recovery counters.
+    ready = bool(supported and relevance(opening, weights) and closing)
+    complete = exported and ready
+    if sample:
+        mode = "sample"
+    elif not retained:
+        mode = "local"
+        reason = (reason or "No AI examples could be verified.") + " This local draft uses your resume. Review it before sending."
+    elif not ready:
+        mode = "needs_review"
+        reason = "Review the draft before sending. Connect a specific example from your resume to the role."
+    elif changed:
+        mode = "assisted"
+        reason = "AI drafted your letter. We restored or removed wording after checking it against your resume."
+    else:
+        mode = "verified"
+        reason = "Written by AI and checked against your resume."
+
+    # Preserve the existing free-result contract, including complete assisted letters.
+    status = "partial" if mode in {"assisted", "needs_review"} or (request.editor and mode == "local") else mode
+    if not exported:
+        status = "export_failed"
     telemetry.label("letter_mode", mode)
-    result.update(telemetry.timed("pdf_render", export, header, text))
-    if not result.get("pdf_base64"):
-        result["status"] = "export_failed"
-    return result
+    telemetry.label("document_complete", complete)
+    telemetry.count("final_word_count", len(text.split()))
+    return dict(status=status, mode=mode, complete=complete, header=header, text=text,
+                note=reason, retry_at=retry, focus=role, **files,
+                evidence=[dict(id=r["id"], context=r["context"], text=r["text"]) for r in used])
 
 
 def execute_cover_letter_chain(resume_text: str, job_description: str, *, owner: str):

@@ -714,7 +714,7 @@ class Integration(Transport):
         req = CoverLetterRequest(resume_text=RESUME, job_description="Develop REST APIs using Java and Spring Boot.",
                                  editor=True)
         with patch.dict(os.environ, COVER_LETTER_EDITOR_MODE="live"), patch(
-                "app.services.cover_letter_service.export", return_value={"pdf_base64": "fixture"}):
+                "app.services.cover_letter_service.export", return_value={"pdf_base64": "fixture", "docx_base64": "fixture"}):
             self.queue = [error(400)]
             self.assertEqual(letter_editor.compose(req, "owner")["status"], "partial")
             self.assertEqual(len(self.sent), 1)
@@ -822,7 +822,8 @@ class Endpoints(Transport):
             self.assertIn("billing errors by 18%", text)
             self.assertIn("replay service", text)
             self.assertNotIn("ImaginaryCorp", text)
-        self.assertEqual(export["mode"], "partial")
+        self.assertEqual(export["mode"], "needs_review")
+        self.assertFalse(export["complete"])
         self.assertEqual(export["charged_credits"], 0)
         self.assertEqual(charges, ["ai_evaluate"])
         interview = dict(analysis=dict(core_objective="Billing", top_hard_skills=["Java"], top_soft_skills=[]),

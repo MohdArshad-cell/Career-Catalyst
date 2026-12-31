@@ -20,6 +20,25 @@ from app.services.cover_letter_service import supported_sentence
 
 
 class LetterFacts(TestCase):
+    def test_professional_writing_and_factual_boundaries(self):
+        for evidence, proposal, allowed in [
+            ("Created SQL queries for reporting.", "I wrote SQL queries to support reporting.", True),
+            ("Fixed bugs in Java services.", "I resolved defects in Java services.", True),
+            ("Built REST APIs using Spring Boot.", "I used Spring Boot to implement REST APIs.", True),
+            ("Assisted with application testing.", "I independently led the entire application testing team.", False),
+            ("Tested Java services.", "I tested Java services for ten international banks.", False),
+            ("Built services using Redis.", "I built Redis.", False),
+            ("Built services using Redis.", "I built Redis using services.", False),
+            ("Assisted with application testing.", "I helped test the application.", True),
+            ("SQL queries were created for reporting.", "To support reporting, I wrote SQL queries.", True),
+            ("Built REST APIs using Spring Boot.", "For example, I used Spring Boot to implement REST APIs.", True),
+            ("Reduced delays by 25% and lowered costs by 10%.", "I reduced costs by 25%.", False),
+            ("Saved $3,000 annually.", "I saved $4,000 annually.", False),
+            ("Built a booking form in Java.", "During my employment, I built a booking form in Java.", False),
+        ]:
+            with self.subTest(proposal=proposal):
+                self.assertEqual(supported_sentence(proposal, evidence), allowed)
+
     def test_paraphrases_and_unsupported_scope(self):
         for source, proposal, expected in [
             ("Created SQL queries.", "I wrote SQL queries.", True),
@@ -42,6 +61,12 @@ class LetterFacts(TestCase):
         self.assertTrue(supported_sentence("Java services were built by me.", "Built Java services."))
         self.assertFalse(letters.framing("I am applying after working for ten banks.", "Bank Teller"))
         self.assertFalse(letters.framing("I would bring my successful record of marketing for banks.", "Bank Teller"))
+        self.assertFalse(letters.framing("I build Java services.", "Build Java services."))
+        self.assertFalse(letters.framing("My work with Java at BigBank sets me apart.", "Java at BigBank"))
+        self.assertTrue(letters.framing("Making reporting easier for store managers drew me to this role.",
+                                        "Prepare reporting for store managers."))
+        self.assertTrue(letters.framing("That experience would help me verify fixes before a release.", "Java Developer"))
+        self.assertFalse(letters.framing("I managed releases for the team.", "Manage releases for the team."))
         self.assertFalse(supported_sentence("I increased throughput by 45%.", "Increased throughput by 15%."))
 
 
@@ -58,6 +83,10 @@ CASES = [
      "I scheduled patient appointments.", "I prepared weekly staff schedules."),
     ("Application Developer", "Projects", "Built a booking form using Java.", "Created SQL queries.",
      "I developed a booking form using Java.", "I wrote SQL queries."),
+    ("Full Stack Developer", "Experience", "Created a dashboard using React.", "Built REST APIs using Spring Boot.",
+     "I built a dashboard using React.", "I used Spring Boot to implement REST APIs."),
+    ("Business Analyst", "Experience", "Gathered requirements for order tracking.", "Documented approval workflows.",
+     "I collected requirements for order tracking.", "I documented approval workflows."),
 ]
 
 
@@ -100,12 +129,17 @@ class LetterFlow(TestCase):
         return run_report(self.db, self.redis, "owner", "ai_coverletter", self.req, "action",
                           lambda: letters.generate_letter(self.req, "owner"))
 
-    def test_six_verified_pdf_exports(self):
+    def test_eight_verified_document_exports(self):
+        from docx import Document
+        from io import BytesIO
         for case in CASES:
             with self.subTest(role=case[0]), telemetry.baseline("ai_coverletter") as stats:
                 self.provider.return_value.data = answer(case)
                 result = letters.generate_letter(request_for(case), "owner")
                 self.assertEqual(result["mode"], "verified")
+                self.assertTrue(result["complete"])
+                word = Document(BytesIO(base64.b64decode(result["docx_base64"])))
+                self.assertEqual([p.text for p in word.paragraphs][3:], letter_export.paragraphs(result["text"]))
                 with pymupdf.open(stream=base64.b64decode(result["pdf_base64"]), filetype="pdf") as doc:
                     self.assertEqual(len(doc), 1)
                     text = normalize(doc[0].get_text())
@@ -125,7 +159,8 @@ class LetterFlow(TestCase):
         self.provider.return_value.data = draft
         with telemetry.baseline("ai_coverletter") as stats:
             result = self.report()
-        self.assertEqual(result["mode"], "partial")
+        self.assertEqual(result["mode"], "assisted")
+        self.assertTrue(result["complete"])
         self.assertEqual(result["charged_credits"], 0)
         self.assertEqual(stats.values["invalid_source_ids"], 1)
         self.assertEqual(stats.values["source_recoveries"], 1)
@@ -134,6 +169,89 @@ class LetterFlow(TestCase):
         self.assertNotIn("payroll", result["text"])
         self.assertTrue(self.report()["cached"])
         self.provider.assert_called_once()
+        self.assertFalse(self.charges)
+
+    def test_removed_clause_and_unused_rejection_leave_complete_free_letter(self):
+        draft = answer(CASES[2], dict(source="invalid", paragraph=1, text="I managed 100 analysts."))
+        draft.sentences[0].text = "I wrote SQL queries, increasing revenue by 75%."
+        self.provider.return_value.data = draft
+        with telemetry.baseline("ai_coverletter") as stats:
+            letter = self.report()
+        self.assertTrue(letter["complete"])
+        self.assertEqual(letter["mode"], "assisted")
+        self.assertEqual(letter["charged_credits"], 0)
+        self.assertEqual(stats.values["rejected_letter_sentences"], 2)
+        self.assertEqual(stats.values["retained_ai_sentences"], 2)
+        self.assertEqual(stats.values["source_recoveries"], 1)
+        self.assertNotIn("75%", letter["text"])
+        self.assertNotIn("100 analysts", letter["text"])
+        self.assertIn("I wrote SQL queries.", letter["text"])
+        self.assertFalse(self.charges)
+        self.provider.assert_called_once()
+
+    def test_valid_letter_does_not_gain_a_redundant_example(self):
+        self.req.job_description += "\nAlso use Kubernetes."
+        self.provider.return_value.data = answer(
+            CASES[2], dict(source="line.4", paragraph=2, text="I deployed Kubernetes clusters."))
+        with telemetry.baseline("ai_coverletter") as stats:
+            result = self.report()
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["mode"], "assisted")
+        self.assertEqual(stats.values["source_recoveries"], 0)
+        self.assertEqual(result["text"].count("SQL"), 1)
+        self.assertNotIn("Kubernetes", result["text"])
+        self.assertFalse(self.charges)
+
+    def test_sparse_evidence_needs_review(self):
+        self.req.resume_text = self.req.resume_text.split("\n- Prepared")[0]
+        self.provider.return_value.data.sentences.pop()
+        result = self.report()
+        self.assertEqual(result["mode"], "needs_review")
+        self.assertFalse(result["complete"])
+        self.assertFalse(self.charges)
+
+    def test_one_detailed_example_with_a_job_connection_needs_no_padding(self):
+        self.req.resume_text = self.req.resume_text.replace(
+            "Created SQL queries.", "Created SQL queries for reporting on discrepancies between supplier invoices and warehouse receipts.")
+        draft = answer(CASES[2], dict(paragraph=1, source="job",
+                       text="That approach could help the team spot discrepancies in monthly reports earlier."))
+        draft.opening = "The focus on reliable reporting drew me to the Data Analyst position."
+        draft.sentences[0].text = "I wrote SQL queries to support reporting on discrepancies between supplier invoices and warehouse receipts."
+        draft.sentences[1].text = "I led an international payroll department."
+        self.provider.return_value.data = draft
+        with telemetry.baseline("ai_coverletter") as stats:
+            result = self.report()
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["mode"], "assisted")
+        self.assertEqual(stats.values["source_recoveries"], 0)
+        self.assertEqual(stats.values["final_word_count"], len(result["text"].split()))
+        self.assertIn(draft.opening, result["text"])
+        self.assertNotIn("payroll", result["text"])
+        self.assertNotIn("Excel", result["text"])
+        self.assertFalse(self.charges)
+
+    def test_multiple_recoveries_rechecked_and_free(self):
+        draft = answer(CASES[2])
+        draft.sentences[0].text = "I wrote SQL queries; I led a team of 50 analysts."
+        draft.sentences[1].text = "I built a national payroll system."
+        self.provider.return_value.data = draft
+        with telemetry.baseline("ai_coverletter") as stats:
+            result = self.report()
+        self.assertEqual(stats.values["source_recoveries"], 2)
+        self.assertEqual(result["mode"], "assisted")
+        self.assertTrue(result["complete"])
+        self.assertIn("I wrote SQL queries.", result["text"])
+        self.assertIn("I prepared monthly reports in Excel.", result["text"])
+        self.assertNotIn("50 analysts", result["text"])
+        self.assertNotIn("payroll", result["text"])
+        self.assertFalse(self.charges)
+        self.provider.assert_called_once()
+
+    def test_unverified_document_is_never_complete(self):
+        with patch.object(letters, "export", return_value={"pdf_base64": "fixture", "docx_error": "failed"}):
+            result = self.report()
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["status"], "export_failed")
         self.assertFalse(self.charges)
 
     def test_all_rejected_and_outage_are_free(self):
