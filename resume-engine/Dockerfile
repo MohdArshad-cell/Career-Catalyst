@@ -69,6 +69,12 @@ ENV COVER_LETTER_OFFLINE=true
 RUN --network=none python -m app.services.tailor.pdf_health
 COPY --chown=appuser:appuser ./app ./app
 
+# Check the actual letter fonts, Unicode, links and export verifiers as the runtime user.
+RUN --network=none python -c "from app.services.letter_export import export, letter_header; \
+    result = export(letter_header(dict(name='Renée García', email='qa_team@example.org', github='github.com/example')), \
+    'Dear Hiring Manager,\nI’m interested in C++ & C# — 25%.\nSincerely,\nRenée García'); \
+    assert result.get('pdf_base64') and result.get('docx_base64'), result.get('export_error_code', 'docx_export_failed')"
+
 # 9. Command to run your application
 CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"
 

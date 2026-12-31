@@ -234,7 +234,8 @@ class ResumeGenerator:
                     formatted = environment.filters["emphasize_tex"]({"emphasis": emphasis}, line, "bullet")
                     blocks.append(r"\noindent " + formatted + r"\par")
             source = source.replace(r"\end{document}", "\n".join(blocks) + "\n" + r"\end{document}")
-        single_pass = template_name in CAPACITY
+        # The letter has no cross-references, bookmarks or page totals.
+        single_pass = template_name in CAPACITY or template_name == "letter_editor"
         if single_pass and r"\section{" in source:
             # Hyperref normally reads outlines from the previous run's .out file.
             source = source.replace(r"\begin{document}", "\\usepackage{bookmark}\n\\begin{document}", 1)

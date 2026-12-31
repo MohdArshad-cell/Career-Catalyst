@@ -160,6 +160,37 @@ class LetterFlow(TestCase):
         self.assertFalse(self.charges)
         self.assertEqual(result["charged_credits"], 0)
         self.assertNotIn("pdf_base64", result)
+        self.assertTrue(result["docx_base64"])
+        self.assertEqual(result["export_error_code"], "text_mismatch")
+
+    def test_failed_document_and_replay_log_failure_even_with_http_200(self):
+        from fastapi.testclient import TestClient
+        with patch.dict(os.environ, SUPABASE_URL="https://test.example.invalid", GOOGLE_API_KEYS="offline"), \
+                patch("supabase.create_client"):
+            from app import main
+        self.enterContext(patch.dict(main.app.dependency_overrides, {
+            main.verify_user_only: lambda: {"user_id": "owner"}}))
+        self.enterContext(patch.object(main, "redis_client", self.redis))
+        self.enterContext(patch.object(main, "supabase", self.db))
+        logged = self.enterContext(patch.object(main, "log_generation"))
+        with TestClient(main.app) as client, patch.object(
+                letter_export.ResumeGenerator, "render_preview", side_effect=letter_export.PreviewError("missing_glyph")):
+            for cached in (False, True):
+                with self.assertLogs("uvicorn.error", level="INFO") as logs:
+                    response = client.post("/api/ai/coverletter", json=self.req.model_dump())
+                self.assertEqual(response.status_code, 200)
+                result = response.json()["cover_letter"]
+                self.assertEqual(result["cached"], cached)
+                self.assertEqual(result["charged_credits"], 0)
+                self.assertTrue(result["ticket"] and result["text"] and result["docx_base64"])
+                self.assertEqual(logged.call_args.args[2], "failed")
+                metrics = next(r.getMessage() for r in logs.records if r.getMessage().startswith("service_metrics "))
+                self.assertEqual(json.loads(metrics.split(" ", 1)[1])["status"], "failed")
+            retry = client.post("/api/ai/coverletter/export", json={
+                "ticket": result["ticket"], "text": result["text"], "reviewed": True})
+            self.assertEqual(retry.json()["cover_letter"]["status"], "export_failed")
+        self.provider.assert_called_once()
+        self.assertFalse(self.charges)
 
     def test_duplicate_and_edit(self):
         result = self.report()

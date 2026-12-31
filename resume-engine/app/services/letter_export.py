@@ -1,9 +1,11 @@
 """Produce all formats from the same reviewed text, never from client-supplied TeX."""
 from base64 import b64encode
+from contextlib import contextmanager
 from datetime import date
 from io import BytesIO
 from threading import BoundedSemaphore
 import json
+import unicodedata
 import re
 
 from cryptography.fernet import InvalidToken
@@ -19,11 +21,26 @@ import pymupdf
 from app.generator import PreviewError, ResumeGenerator
 from .review_results import codec
 from .tailor import telemetry
-from .tailor.export_checks import normalize
-from .tailor.links import pdf_destinations, valid_destination, web_target
+from .tailor.links import valid_destination, web_target
 from .tailor.text_profile import EMAIL
 
 LETTER_COMPILERS = BoundedSemaphore(1)
+
+
+@contextmanager
+def export_metrics(operation):
+    """Report a failed document even when HTTP returns a recoverable draft."""
+    class FailedDocument(Exception):
+        pass
+
+    try:
+        with telemetry.baseline(operation) as stats:
+            yield
+            if stats.values["export_failed"] or stats.fields.get("ai_outcome") == "export_failed":
+                raise FailedDocument
+    except FailedDocument:
+        # The metrics scope recorded failure. Leave the draft response intact.
+        pass
 
 
 class LetterRevision(BaseModel):
@@ -97,52 +114,189 @@ def word_export(data):
     return b64encode(stream.getvalue()).decode()
 
 
-def render(data):
-    source, pdf = ResumeGenerator().render_preview("letter_editor", data)
-    with pymupdf.open(stream=pdf, filetype="pdf") as document:
+def canonical(value):
+    # Keep case, units and punctuation. Preserve line ends until we can tell
+    # a discretionary break from a hyphen that was in the approved text.
+    value = unicodedata.normalize("NFKC", value).translate(str.maketrans({
+        "‘": "'", "’": "'", "“": '"', "”": '"', "‐": "-", "‑": "-", "\u00ad": None,
+    }))
+    return "\n".join(" ".join(line.split()) for line in value.splitlines() if line.strip())
+
+
+def verify_text(text, data):
+    actual = canonical(text)
+    if "\ufffd" in actual:
+        raise PreviewError("missing_glyph")
+    fields = [("name", data["name"])]
+    fields.extend(("contact", c["label"]) for c in data["contacts"])
+    fields.append(("date", data["date"]))
+    start = len(fields)
+    items = data["paragraphs"]
+    for n, line in enumerate(items):
+        category = {0: "salutation", 1: "opening", len(items)-3: "closing",
+                    len(items)-2: "sign_off", len(items)-1: "signature"}.get(n, "body")
+        fields.append((category, line))
+
+    def mismatch(index):
+        diagnostics(mismatch_field=fields[index][0], mismatch_paragraph_index=max(0, index-start+1))
+        raise PreviewError("text_mismatch")
+
+    pos = 0
+    for index, (field, value) in enumerate(fields):
+        if field == "contact" and index > 1:
+            separator = re.match(r"\s*[|¦•·]?\s*", actual[pos:])
+            pos += separator.end()
+        else:
+            while pos < len(actual) and actual[pos].isspace():
+                pos += 1
+        expected = canonical(value).replace("\n", " ")
+        for j, char in enumerate(expected):
+            if j and char != " ":
+                if actual.startswith("-\n", pos) and char.isalpha() and expected[j-1].isalpha():
+                    pos += 2
+                elif actual.startswith("\n", pos) and (field == "contact" or expected[j-1] == "-"):
+                    pos += 1
+            if pos == len(actual) or (actual[pos] != char and not (char == " " and actual[pos] == "\n")):
+                mismatch(index)
+            pos += 1
+    if actual[pos:].strip():
+        mismatch(len(fields)-1)
+
+
+def link_key(uri):
+    # Decode only unreserved characters. Escaped /, #, & and ? can change a destination.
+    def escape(match):
+        value = chr(int(match[1], 16))
+        return value if value.isascii() and (value.isalnum() or value in "-._~") else match[0].upper()
+
+    return re.sub(r"%([0-9a-fA-F]{2})", escape, uri)
+
+
+def verify_links(page, data):
+    expected = [link_key(item["url"]) for item in data["contacts"] if item["url"]]
+    actual = []
+    for link in sorted(page.get_links(), key=lambda item: (round(item["from"].y0), item["from"].x0)):
+        uri = link.get("uri")
+        if not valid_destination(uri):
+            raise PreviewError("link_mismatch")
+        key = link_key(uri)
+        # A wrapped email may have a separate annotation on each line.
+        if actual and actual[-1] == key and key.startswith("mailto:"):
+            continue
+        actual.append(key)
+    if actual != expected:
+        raise PreviewError("link_mismatch")
+
+
+ERRORS = {
+    "compiler_unavailable": "The PDF compiler is unavailable.",
+    "compiler_busy": "The PDF compiler is busy.",
+    "compiler_timeout": "PDF compilation timed out.",
+    "compilation_failed": "The letter could not be compiled.",
+    "cache_incomplete": "The PDF compiler is missing a required package.",
+    "font_unavailable": "A required PDF font is unavailable.",
+    "missing_glyph": "A character is unavailable in the PDF font. Check unusual symbols or emoji.",
+    "invalid_pdf": "The exported PDF could not be opened.",
+    "too_long": "This letter exceeds one page. Shorten the letter or contact details.",
+    "overflow": "Text extends beyond the page. Shorten very long unbroken words or contact details.",
+    "text_mismatch": "The PDF text did not match the approved letter.",
+    "link_mismatch": "The PDF contact links did not match your contact details.",
+}
+
+
+def diagnostics(**fields):
+    for key, value in fields.items():
+        telemetry.label(key, value)
+
+
+def verify(pdf, data):
+    diagnostics(export_stage="open_pdf")
+    try:
+        document = pymupdf.open(stream=pdf, filetype="pdf")
+    except (ValueError, RuntimeError):
+        raise PreviewError("invalid_pdf") from None
+    with document:
+        if document.needs_pass:
+            raise PreviewError("invalid_pdf")
+        diagnostics(pdf_page_count=len(document), export_stage="layout")
+        if not len(document) or document.is_repaired:
+            raise PreviewError("invalid_pdf")
         if len(document) != 1:
             raise PreviewError("too_long")
         page = document[0]
         if any(x < -1 or y < -1 or right > page.rect.width + 1 or bottom > page.rect.height + 1
-               for x, y, right, bottom, *_ in page.get_text("words")):
+               for x, y, right, bottom, *_ in page.get_text("words", clip=pymupdf.INFINITE_RECT())):
             raise PreviewError("overflow")
-        actual = normalize(page.get_text())
-        expected = [data["name"], *(c["label"] for c in data["contacts"]), data["date"], *data["paragraphs"]]
-        for item in expected:
-            before, found, actual = actual.partition(normalize(item))
-            if not found or before.strip(" \n|"):
-                raise PreviewError("text_mismatch")
-        if actual.strip() or set(pdf_destinations(document)) != {i["url"] for i in data["contacts"] if i["url"]}:
-            raise PreviewError("link_mismatch")
-    telemetry.count("verified_exports")
-    result = dict(pdf_base64=b64encode(pdf).decode(), latex_code=source)
+        diagnostics(export_stage="text", text_verification_status="failed")
+        verify_text(page.get_text(), data)
+        diagnostics(text_verification_status="passed", export_stage="links", link_verification_status="failed")
+        verify_links(page, data)
+        diagnostics(link_verification_status="passed")
+
+
+def render(data):
+    diagnostics(export_stage="compile", compiler_status="running", pdf_page_count=0,
+                text_verification_status="not_run", link_verification_status="not_run")
     try:
-        result["docx_base64"] = word_export(data)
-    except Exception:
-        telemetry.count("docx_unavailable")
-    return result
+        source, pdf = ResumeGenerator().render_preview("letter_editor", data)
+    except PreviewError as error:
+        diagnostics(compiler_status=error.code)
+        raise
+    except OSError:
+        diagnostics(compiler_status="compiler_unavailable")
+        raise PreviewError("compiler_unavailable") from None
+    diagnostics(compiler_status="ok")
+    telemetry.timed("verification", verify, pdf, data)
+    telemetry.count("verified_exports")
+    return dict(pdf_base64=b64encode(pdf).decode(), latex_code=source)
 
 
 def export(header, text):
     data = dict(**header, paragraphs=paragraphs(text), spacing=10)
-    if not LETTER_COMPILERS.acquire(timeout=2):
-        telemetry.count("export_busy")
-        return dict(export_error="The letter compiler is busy. Your text is ready. Retry for free in a moment.")
+    diagnostics(export_stage="docx", export_error_code="none", compiler_status="not_run",
+                pdf_page_count=0, text_verification_status="not_run", link_verification_status="not_run",
+                overflow_detected=False, missing_glyph_detected=False, compiler_timeout=False)
+    for counter in ("compile_ms", "verification_ms", "export_attempts"):
+        telemetry.count(counter, 0)
+    result = {}
     try:
+        result["docx_base64"] = telemetry.timed("docx", word_export, data)
+        diagnostics(docx_status="verified")
+    except Exception:
+        telemetry.count("docx_export_failed")
+        diagnostics(docx_status="docx_export_failed")
+        result["docx_error"] = "Word export failed. You can still copy the complete letter."
+    try:
+        diagnostics(export_stage="queue")
+        if not LETTER_COMPILERS.acquire(timeout=2):
+            raise PreviewError("compiler_busy")
         try:
-            return render(data)
-        except PreviewError as error:
-            if error.code != "too_long":
-                raise
-            data["spacing"] = 5
-            return render(data)
-    except (PreviewError, ValueError, RuntimeError) as error:
+            for spacing in (10, 5):
+                data["spacing"] = spacing
+                telemetry.count("export_attempts")
+                try:
+                    result.update(render(data))
+                    break
+                except PreviewError as error:
+                    if error.code not in {"too_long", "overflow"}:
+                        raise
+                    diagnostics(overflow_detected=True)
+                    if spacing == 5:
+                        raise
+        finally:
+            LETTER_COMPILERS.release()
+    except Exception as error:
+        code = error.code if isinstance(error, PreviewError) else "invalid_pdf"
+        if code not in ERRORS:
+            code = "compilation_failed"
+        diagnostics(export_error_code=code, missing_glyph_detected=code == "missing_glyph",
+                    compiler_timeout=code == "compiler_timeout")
         telemetry.count("export_failed")
-        long = getattr(error, "code", "") in {"too_long", "overflow"}
-        return dict(export_error="Shorten the letter or contact fields to fit one page." if long else
-                    "The PDF could not be verified. Check special characters and links, then retry for free.")
-    finally:
-        LETTER_COMPILERS.release()
+        result["export_error"] = ERRORS[code] + " Your text is preserved. Retry the PDF for free."
+        result["export_error_code"] = code
+    else:
+        diagnostics(export_stage="complete", export_error_code="docx_export_failed" if "docx_error" in result else "none")
+    return result
 
 
 def attach_ticket(result, owner):
@@ -159,4 +313,5 @@ def revise(request, owner):
         raise HTTPException(409, "This editing session expired. Copy your edits before reopening the letter.") from None
     if not request.reviewed or not paragraphs(request.text) or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", request.text):
         raise HTTPException(422, "Review the text and confirm your edits before exporting.")
-    return dict(**export(header, request.text), charged_credits=0, status="user_reviewed")
+    result = export(header, request.text)
+    return dict(**result, charged_credits=0, status="export_failed" if result.get("export_error") else "user_reviewed")

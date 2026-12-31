@@ -2,9 +2,10 @@
 \usepackage[empty]{fullpage}
 \usepackage[usenames,dvipsnames]{color}
 \usepackage[hidelinks]{hyperref}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
+% Load the bundled Unicode fonts directly. The legacy T1 encoding loses smart punctuation.
+\font\letterbody="[lmroman10-regular.otf]:-liga" at 11pt
+\font\letterheading="[lmroman10-bold.otf]:-liga" at 18pt
+\font\lettercontact="[lmroman10-regular.otf]:-liga" at 10pt
 \addtolength{\oddsidemargin}{-0.20in}
 \addtolength{\evensidemargin}{-0.20in}
 \addtolength{\textwidth}{0.40in}
@@ -12,27 +13,35 @@
 \addtolength{\textheight}{0.60in}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{\VAR{resume_data.spacing}pt}
+\BLOCK{ if resume_data.spacing == 5 }
+\addtolength{\oddsidemargin}{-0.10in}
+\addtolength{\textwidth}{0.20in}
+\addtolength{\topmargin}{-0.10in}
+\addtolength{\textheight}{0.20in}
+\linespread{1.0}
+\BLOCK{ else }
 \linespread{1.08}
+\BLOCK{ endif }
 \raggedright
 \hyphenpenalty=10000
 \begin{document}
-{\LARGE\bfseries\color{MidnightBlue} \VAR{resume_data.name | escape_tex}}\par
+{\letterheading\baselineskip=21pt\color{MidnightBlue} \VAR{resume_data.name | escape_tex}\par}
 \BLOCK{ if resume_data.contacts }
-{\small
+{\lettercontact\baselineskip=12pt
 \BLOCK{ for item in resume_data.contacts }
-\BLOCK{ if not loop.first } \enspace\textbar\enspace \BLOCK{ endif }
+\BLOCK{ if not loop.first } \enspace|\enspace \BLOCK{ endif }
 \BLOCK{ if item.url }
-\href{\VAR{item.url | safe_url}}{\textcolor{MidnightBlue}{\VAR{item.label | escape_tex}}}
+\href{\VAR{item.url | safe_url}}{\textcolor{MidnightBlue}{\BLOCK{ for char in item.label }\VAR{char | escape_tex}\BLOCK{ if loop.index % 28 == 0 and not loop.last }\allowbreak{}\BLOCK{ endif }\BLOCK{ endfor }}}
 \BLOCK{ else }
 \VAR{item.label | escape_tex}
 \BLOCK{ endif }
 \BLOCK{ endfor }
-}\par
+\par}
 \BLOCK{ endif }
-\vspace{3pt}\hrule
+\BLOCK{ if resume_data.spacing != 5 }\vspace{3pt}\BLOCK{ endif }\hrule
+\letterbody
 \VAR{resume_data.date | escape_tex}\par
 \BLOCK{ for paragraph in resume_data.paragraphs }
-% Break double-f ligatures so PDF readers retain the following word boundary.
-\VAR{paragraph | escape_tex | replace('ff', 'f{}f')}\par
+\VAR{paragraph | escape_tex}\par
 \BLOCK{ endfor }
 \end{document}

@@ -36,7 +36,7 @@ from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
 from app.services.cover_letter_service import execute_cover_letter_chain
 from app.services import letter_editor
-from app.services.letter_export import LetterRevision, attach_ticket, revise
+from app.services.letter_export import LetterRevision, attach_ticket, export_metrics, revise
 from app.services.interview_service import execute_interview_chain
 from app.services.linkedin_service import execute_linkedin_chain
 from app.services.outreach_service import execute_outreach_chain
@@ -490,7 +490,7 @@ def review(operation, wrapper, request, auth, key, generate):
     charged = 0
     status = "failed"
     try:
-        with telemetry.baseline(operation):
+        with (export_metrics(operation) if operation == "ai_coverletter" else telemetry.baseline(operation)):
             if operation == "ai_coverletter":
                 telemetry.label("credits_charged", 0)
                 telemetry.label("letter_mode", "failed")
@@ -507,8 +507,14 @@ def review(operation, wrapper, request, auth, key, generate):
             if operation == "ai_coverletter":
                 telemetry.label("letter_mode", result.get("mode", "verified"))
                 telemetry.label("credits_charged", charged)
+                telemetry.label("ai_outcome", result.get("status", "verified"))
                 if "header" in result and letter_editor.mode() != "off":
                     attach_ticket(result, owner)
+                if result.get("status") == "export_failed":
+                    if result.get("cached"):
+                        telemetry.label("export_stage", "cached_draft")
+                        telemetry.label("export_error_code", result.get("export_error_code", "unknown"))
+                    return {wrapper: result}
             status = "success"
             return {wrapper: result}
     except HTTPException:
@@ -557,7 +563,8 @@ def letter_capabilities():
 def export_letter(request: LetterRevision, user_auth: dict = Depends(verify_user_only)):
     letter_editor.require_editor()
     owner = user_auth["user_id"]
-    with telemetry.baseline("letter_export"):
+    with export_metrics("letter_export"):
+        telemetry.label("credits_charged", 0)
         check_user_rate_limit(owner, "letter_export")
         return {"cover_letter": revise(request, owner)}
 
@@ -566,7 +573,7 @@ def export_letter(request: LetterRevision, user_auth: dict = Depends(verify_user
 def sample_letter(user_auth: dict = Depends(verify_user_only)):
     letter_editor.require_editor()
     owner = user_auth["user_id"]
-    with telemetry.baseline("letter_sample"):
+    with export_metrics("letter_sample"):
         check_user_rate_limit(owner, "letter_sample")
         sample = CoverLetterRequest(
             editor=True, company="Maple & Pine", role="Design Assistant",

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import LetterWorkspace, {Letter} from './LetterWorkspace';
+import LetterWorkspace, {Letter, WordDownload} from './LetterWorkspace';
 import {retryWhen, takeReview} from './reviewContext';
 
 
@@ -387,6 +387,8 @@ const CoverLetterGeneratorPage: React.FC = () => {
                     <p>{result.cached && 'Reopened · '}{result.charged_credits ? '1 credit used' : 'No credits charged'}</p>
                     {result.note && <p>{result.note}{retryWhen(result.retry_at)}</p>}
                     {result.export_error && <><p>{result.export_error}</p><p style={{whiteSpace: 'pre-wrap'}}>{result.text}</p></>}
+                    {result.docx_error && <p>{result.docx_error}</p>}
+                    {result.docx_base64 && <WordDownload file={result.docx_base64}/>}
                     {result.ticket && <button className="btn-outline" style={{width: 'auto'}} onClick={() => {
                         setLetter(result);
                         setResult(undefined);

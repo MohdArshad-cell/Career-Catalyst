@@ -12,6 +12,7 @@ interface Files {
     docx_base64?: string;
     latex_code?: string;
     export_error?: string;
+    docx_error?: string;
 }
 
 export interface Letter extends Files {
@@ -40,6 +41,13 @@ function save(blob: Blob, extension: string) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+export function WordDownload({file}: {file: string}) {
+    return <button type="button" className="btn-outline" style={{width: 'auto'}}
+        onClick={() => save(decode(file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'docx')}>
+        <Download size={15}/> DOCX
+    </button>;
+}
+
 function lines(text: string) {
     return text.split(/\r?\n/).map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
 }
@@ -49,7 +57,8 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
     const [verified, setVerified] = useState(letter.text);
     const [files, setFiles] = useState<Files>(letter);
     const [pdf, setPdf] = useState('');
-    const [error, setError] = useState(letter.export_error || '');
+    const [error, setError] = useState(letter.export_error || letter.docx_error || '');
+    const [word, setWord] = useState({text: letter.text, file: letter.docx_base64});
     const [busy, setBusy] = useState(false);
     const [reviewed, setReviewed] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -57,6 +66,7 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
     const dirty = text !== verified;
     const modified = text !== letter.text;
     const ready = !dirty && !!files.pdf_base64;
+    const docx = word.text === text ? word.file : !dirty ? files.docx_base64 : undefined;
     const changed = useMemo(() => lines(text).filter(line => !lines(letter.text).includes(line)), [text, letter.text]);
     useEffect(() => {
         onDirty(dirty);
@@ -103,11 +113,13 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
                     headers: {Authorization: 'Bearer ' + session.access_token}, timeout: 55000
                 });
             const result = data.cover_letter;
+            setWord({text, file: result.docx_base64});
             if (!result.pdf_base64) {
                 setError(result.export_error || 'The PDF could not be verified. Your edits are still here.');
                 return;
             }
             setFiles(result);
+            setError(result.docx_error || '');
             setVerified(text);
             setReviewed(false);
         } catch (err) {
@@ -160,13 +172,12 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
                     <button disabled={!text.trim()} onClick={copy}>{copied ? <Check size={15}/> : <Copy size={15}/>}{copied ? 'Copied' : 'Copy'}</button>
                     <button disabled={!ready} onClick={() => save(decode(files.pdf_base64!, 'application/pdf'), 'pdf')}><Download size={15}/>PDF</button>
                     <button disabled={!ready || !files.latex_code} onClick={() => save(new Blob([files.latex_code!], {type: 'text/plain;charset=utf-8'}), 'tex')}>LaTeX</button>
-                    {files.docx_base64 && <button disabled={!ready} onClick={() => save(decode(files.docx_base64!,
-                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'docx')}>DOCX</button>}
+                    {docx && <WordDownload file={docx}/>}
                 </div>
                 {!ready && <div className="letter-refresh">
                     <span>{pdf ? 'Previous PDF is out of date.' : 'Live text preview'}</span>
                     <button className="btn-premium" disabled={busy || (dirty && !reviewed) || text.trim().length < 10} onClick={render}>
-                        <RefreshCw size={15}/>{busy ? 'Rendering…' : 'Update PDF · Free'}
+                        <RefreshCw size={15}/>{busy ? 'Rendering…' : dirty ? 'Update PDF · Free' : 'Retry PDF · Free'}
                     </button>
                 </div>}
                 {error && <p className="letter-warning" role="alert">{error}</p>}
