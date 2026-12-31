@@ -155,7 +155,7 @@ def _run(request, database, owner, idempotency_key=None):
         if request.job_id and (not job or str(request.job_id) != job["job_id"]):
             # A tab opened before the response format changed can still export its saved document.
             previous_key, _ = job_keys(owner, request, digest(profile["source"]),
-                                       profile.get("revision"), CACHE_FAMILY, "recruiter-12", "6")
+                                       profile.get("revision"), CACHE_FAMILY, "recruiter-13", "6")
             job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=previous_key)
         if not job or (request.job_id and str(request.job_id) != job["job_id"]):
             raise HTTPException(409, "This preview is unavailable. Check the original resume and job.")
