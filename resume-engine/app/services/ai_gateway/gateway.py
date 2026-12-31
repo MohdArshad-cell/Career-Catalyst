@@ -52,6 +52,7 @@ class AIResult(Generic[T]):
     retry_after_seconds: int = 0
     parsing: str = "not_run"
     quota_admitted: bool = False
+    quota_scope: str = ""
     remaining_rpd: int | None = None
 
 
@@ -75,13 +76,16 @@ class InvalidOutput(GatewayError):
     pass
 
 
-def limited(reason, delay=0):
+def limited(reason, delay=0, scope=""):
+    label = {"provider": "Gemini provider", "user": "Your account", "service": "This tool",
+             "application": "Application", "pool": "Shared model pool",
+             "project": "Project", "model": "Model"}.get(scope, "AI")
     if reason in {"rpd", "daily_tokens", "spend", "daily"}:
         delay = max(delay, ceil(pacific_day(datetime.now(timezone.utc))[1] / 1000))
-        return DailyRequestLimit(429, "Daily AI limit reached. No credits charged.",
+        return DailyRequestLimit(429, f"{label} daily limit reached. Retry in {ceil(delay/60)} minutes. No credits charged.",
                                  headers={"Retry-After": str(delay)})
     if reason in {"rpm", "tpm", "cooldown", "minute", "quota", "restriction"}:
-        return GatewayError(429, "AI requests are temporarily limited. No credits charged.",
+        return GatewayError(429, f"{label} rate limit reached. Retry in {delay or 60} seconds. No credits charged.",
                             headers={"Retry-After": str(delay or 60)})
     return ProviderUnavailable(503, "AI generation is temporarily unavailable.",
                                headers={"Retry-After": str(delay or 60)})
@@ -89,9 +93,16 @@ def limited(reason, delay=0):
 
 def provider_error(failure):
     if failure.code == 429:
-        return limited(failure.reason, failure.delay)
+        return limited(failure.reason, failure.delay, "provider")
     if failure.code in {400, 401, 403, 404}:
-        return ProviderRejected(502, "Gemini rejected this request. No credits charged.")
+        message = {"response_schema": "Gemini rejected the requested response format.",
+                   "key_invalid": "Gemini authentication failed.",
+                   "permission": "Gemini access was denied.",
+                   "project_restricted": "Gemini project access is restricted.",
+                   "model_unavailable": "The configured Gemini model is unavailable.",
+                   "model_parameter": "Gemini rejected the model configuration.",
+                   "token_limit": "The input exceeds the model limit."}
+        return ProviderRejected(502, message.get(failure.reason, "Gemini rejected this request.") + " No credits charged.")
     status = 504 if failure.reason in {"timeout", "inflight_timeout", "deadline"} else 503
     return ProviderUnavailable(status, "Gemini is temporarily unavailable. Please try again later.",
                                headers={"Retry-After": str(failure.delay or 60)})
@@ -174,8 +185,11 @@ def reserve(redis, cfg, policy, result, model, owner, estimate, output, remainin
         blocks=[health.blocks(budget.prefix, model.model_id, k) for k in keys])
     if not ticket:
         result.error_category = reason
+        result.quota_scope = budget.scope
+        telemetry.label("quota_scope", budget.scope or "route")
         telemetry.count("quota_" + reason)
-        raise limited(reason, budget.delay)
+        raise limited(reason, budget.delay, budget.scope)
+    result.quota_scope = ""
     result.quota_admitted = True
     result.remaining_rpd = ticket.remaining
     return budget, circuit, ticket, keys[ticket.project_index]
@@ -202,7 +216,8 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
     result.fallback_enabled = cfg.fallback and policy.fallback
     result.max_attempts = min(cfg.attempts, policy.attempts) if result.fallback_enabled else 1
     try:
-        wire = gemini.schema_for(schema) if schema else None
+        # ATS uses JSON mode. Keep the full local model for validation in parse().
+        wire = {} if result.service == "ats_scanner" else gemini.schema_for(schema) if schema else None
     except (ValueError, TypeError, RecursionError):
         result.error_category = "unsupported_schema"
         raise ProviderRejected(502, "Unsupported response format.") from None
@@ -223,7 +238,7 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
     if not models:
         result.error_category = "no_eligible_model"
         result.fallback_skip_reason = next(iter(result.excluded_models.values()), "model_unavailable")
-        raise limited("access")
+        raise ProviderUnavailable(503, "No compatible AI model is configured for this tool. No credits charged.")
     result.primary_model = models[0].model_id
     if not result.fallback_enabled:
         models = models[:1]
@@ -250,9 +265,10 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
                 result.fallback_skip_reason = block
             if cfg.telemetry:
                 publish("ai_gateway_skip", request_id=result.request_id, service=result.service,
-                        model=model.model_id, reason=result.error_category, quota_admitted=False,
+                        model=model.model_id, reason=result.error_category, quota_scope=result.quota_scope,
+                        quota_admitted=False,
                         retry_after_seconds=int((exc.headers or {}).get("Retry-After", 0)))
-            if result.error_category in {"unavailable", "cooldown"}:
+            if result.error_category in {"unavailable", "cooldown"} or result.quota_scope in {"application", "service", "user"}:
                 raise
             continue
         if until <= monotonic():
@@ -272,6 +288,9 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
         code = failure.code if failure else 200
         result.provider_status = code
         result.error_category = failure.reason if failure else ""
+        if code == 429:
+            result.quota_scope = "provider"
+            telemetry.label("quota_scope", "provider")
         telemetry.label("provider_status", code)
         telemetry.label("provider_reason", result.error_category or "ok")
         telemetry.label("model", model.model_id)
@@ -290,7 +309,7 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
             cooldown = None
         if cfg.telemetry:
             publish("ai_gateway_attempt", request_id=result.request_id, service=result.service,
-                    model=model.model_id, project=key.project, credential=key.identifier,
+                    model=model.model_id,
                     attempt=result.attempts, sent=sent, provider_status=code,
                     reason=result.error_category or "ok", latency_ms=elapsed,
                     half_open=ticket.probe, cooldown_seconds=cooldown,
@@ -331,7 +350,7 @@ def generate(*, service: str, payload: object, owner_id: str, instructions: str 
     try:
         if not cfg or not cfg.enabled or not owner_id or service not in cfg.policies:
             result.error_category = "configuration"
-            raise limited("unavailable")
+            raise ProviderUnavailable(503, "AI generation is disabled or misconfigured. No credits charged.")
         until = started + min(cfg.deadline, cfg.policies[service].timeout)
         if deadline is not None:
             until = min(deadline, until)

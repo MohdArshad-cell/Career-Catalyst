@@ -1,5 +1,6 @@
 """Account-scoped, one-hour replay for verified reports. Redis never holds readable resumes."""
 import base64
+from contextlib import contextmanager
 from datetime import date
 import hashlib
 import hmac
@@ -37,6 +38,49 @@ def codec(key):
     secret = os.environ["SUPABASE_SERVICE_KEY"].encode()
     material = hmac.digest(secret, b"career-review:v1:" + key.encode(), hashlib.sha256)
     return Fernet(base64.urlsafe_b64encode(material))
+
+
+@contextmanager
+def tool_submission(redis, owner, action, request):
+    """Guard short reconnects for legacy tools without a durable report ledger."""
+    key = digest([owner, action, request.model_dump(mode="json")])
+    cache = "tool:v1:" + key
+    cipher = codec(key)
+    lock = redis.lock(cache + ":building", timeout=120)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "This request is already in progress.")
+    try:
+        hit = redis.get(cache)
+        if hit in ("pending", b"pending"):
+            raise HTTPException(409, "Payment confirmation is pending. Check your balance before retrying.")
+        if hit:
+            yield json.loads(cipher.decrypt(hit)), None
+            return
+
+        def save(result, charge):
+            # Reserve a short replay guard *before* debit, including ambiguous
+            # database timeouts. Never return a paid result before confirmation.
+            payload = cipher.encrypt(json.dumps(result, ensure_ascii=False).encode())
+            if not redis.set(cache, "pending", nx=True, ex=120):
+                raise HTTPException(409, "This request is already being processed.")
+            try:
+                balance = charge()
+            except HTTPException as error:
+                if error.status_code == 402:
+                    redis.delete(cache)
+                raise
+            try:
+                redis.set(cache, payload, ex=60)
+            except RedisError:
+                telemetry.count("cache_unavailable")
+            return balance
+
+        yield None, save
+    finally:
+        try:
+            lock.release()
+        except RedisError:
+            telemetry.count("lock_expiry")
 
 
 def run_report(database, redis, owner, operation, request, action_id, generate):

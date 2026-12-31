@@ -129,7 +129,7 @@ def workflow():
 
 class Reliability(TestCase):
     def test_errors_and_private_logs(self):
-        for code, reason in [(400, "rejected"), (429, "rate_limit"), (503, "outage")]:
+        for code, reason in [(400, "schema"), (429, "rate_limit"), (503, "outage")]:
             with self.subTest(code=code), workflow() as env:
                 env.provider.side_effect = existing.gemini.APIError(code, {"error": {"message": "schema SECRET candidate@example.org"}})
                 with self.assertLogs("uvicorn.error", level="INFO") as logs, telemetry.baseline("tailor"):
@@ -148,6 +148,7 @@ class Reliability(TestCase):
             env.redis.get.side_effect = db.get
             env.redis.set.side_effect = lambda key, value, ex: db.update({key: value})
             existing.gateway.ProviderBudget.return_value.admit.return_value = ("rpd", None)
+            existing.gateway.ProviderBudget.return_value.scope = "project"
             result = env.submit()
             self.assertEqual(result["fallback"], "daily")
             self.assertEqual(env.actions, ["hold", "fail"])

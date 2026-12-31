@@ -31,7 +31,7 @@ from .models import (
 from .generator import ResumeGenerator
 from app.services.tailor import telemetry
 from app.generator import PreviewError
-from app.services.review_results import run_report
+from app.services.review_results import run_report, tool_submission
 from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
 from app.services.cover_letter_service import execute_cover_letter_chain
@@ -296,21 +296,20 @@ def cleanup_session_and_task(task_id: str, session_dir: str):
 # ==========================================
 # 5. UTILITY: PDF UPLOAD & RATE LIMITING
 # ==========================================
-def check_user_rate_limit(user_id: str, max_requests: int = 5, window_seconds: int = 60):
-    """Prevent API abuse: max N requests per window per user."""
-    key = f"rate_limit:{user_id}"
+def check_user_rate_limit(user_id, scope, max_requests=5, window_seconds=60):
+    """Local endpoints and anonymous tools have independent fixed windows."""
+    key = f"rate_limit:{scope}:{user_id}"
     try:
-        current = redis_client.get(key)
-        if current and int(current) >= max_requests:
-            raise HTTPException(status_code=429, detail="Too many requests. Please wait a moment before trying again.")
-        pipe = redis_client.pipeline()
-        pipe.incr(key)
-        pipe.expire(key, window_seconds)
-        pipe.execute()
-    except HTTPException:
-        raise
+        count, wait = redis_client.eval("""
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+            return {count, redis.call('TTL', KEYS[1])}
+        """, 1, key, window_seconds)
     except Exception:
-        pass  # If Redis is down, don't block the user
+        raise HTTPException(503, "Rate limiting unavailable. Please try again later.") from None
+    if count > max_requests:
+        raise HTTPException(429, f"This tool is rate limited. Retry in {max(1, wait)} seconds.",
+                            headers={"Retry-After": str(max(1, wait))})
 
 
 @app.post("/api/upload-pdf")
@@ -405,7 +404,7 @@ async def download_files(task_id: str, background_tasks: BackgroundTasks):
 # ==========================================
 @app.post("/api/ai/compile-only")
 def compile_latex_only(request: CompileRequest, user_auth: dict = Depends(verify_user_only)):
-    check_user_rate_limit(user_auth["user_id"], max_requests=15)
+    check_user_rate_limit(user_auth["user_id"], "compile", max_requests=15)
     if not 0 < len(request.latex_code) <= 300_000:
         raise HTTPException(422, "Choose a nonempty LaTeX document within 300,000 characters.")
     try:
@@ -498,7 +497,8 @@ def review(operation, wrapper, request, auth, key, generate):
                 switch = "REVIEW_SCANNER_ENABLED" if operation == "ai_evaluate" else "REVIEW_XRAY_ENABLED"
                 if os.getenv(switch, "true").lower() != "true":
                     raise HTTPException(503, "This review is temporarily paused. No credits used.")
-            check_user_rate_limit(owner)
+            if operation == "ai_ats_xray":
+                check_user_rate_limit(owner, "ats_xray")
             result = run_report(supabase, redis_client, owner, operation, request, key, generate)
             if getattr(request, "editor", False):
                 attach_ticket(result, owner)
@@ -552,7 +552,7 @@ def export_letter(request: LetterRevision, user_auth: dict = Depends(verify_user
     letter_editor.require_editor()
     owner = user_auth["user_id"]
     with telemetry.baseline("letter_export"):
-        check_user_rate_limit(owner)
+        check_user_rate_limit(owner, "letter_export")
         return {"cover_letter": revise(request, owner)}
 
 
@@ -561,7 +561,7 @@ def sample_letter(user_auth: dict = Depends(verify_user_only)):
     letter_editor.require_editor()
     owner = user_auth["user_id"]
     with telemetry.baseline("letter_sample"):
-        check_user_rate_limit(owner)
+        check_user_rate_limit(owner, "letter_sample")
         sample = CoverLetterRequest(
             editor=True, company="Maple & Pine", role="Design Assistant",
             job_description="The team is making appointment scheduling more accessible for patients.",
@@ -572,51 +572,58 @@ def sample_letter(user_auth: dict = Depends(verify_user_only)):
         result = letter_editor.compose(sample, owner, sample=True)
         return {"cover_letter": dict(attach_ticket(result, owner), cached=False, charged_credits=0)}
 
-def run_tool(auth, action, wrapper, price, build):
+def run_tool(auth, action, wrapper, price, request, build):
     """The business operation charges once, after a validated gateway result."""
     owner = auth["user_id"]
-    if auth["current_tokens"] < price:
-        raise HTTPException(402, f"This tool requires {price} tokens.")
-    check_user_rate_limit(owner)
     start = time.monotonic()
     charged = 0
+    status = "failed"
     try:
-        with telemetry.baseline(action):
-            result = build(owner)
-            deduct_token_and_log(owner, auth["current_tokens"], action, cost=price)
+        with telemetry.baseline(action), tool_submission(redis_client, owner, action, request) as (cached, save):
+            if cached is not None:
+                status = "success"
+                return {wrapper: cached, "cached": True, "charged_credits": 0}
+            if auth["current_tokens"] < price:
+                raise HTTPException(402, f"This tool requires {price} tokens.")
+            try:
+                result = build(owner)
+            except ValueError:
+                raise HTTPException(422, "Check the required inputs for this tool.") from None
+            save(result, lambda: deduct_token_and_log(owner, auth["current_tokens"], action, cost=price))
             charged = price
+            status = "success"
             telemetry.count("credit_delta", -price)
-            return {wrapper: result}
+            return {wrapper: result, "cached": False, "charged_credits": price}
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(503, "Could not complete the request.") from None
     finally:
-        log_generation(owner, action, "success" if charged else "failed",
+        log_generation(owner, action, status,
                        int((time.monotonic()-start)*1000), tokens_deducted=charged)
 
 
 @app.post("/api/ai/interview")
 def interview(request: InterviewRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    return run_tool(user_auth, "ai_interview", "interview_data", 3,
+    return run_tool(user_auth, "ai_interview", "interview_data", 3, request,
                     lambda owner: execute_interview_chain(request.job_description, request.resume_text, request.interview_round, model=request.ai_model, owner=owner))
 
 
 @app.post("/api/ai/linkedin")
 def linkedin_optimize(request: LinkedInRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    return run_tool(user_auth, "ai_linkedin", "linkedin_data", 2,
+    return run_tool(user_auth, "ai_linkedin", "linkedin_data", 2, request,
                     lambda owner: execute_linkedin_chain(request.linkedin_content, request.tone, model=request.ai_model, target_role=request.target_role, owner=owner))
 
 
 @app.post("/api/ai/outreach")
 def outreach_generate(request: OutreachRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    return run_tool(user_auth, "ai_outreach", "outreach_data", 1,
+    return run_tool(user_auth, "ai_outreach", "outreach_data", 1, request,
                     lambda owner: execute_outreach_chain(request.resume_text, request.job_description, request.tone, model=request.ai_model, owner=owner))
 
 
 @app.post("/api/ai/roadmap")
 def roadmap_generate(request: RoadmapRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    return run_tool(user_auth, "ai_roadmap", "roadmap_data", 2,
+    return run_tool(user_auth, "ai_roadmap", "roadmap_data", 2, request,
                     lambda owner: execute_roadmap_chain(request.resume_text, request.target_goal, request.timeframe, model=request.ai_model, owner=owner))
 
 
@@ -627,7 +634,7 @@ def visualizer_models():
 
 @app.post("/api/ai/project-visualizer")
 def project_visualizer_generate(request: ProjectVisualizerRequest, user_auth: dict = Depends(verify_user_and_tokens)):
-    return run_tool(user_auth, "ai_project_visualizer", "visualizer_data", 1,
+    return run_tool(user_auth, "ai_project_visualizer", "visualizer_data", 1, request,
                     lambda owner: execute_visualizer_chain(request.project_description, model=request.ai_model, owner=owner))
 
 
@@ -650,22 +657,9 @@ class ResignationLetter(BaseModel):
 def rewrite_bullet(req: BulletRewriteRequest, request: Request):
     """Free tool: Rewrite a single resume bullet using STAR/XYZ formula."""
     ip = request.client.host if request.client else "unknown"
-    key = f"rate_limit_free_bullet:{ip}"
-    try:
-        current = redis_client.get(key)
-        if current and int(current) >= 10:
-            raise HTTPException(429, "Too many free requests. Please try again in an hour.")
-        
-        pipe = redis_client.pipeline()
-        pipe.incr(key)
-        pipe.expire(key, 3600)
-        pipe.execute()
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(503, "Rate limiting unavailable.") from None
+    check_user_rate_limit(ip, "free_bullet", 10, 3600)
 
-    prompt = f"""Rewrite this weak resume bullet point into a powerful, metric-driven statement using the XYZ formula (Accomplished [X] as measured by [Y], by doing [Z]).
+    prompt = f"""Rewrite this weak resume bullet point into a powerful, metric-driven statement using an action, method and supported outcome. Use only facts and measurements from the original. Never invent a metric or take qualifications from the target role.
 
 ORIGINAL BULLET: {req.bullet_text}
 TARGET ROLE (optional): {req.target_role or 'General'}
@@ -691,11 +685,15 @@ def answer_application_question(req: ApplicationQuestionRequest, user_auth: dict
     started = time.monotonic()
     owner = user_auth["user_id"]
     try:
-        with telemetry.baseline("application_question"):
+        with telemetry.baseline("application_question"), tool_submission(
+                redis_client, owner, "application_question", req) as (cached, save):
+            if cached is not None:
+                return {"answer": cached, "tokens_left": user_auth["current_tokens"],
+                        "charged_credits": 0, "cached": True}
             answer, cost = draft_answer(req, owner)
             balance = user_auth["current_tokens"]
             if cost:
-                balance = deduct_token_and_log(owner, balance, "application_question", cost=cost)
+                balance = save(answer, lambda: deduct_token_and_log(owner, balance, "application_question", cost=cost))
                 telemetry.count("credit_delta", -cost)
             else:
                 telemetry.count("resume_drafts")
@@ -806,20 +804,7 @@ async def redeem_referral(code: str = Body(..., embed=True), user_auth: dict = D
 def generate_resignation_letter(req: ResignationRequest, request: Request):
     """Free tool: Generate a resignation letter."""
     ip = request.client.host if request.client else "unknown"
-    key = f"rate_limit_free_resignation:{ip}"
-    try:
-        current = redis_client.get(key)
-        if current and int(current) >= 5:
-            raise HTTPException(429, "Too many free requests. Please try again later.")
-        
-        pipe = redis_client.pipeline()
-        pipe.incr(key)
-        pipe.expire(key, 3600)
-        pipe.execute()
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(503, "Rate limiting unavailable.") from None
+    check_user_rate_limit(ip, "free_resignation", 5, 3600)
 
     prompt_template = load_prompt("resignation", "prompt_resignation.txt")
     prompt = prompt_template \
@@ -923,7 +908,7 @@ async def get_saved_resumes(user_auth: dict = Depends(verify_user_only)):
         res = supabase.table("user_resumes").select("*").eq("user_id", user_id).order("created_at", desc=True).execute()
         return {"resumes": res.data or []}
     except Exception as e:
-        print(f"❌ SUPABASE GET RESUME ERROR: {e}")
+        telemetry.logger.error("vault_read_failed type=%s", type(e).__name__)
         raise HTTPException(status_code=500, detail="Failed to fetch saved resumes.")
 
 @app.post("/api/profile/resume")
@@ -944,7 +929,7 @@ async def save_master_resume(request: SaveResumeRequest, user_auth: dict = Depen
             
         return {"status": "success", "message": "Resume saved successfully!"}
     except Exception as e:
-        print(f"❌ SUPABASE SAVE RESUME ERROR: {e}")
+        telemetry.logger.error("vault_save_failed type=%s", type(e).__name__)
         raise HTTPException(status_code=500, detail="Failed to save resume.")
 
 @app.delete("/api/profile/resume/{resume_id}")
@@ -955,5 +940,5 @@ async def delete_saved_resume(resume_id: str, user_auth: dict = Depends(verify_u
         supabase.table("user_resumes").delete().eq("id", resume_id).eq("user_id", user_id).execute()
         return {"status": "success", "message": "Resume deleted successfully!"}
     except Exception as e:
-        print(f"❌ SUPABASE DELETE RESUME ERROR: {e}")
+        telemetry.logger.error("vault_delete_failed type=%s", type(e).__name__)
         raise HTTPException(status_code=500, detail="Failed to delete resume.")

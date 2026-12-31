@@ -152,6 +152,9 @@ def free_export(profile, request, owner, job_id, export_key, fallback, retry_at,
     messages = {
         "daily": "Daily AI request limit reached.",
         "rate_limit": "Gemini is temporarily rate limited.",
+        "application_limit": "The application rate limit was reached.",
+        "configuration": "AI model access is unavailable.",
+        "schema": "Gemini rejected the response format.",
         "outage": "Gemini was unavailable.",
         "rejected": "Gemini rejected this request.",
         "invalid_response": "Gemini returned an unreadable or incomplete response.",
@@ -178,12 +181,19 @@ def free_export(profile, request, owner, job_id, export_key, fallback, retry_at,
 
 def remember_fallback(redis, key, job_id, error):
     delay = int((error.headers or {}).get("Retry-After", "60"))
+    info = getattr(error, "result", None)
     if isinstance(error, NoImprovement):
         reason = error.reason
     elif isinstance(error, DailyRequestLimit):
         reason = "daily"
     elif error.status_code == 429:
-        reason = "rate_limit"
+        reason = ("application_limit" if getattr(info, "quota_scope", "") in
+                  {"service", "user", "application"} else "rate_limit")
+    elif getattr(info, "error_category", "") in {"configuration", "key_invalid", "no_eligible_model",
+                                                "access", "permission", "project_restricted"}:
+        reason = "configuration"
+    elif getattr(info, "error_category", "") == "response_schema":
+        reason = "schema"
     elif isinstance(error, ProviderRejected):
         reason = "rejected"
     else:

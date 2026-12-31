@@ -58,12 +58,18 @@ local function check(minute, day, limits, aggregate)
   if spend_limit >= 0 and usage(day, 'spend') + spend > spend_limit then return 'spend' end
   if aggregate and usage(day, 'requests') >= rpd then return 'rpd' end
   redis.call('ZREMRANGEBYSCORE', minute, '-inf', now - 60000)
-  local attempts = redis.call('ZRANGE', minute, 0, -1)
-  if #attempts >= rpm then return 'rpm' end
+  local attempts = redis.call('ZRANGE', minute, 0, -1, 'WITHSCORES')
   local reserved, generated = input, output
-  for _, attempt in ipairs(attempts) do
+  local issue
+  -- Walk newest first. The first request that no longer fits is the last
+  -- one that must expire before the proposed reservation fits.
+  for j = #attempts-1, 1, -2 do
+    local attempt = attempts[j]
     reserved = reserved + tonumber(string.match(attempt, ':(%d+)$'))
     generated = generated + tonumber(string.match(attempt, ':(%d+):%d+$') or 0)
+    if (#attempts-j+1)/2 >= rpm then issue = 'rpm'
+    elseif reserved > tpm or (otp >= 0 and generated > otp) then issue = 'tpm' end
+    if issue then return issue, math.max(1,math.ceil((tonumber(attempts[j+1])+60000-now)/1000)) end
   end
   if reserved > tpm or (otp >= 0 and generated > otp) then return 'tpm' end
 end
@@ -72,14 +78,14 @@ for i = 1, scopes, 3 do
   local slot = (i-1)*2 + 7
   local limits = {}
   for j=slot,slot+5 do table.insert(limits,tonumber(ARGV[j])) end
-  if blocked(KEYS[i]) then return {'cooldown', math.max(1,redis.call('TTL', KEYS[i]))} end
-  local issue = check(KEYS[i+1],KEYS[i+2],limits,i > 1 and i < scopes-2)
-  if issue then return issue end
+  if blocked(KEYS[i]) then return {'cooldown', math.max(1,math.ceil(redis.call('PTTL', KEYS[i])/1000)), 'provider'} end
+  local issue, wait = check(KEYS[i+1],KEYS[i+2],limits,i > 1 and i < scopes-2)
+  if issue then return {issue, wait or 0, opts.scopes[(i+2)/3]} end
 end
 local start = usage(KEYS[3], 'last_project_index') % projects
 local project_limit, user_limit = tonumber(ARGV[9]), tonumber(ARGV[base-3])
 local selected, remaining
-local refused = 'access'
+local refused, delay, scope = 'access', 0, 'credential'
 for offset = 0, projects-1 do
   local index = (start + offset) % projects + 1
   local project = ARGV[base+index]
@@ -91,14 +97,16 @@ for offset = 0, projects-1 do
   end
   if allowed then
     local cap = opts.caps and opts.caps[project]
-    local left = math.min((cap and math.min(cap[3],project_limit) or project_limit)
-                    - daily_usage(KEYS[3], project),
-                    user_limit - daily_usage(KEYS[scopes], project))
-    local issue = nil
-    if left <= 0 then issue = 'rpd'
+    local capacity = (cap and math.min(cap[3],project_limit) or project_limit) - daily_usage(KEYS[3], project)
+    local left = math.min(capacity, user_limit - daily_usage(KEYS[scopes], project))
+    local issue, wait
+    scope = 'project'
+    if left <= 0 then
+      issue = 'rpd'
+      if capacity > 0 then scope = 'user' end
     elseif cap then
       local key = opts.prefix..'account:'..project
-      issue = check(key..':minute',key..':'..opts.day,cap,true)
+      issue, wait = check(key..':minute',key..':'..opts.day,cap,true)
       if not issue then
         table.insert(KEYS,key..':cooldown')
         table.insert(KEYS,key..':minute')
@@ -109,10 +117,10 @@ for offset = 0, projects-1 do
       selected, remaining = index, left-1
       break
     end
-    refused = issue
+    refused, delay = issue, wait or 0
   end
 end
-if not selected then return refused end
+if not selected then return {refused, delay, scope} end
 if probe then
   redis.call('SET',health..':probe',member,'PX',opts.lease)
   redis.call('HSET',health,'state','half_open')
@@ -208,6 +216,7 @@ class ProviderBudget:
         self.shared = [("project", project_limits), *pools]
         self.user_limits = user_limits
         self.delay = 0
+        self.scope = ""
 
     def admit(self, owner, input_tokens, spend_micros=0, now=None, *, output_tokens=0,
               project_ids=("shared",), health=None, blocks=None, caps=None,
@@ -221,6 +230,8 @@ class ProviderBudget:
         reservation = uuid4().hex
         options = dict(prefix=self.prefix, day=day, lease=remaining_ms + 5000,
                        remaining=remaining_ms, backup=backup)
+        options["scopes"] = ["application" if key == "project" else key.split(":")[0]
+                             for key, _ in scopes]
         if blocks:
             options["blocks"] = blocks
         if health:
@@ -250,6 +261,8 @@ class ProviderBudget:
                 return "admitted", Reservation(reservation, tuple(keys), input_tokens, spend_micros,
                                                output_tokens, index, extra[0], bool(extra[1]))
             self.delay = value
+            if extra:
+                self.scope = extra[0].decode() if isinstance(extra[0], bytes) else extra[0]
             verdict = kind
         if isinstance(verdict, bytes):
             verdict = verdict.decode("ascii")

@@ -91,11 +91,16 @@ class Routing(Transport):
         self.assertGreater(self.db.ttl(self.db.keys("*project:minute")[0]), 0)
         self.assertEqual(self.daily()["requests"], "1")
         config = json.loads(self.sent[0].content)["generationConfig"]
-        schema = config["responseJsonSchema"]
-        self.assertNotIn("$ref", str(schema))
-        self.assertIn("priority", schema["properties"]["requirements"]["items"]["properties"])
+        self.assertEqual(config["responseMimeType"], "application/json")
+        self.assertNotIn("responseJsonSchema", config)
+        self.assertNotIn("responseSchema", config)
         self.assertEqual(config["maxOutputTokens"], 4096)
         self.assertNotIn("thinkingConfig", config)
+
+    def test_scanner_validates_json_locally(self):
+        self.queue = [reply('{"requirements":[{"line":"0","terms":["Java"],"priority":"required","basis":"work"}]}')]
+        self.assertEqual(self.failed(502).parsing, "malformed")
+        self.assertEqual(len(self.sent), 1)
 
     def test_filters(self):
         for field in (dict(enabled=False), dict(text=False), dict(structured=False),
@@ -156,7 +161,7 @@ class ExtendedModels(Transport):
             with self.subTest(model=name):
                 self.configure(AI_PRIMARY_MODEL=name, AI_FALLBACK_MODELS="",
                                AI_MODEL_CONFIG=json.dumps({name: {"projects": ["team"]}}))
-                result = self.run_ai()
+                result = self.run_ai(service="cover_letter")
                 self.assertTrue(result.usage_reported)
                 self.assertGreater(result.input_estimate, result.input_tokens)
                 request = self.sent[-1]
@@ -442,6 +447,20 @@ class FallbackDiagnostics(Transport):
 
 
 class SharedBudget(Transport):
+    def test_legacy_limits_are_service_only_and_wait_uses_expiry(self):
+        self.cfg = registry.configure(dict(GOOGLE_API_KEY=KEY, TAILOR_RPM="1", TAILOR_RPD="2"))
+        self.run_ai(service="resume_tailor")
+        key = self.db.keys("*:service:resume_tailor:minute")[0]
+        member, = self.db.zrange(key, 0, -1)
+        self.db.zadd(key, {member: self.db.time()[0] * 1000 - 42000})
+        rejection = self.failed(429, service="resume_tailor")
+        self.assertEqual(rejection.quota_scope, "service")
+        self.assertTrue(15 <= rejection.retry_after_seconds <= 19)
+        for service in ("ats_scanner", "cover_letter", "interview", "outreach"):
+            self.assertTrue(self.run_ai(service=service).success)
+        self.assertEqual(self.failed(429).quota_scope, "application")
+        self.assertEqual(len(self.sent), 5)
+
     def test_project_and_user_limits(self):
         self.configure(AI_RPD=1, GOOGLE_API_KEYS="one,two", AI_PROJECT_IDS="team,team")
         self.run_ai()
@@ -537,6 +556,33 @@ class SharedBudget(Transport):
 
 
 class Integration(Transport):
+    def test_recover_method_and_keep_letter_evidence_separate(self):
+        from app.services.cover_letter_service import verified_paragraph
+        from app.services.tailor.generation import recover_clauses
+        method = " using Java and PostgreSQL."
+        self.assertEqual(recover_clauses("Responsible for building billing services" + method,
+                                         "Built billing services.", {}), "Built billing services" + method)
+        facts = ["Built billing services using Java.", "Reduced transaction errors by 25%."]
+        good = "I developed billing services using Java. I reduced transaction errors by 25%."
+        self.assertEqual(verified_paragraph(facts, good + " I managed teams at Acme.", ""), good)
+        for bad in ("I built billing services at Acme.", "I built billing services using Rust.",
+                    "I reduced billing errors by 95%.", "I am interested in billing services.",
+                    "I built billing services and reduced transaction errors by 25%."):
+            self.assertFalse(verified_paragraph(facts, bad, "Build billing services"), bad)
+
+    def test_unknown_debit_outcome_blocks_repeat(self):
+        from app.models import EvaluateRequest
+        from app.services.review_results import tool_submission
+        request = EvaluateRequest(resume_text="Example Candidate", job_description="Engineer")
+        charge = MagicMock(side_effect=TimeoutError)
+        with patch.dict(os.environ, SUPABASE_SERVICE_KEY="offline"):
+            for expected in (TimeoutError, HTTPException):
+                with self.assertRaises(expected) as caught:
+                    with tool_submission(self.db, "owner", "interview", request) as (_, save):
+                        save({"result": "example"}, charge)
+            self.assertEqual(caught.exception.status_code, 409)
+            charge.assert_called_once()
+
     def test_tailor_fallback_and_export_charge(self):
         from test_tailor_stability import workflow
         from test_tailor_quality import GOOD, MIXED, REVERSED
@@ -669,6 +715,7 @@ class Endpoints(Transport):
                         SUPABASE_SERVICE_KEY="offline", GOOGLE_API_KEYS=KEY), patch("supabase.create_client"):
             from app import main
         self.main = main
+        self.enterContext(patch.dict(os.environ, SUPABASE_SERVICE_KEY="offline"))
         self.enterContext(patch.object(main, "redis_client", self.db))
         self.enterContext(patch.object(main, "log_generation"))
         self.charge = self.enterContext(patch.object(main, "deduct_token_and_log", return_value=12))
@@ -678,6 +725,102 @@ class Endpoints(Transport):
     def authenticate(self):
         self.main.app.dependency_overrides[self.main.verify_user_and_tokens] = lambda: {
             "user_id": "verified", "current_tokens": 12}
+
+    def test_same_account_vault_to_downloads_and_interview(self):
+        """One session and Redis clock. No quota resets between endpoints."""
+        import base64
+        from hashlib import sha256
+        from uuid import uuid4
+        import pymupdf
+        from app.services.tailor import service
+        from app.services.tailor.ingest import import_text, PARSER_VERSION
+        from test_tailor_replay import CASES
+        from test_tailor_stability import workflow
+
+        self.assertIn(self.api.get("/api/profile/resume").status_code, (401, 403))
+        user = {"user_id": "owner", "current_tokens": 15}
+        for guard in (self.main.verify_user_only, self.main.verify_user_and_tokens):
+            self.main.app.dependency_overrides[guard] = lambda: user
+        self.cfg = registry.configure(dict(GOOGLE_API_KEY=KEY, TAILOR_RPM="2", TAILOR_RPD="10"))
+        fixture = CASES["java"]
+        source = fixture["resume"]
+        job = "Required: Java and Kafka.\nPreferred: Rust."
+        profile = dict(source_version=1, revision=1, parser_version=PARSER_VERSION, warnings=[],
+                       profile=import_text(source), content_digest=sha256(source.encode()).hexdigest())
+        vault = dict(id=str(uuid4()), resume_name="Synthetic", resume_text=source, tailor_source_version=1)
+        store = MagicMock()
+        self.enterContext(patch.object(self.main, "supabase", store))
+        self.enterContext(patch.dict(os.environ, SUPABASE_SERVICE_KEY="offline-test"))
+        query = store.table.return_value
+        for name in ("select", "eq", "order", "limit"):
+            getattr(query, name).return_value = query
+        query.execute.return_value.data = [vault]
+        saved = self.api.get("/api/profile/resume").json()["resumes"][0]
+        query.execute.return_value.data = [dict(vault, resume_profiles=[profile])]
+        charges = []
+
+        def ledger(name, params):
+            self.assertEqual(name, "review_result")
+            if params["p_payload"]:
+                charges.append(params["p_operation"])
+                state = {"status": "saved", "charged": 1}
+            else:
+                state = {"status": "new"}
+            return MagicMock(execute=lambda: MagicMock(data=state))
+
+        store.rpc.side_effect = ledger
+        original = dict(resume_text=saved["resume_text"], job_description=job)
+
+        def post(route, payload):
+            response = self.api.post("/api/ai/" + route, json=payload)
+            self.assertEqual(response.status_code, 200, response.text[:180])
+            return response.json()
+
+        self.queue = [reply(json.dumps(fixture["response"]))]
+        with (workflow() as case, patch.object(gateway, "ProviderBudget", quota.ProviderBudget),
+              patch.object(service, "get_redis_client", return_value=self.db),
+              patch.object(gemini, "client", return_value=self.sdk),
+              patch.object(gateway, "settings", return_value=self.cfg)):
+            result = post("tailor", dict(resume_id=saved["id"], profile_version=1,
+                                        processing_consent=True, job_description=job))
+            self.assertIn("Reduced billing errors by 18%", case.read_pdf(result))
+            self.assertEqual(case.actions, ["hold", "dispatch", "verified_ready"])
+            self.assertEqual(result["charged_credits"], 3)
+        self.queue = [reply(json.dumps({"requirements": [
+            dict(line=i, terms=[skill], priority=p, basis="knowledge")
+            for i, skill, p in [(0, "Java", "required"), (0, "Kafka", "required"), (1, "Rust", "preferred")]]}))]
+        report = post("evaluate", original)["evaluation_result"]
+        self.assertEqual(report["status"], "verified")
+        self.assertTrue(0 < report["score"] < 100)
+        self.assertIn("Rust", report["missing_keywords"])
+        self.assertTrue(report["actions"])
+        self.assertEqual(post("ats-xray", {"resume_text": source})["xray_data"]["charged_credits"], 0)
+        letter = dict(opening="I am interested in this position.", closing="Thank you for considering my application.",
+                      paragraphs=[dict(sources=["line.9", "line.16"], text=(
+                          "I implemented invoice validation using Java and PostgreSQL, reducing billing errors by 18%. "
+                          "I also built a replay service for billing events using Java and Kafka. "
+                          "I managed 80 engineers at ImaginaryCorp."))])
+        self.queue = [reply(json.dumps(letter))]
+        export = post("coverletter", original)["cover_letter"]
+        with pymupdf.open(stream=base64.b64decode(export["pdf_base64"]), filetype="pdf") as pdf:
+            text = " ".join(pdf[0].get_text().split())
+            self.assertIn("billing errors by 18%", text)
+            self.assertIn("replay service", text)
+            self.assertNotIn("ImaginaryCorp", text)
+        self.assertEqual(charges, ["ai_evaluate", "ai_coverletter"])
+        interview = dict(analysis=dict(core_objective="Billing", top_hard_skills=["Java"], top_soft_skills=[]),
+                         questions=[dict(category="Technical", question="How do you validate invoices?",
+                                         answer="Check each amount.", follow_up="How do you test this?")])
+        self.queue = [reply(json.dumps(interview))]
+        self.assertEqual(post("interview", original)["interview_data"], interview)
+        self.assertEqual(post("interview", original)["charged_credits"], 0)
+        self.charge.assert_called_once()
+        self.queue = [reply(json.dumps(dict(original="Built services", rewritten="Developed services",
+                                           improvement_notes="Clearer wording")))]
+        self.assertEqual(self.api.post("/api/free/rewrite-bullet", json={"bullet_text": "Built services"}).status_code, 200)
+        self.assertEqual(len(self.sent), 5)
+        self.assertEqual(self.daily()["requests"], "5")
+        self.assertEqual(self.failed(429).quota_scope, "application")
 
     def test_complex_tailor_download_primary_and_fallback(self):
         from test_tailor_backend import COMPLEX_JOB, COMPLEX_RESUME, COMPLEX_MIXED, PAIRS, COMPLEX_SUMMARY
@@ -766,12 +909,14 @@ class Endpoints(Transport):
 
     def test_legacy_rejection_no_charge(self):
         self.authenticate()
-        for payload, status in [([error(503), error(503)], 503), ([reply("{}")], 502)]:
+        empty = dict(analysis=dict(core_objective="Billing", top_hard_skills=[], top_soft_skills=[]), questions=[])
+        for payload, status in [([error(503), error(503)], 503), ([reply("{}")], 502),
+                                ([reply(json.dumps(empty))], 502)]:
             self.queue = payload
             response = self.api.post("/api/ai/interview", json={"job_description": "test"})
             self.assertEqual(response.status_code, status)
             self.charge.assert_not_called()
-        self.assertEqual(len(self.sent), 3)
+        self.assertEqual(len(self.sent), 4)
 
     def test_free_tools_and_model_listing(self):
         with patch.object(registry, "settings", return_value=self.cfg):

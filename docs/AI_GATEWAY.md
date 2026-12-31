@@ -94,11 +94,48 @@ AI_PROJECT_IDS=<project-one>,<project-one>,<project-two>
 Never paste API keys into a ticket, chat or diagnostic log. Leave the mapping unset when uncertain. Both models can operate under one conservative quota scope if both are authorized on every key. A structurally valid mapping cannot prove project ownership.
 
 - Legacy `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `TAILOR_MODEL` and `TAILOR_PROJECT_IDS` are accepted. Keep the existing project labels stable across releases and key replacement. Duplicate secrets are removed. Missing or conflicting labels collapse to one shared allowance. Explicit project filters require valid mappings.
-- `AI_RPM`, `AI_INPUT_TPM`, `AI_RPD` override `TAILOR_RPM`, `TAILOR_INPUT_TPM`, `TAILOR_RPD`. Inherited application ceilings are 5, 60000 and 20 respectively. These numbers are not Google quota guarantees. Lower them to fit actual available capacity, including other consumers. The default owner minute cap is two attempts across services.
+- `AI_RPM` and `AI_INPUT_TPM` bound all services together over a rolling minute. `AI_RPD` caps each confirmed project until midnight Pacific. Defaults are 5 attempts, 60000 input tokens and 20 attempts per day. These are application ceilings. Set lower values when provider capacity or other consumers require them. The owner ceiling defaults to the smaller of 5 RPM and the application RPM. Explicit `AI_USER_LIMITS` still apply across services. A fallback attempt consumes its own reservation.
+- `TAILOR_RPM`, `TAILOR_INPUT_TPM` and `TAILOR_RPD` now restrict only `resume_tailor`. An explicit service limits object takes precedence. If the old values represented actual project capacity, set the corresponding `AI_*` caps to those verified values. No migration or counter reset is needed.
 - `AI_PROJECT_LIMITS`, `AI_QUOTA_POOLS` map project labels or pool names to JSON limits. A limit object requires `rpm`, `input_tpm`, `rpd` and optionally accepts `daily_tokens`, `output_tpm`, `spend_micros`. `AI_USER_LIMITS` overrides individual owner fields. `AI_GLOBAL_BUDGET` accepts the optional caps. Spend stays zero under the free-only policy.
 - `AI_MODEL_CONFIG` maps configured IDs to overrides for enabled, priority, timeout, temperature, supported formats, token ceilings, allowed_services, projects, limits or a named pool. Model and pool caps are conservative aggregate ceilings across credentials. Project and owner daily limits apply per mapped project. Shared minute limits apply across all projects.
 - `AI_SERVICE_POLICIES` maps existing service names to preferred and allowed_models arrays, output, timeout, attempts, fallback, structured or limits. For example, `{"ats_scanner":{"timeout":15,"output":4096,"preferred":["gemini-3.5-flash-lite"]}}`. Settings with invalid names or invalid limits disable remote generation and emit a configuration error without secrets.
 - To retire a model, remove its ID from the primary or fallback list and overrides together, or set its `enabled` flag to false with another configured model available. For a new model, review Google lifecycle, supported request parameters, pricing and project access, update the reviewed allowlist and capability ceilings in the registry, then add SDK wire tests and configuration. Business services need no provider changes.
+
+### Minimal deployment and optional caps
+
+Keep existing free-only credentials, Redis, allowed model IDs and billing safeguards. No new variable is mandatory. Leave project mapping unset if ownership is unverified. Never use the number of keys as a quota multiplier. For example, three keys belonging to two confirmed projects use `AI_PROJECT_IDS=project-a,project-a,project-b`. Use the same ordering as `GOOGLE_API_KEYS`.
+
+The following are syntax examples for a deployment whose free capacity has been verified separately. Do not overwrite stricter caps. The first three are numeric strings. The remaining values are optional JSON objects, without shell quoting in Render.
+
+```dotenv
+AI_RPM=5
+AI_RPD=20
+AI_INPUT_TPM=60000
+AI_USER_LIMITS={"rpm":5,"rpd":15}
+AI_MODEL_CONFIG={"gemini-3.5-flash-lite":{"pool":"lite"},"gemini-3.1-flash-lite":{"pool":"lite"}}
+AI_QUOTA_POOLS={"lite":{"rpm":5,"input_tpm":60000,"rpd":20}}
+AI_SERVICE_POLICIES={"resume_tailor":{"limits":{"rpm":2,"input_tpm":60000,"rpd":10}}}
+```
+
+The gateway reports `quota_scope` and `retry_after_seconds` on admission failures. The project and model reservations are distinct from application credits. A sent request can consume provider capacity even when rejected by the provider or by local checks. HTTP 429 responses include `Retry-After`. Replaying a verified export never calls the provider.
+
+### Optional one-request ATS smoke check
+
+Run only with approved free credentials, an existing user ID in `SMOKE_OWNER`, the actual quota Redis and sufficient provider capacity. Run from `resume-engine` using the configured backend environment. This sends one synthetic JD, disables fallback for this process, bypasses no quota checks and performs no user debit. It does not exercise login or the billing ledger.
+
+```powershell
+@'
+import os
+os.environ["AI_MAX_ATTEMPTS"] = "1"
+os.environ["AI_FALLBACK_ENABLED"] = "false"
+from app.services.evaluate_service import execute_evaluate_chain
+result = execute_evaluate_chain(
+    "Example Candidate\nSkills\nTools: Python, SQL\nExperience\nAnalyst | Example | 2023 - Present\n- Automated weekly reports using Python.",
+    "Required: Python.\nPreferred: Rust.", owner=os.environ["SMOKE_OWNER"])
+print(result["status"], result["score"], result.get("note", ""))
+assert result["status"] == "verified" and result["score"] is not None
+'@ | python -
+```
 
 ### Optional six-model Tailor configuration
 

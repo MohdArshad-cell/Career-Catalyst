@@ -529,7 +529,8 @@ def relationship_reason(source, text, *, summary=False, claims=None):
     """Match a proposed action to one source action, never to pooled resume evidence."""
     originals, candidates = (facts(source) if claims is None else claims), facts(text)
     remaining = list(enumerate(originals))
-    for pos, new in enumerate(candidates):
+    matched = []
+    for new in candidates:
         cause = "relationship"
         for i, (index, old) in enumerate(remaining):
             if old.recipient != new.recipient or old.endpoints != new.endpoints:
@@ -540,16 +541,15 @@ def relationship_reason(source, text, *, summary=False, claims=None):
             if old.scope != new.scope:
                 cause = "ownership" if old.scope[:2] != new.scope[:2] else "semantic_mismatch"
                 continue
-            if old.parent != new.parent:
-                old_prior = originals[index-1].anchors if index else None
-                new_prior = candidates[pos-1].anchors if pos else None
-                # An explicit result can stand alone after its cause. The converse
-                # would invent causality between previously independent actions.
-                coordinated = (index and re.search(r"\band\s+" + re.escape(old.text), source, re.I)
-                               and not (metrics(new.text) or DECREASE.search(new.text)
-                                        or INCREASE.search(new.text)))
-                same_attachment = (old.parent is not None or coordinated) and old_prior == new_prior
-                if not same_attachment and not (summary and len(candidates) == 1 and new.parent is None):
+            # Bind a result to its already verified source action, independent
+            # of wording, tool order and sentence breaks.
+            if old.parent or new.parent:
+                standalone = summary and len(candidates) == 1 and not new.parent
+                if not standalone and (not matched or matched[-1] != index - 1):
+                    continue
+                if new.parent and not old.parent and (" and " + old.text not in source
+                                                      or metrics(new.text) or DECREASE.search(new.text)
+                                                      or INCREASE.search(new.text)):
                     continue
             if not new.versions <= old.versions or (not summary and old.versions != new.versions):
                 continue
@@ -567,6 +567,7 @@ def relationship_reason(source, text, *, summary=False, claims=None):
             if old.action != new.action and not summary:
                 continue
             remaining.pop(i)
+            matched.append(index)
             break
         else:
             return cause

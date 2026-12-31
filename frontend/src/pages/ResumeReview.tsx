@@ -43,6 +43,7 @@ interface Health {
 interface Scan {
     status?: string;
     retry_at?: number;
+    note?: string;
     quality: Health;
     score: number | null;
     earned: number;
@@ -127,7 +128,7 @@ function ReportView({report, open}: {report: Report; open: (path: string) => voi
             {scan && <div className="panel glass-panel">
                 <div className="review-label">{scan.rubric}</div>
                 <strong>{scan.status === 'local' ? 'Local review' : scan.score === null ? 'Insufficient evidence' : scan.score + '%'}</strong>
-                <p>{scan.status === 'local' ? 'Gemini could not extract the job requirements. Only resume quality is available.' + retryWhen(scan.retry_at) :
+                <p>{scan.status === 'local' ? (scan.note || 'Gemini could not extract the job requirements.') + ' Only resume quality is available.' + retryWhen(scan.retry_at) :
                     scan.score === null ? 'Include clearer job requirements to get a score.' :
                     scan.earned + ' of ' + scan.possible + ' weighted points. This measures documented evidence only.'}</p>
             </div>}

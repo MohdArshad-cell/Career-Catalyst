@@ -192,7 +192,7 @@ export default function AiTailorPage() {
                 throw new Error('The answer was empty. Please try again.');
             }
             window.dispatchEvent(new CustomEvent('credit-balance', { detail: data.tokens_left }));
-            return { answer: data.answer.trim(), fromResume: data.charged_credits === 0 };
+            return { answer: data.answer.trim(), fromResume: !data.cached && data.charged_credits === 0 };
         } finally {
             setAsking(false);
         }

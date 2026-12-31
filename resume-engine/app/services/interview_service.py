@@ -4,7 +4,7 @@ Generates tailored interview questions with model answers in a single LLM call.
 """
 from app.services import ai_gateway
 from app.services.shared import load_prompt
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List
 
 class InterviewAnalysis(BaseModel):
@@ -21,6 +21,14 @@ class InterviewQuestion(BaseModel):
 class InterviewResponse(BaseModel):
     analysis: InterviewAnalysis
     questions: List[InterviewQuestion]
+
+    @field_validator("questions")
+    @classmethod
+    def usable_questions(cls, questions):
+        usable = [q for q in questions if q.question.strip() and q.answer.strip()]
+        if not usable:
+            raise ValueError("Missing interview questions or answers.")
+        return usable
 
 # ==========================================
 # CORE EXECUTION CHAIN

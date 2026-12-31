@@ -193,12 +193,16 @@ def configure(env):
         if service not in policies:
             raise ValueError("unknown service")
         policies[service] = Policy(**{**policies[service].model_dump(), **fields})
-    # Preserve the deployed Tailor application caps. These are not provider entitlements.
-    limits = Limits(int(env.get("AI_RPM", env.get("TAILOR_RPM", 5))),
-                    int(env.get("AI_INPUT_TPM", env.get("TAILOR_INPUT_TPM", 60000))),
-                    int(env.get("AI_RPD", env.get("TAILOR_RPD", 20))),
-                    **data("GLOBAL_BUDGET"))
-    user = Limits(**{"rpm": 2, "input_tpm": limits.input_tpm, "rpd": limits.rpd, **data("USER_LIMITS")})
+    # Independent application ceilings. Credentials never multiply these minute budgets.
+    limits = Limits(int(env.get("AI_RPM", 5)), int(env.get("AI_INPUT_TPM", 60000)),
+                    int(env.get("AI_RPD", 20)), **data("GLOBAL_BUDGET"))
+    user = Limits(**{"rpm": min(5, limits.rpm), "input_tpm": limits.input_tpm,
+                     "rpd": limits.rpd, **data("USER_LIMITS")})
+    # Legacy Tailor settings can restrict Tailor only. An explicit service policy wins.
+    legacy = ("TAILOR_RPM", "TAILOR_INPUT_TPM", "TAILOR_RPD")
+    if not policies["resume_tailor"].limits and any(env.get(key) for key in legacy):
+        cap = Limits(*(int(env.get(key) or default) for key, default in zip(legacy, limits.args())))
+        policies["resume_tailor"] = policies["resume_tailor"].model_copy(update={"limits": cap})
     if not keys:
         logger.warning("ai_config missing_credentials")
     return Settings(

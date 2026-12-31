@@ -169,7 +169,7 @@ def send(credential, model, contents, instructions, schema, output, deadline):
             thinking_config=(types.ThinkingConfig(thinking_level=model.thinking_level.upper())
                              if model.thinking_level else None),
             response_mime_type="application/json" if schema is not None else None,
-            response_json_schema=schema, max_output_tokens=output,
+            response_json_schema=schema or None, max_output_tokens=output,
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             http_options=types.HttpOptions(timeout=max(1, int(remaining*1000)),
                                            retry_options=types.HttpRetryOptions(attempts=1)))

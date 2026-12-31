@@ -12,7 +12,8 @@ from .review_evidence import job_lines, read_resume
 from .tailor import telemetry
 from .tailor.alignment import job_weights, relevance
 from . import ai_gateway
-from .tailor.validation import NEGATION, UNSAFE, edit_reason, safe_summary
+from .tailor.validation import NEGATION, UNSAFE
+from .cover_letter_service import verified_paragraph
 
 
 class Example(BaseModel):
@@ -89,17 +90,6 @@ def local_sentence(row):
     return ""
 
 
-def verified_paragraph(row, text):
-    source = row["text"]
-    text = text.strip()
-    if not text.startswith("I ") or UNSAFE.search(text):
-        return False
-    claim = text[2:].strip()
-    if not claim or not (safe_summary(source, claim) and not edit_reason(source, claim)):
-        return False
-    return all(term in text for term in re.findall(r"\b(?:[A-Z]{2,}\w*|[A-Z]\w*[A-Z]\w*)\b", source))
-
-
 def compose(request, owner, sample=False):
     require_editor()
     evidence = read_resume(request.resume_text)
@@ -139,7 +129,8 @@ def compose(request, owner, sample=False):
         except HTTPException as error:
             if error.status_code not in {429, 502, 503, 504}:
                 raise
-            reason = "Gemini could not complete this request. This local draft uses only your supplied text."
+            reason = (error.detail if isinstance(error, ai_gateway.GatewayError) else "Gemini could not complete this request.")
+            reason += " This local draft uses only your supplied text."
             delay = (error.headers or {}).get("Retry-After")
             if delay and str(delay).isdigit():
                 retry = int(datetime.now(timezone.utc).timestamp()) + int(delay)
@@ -159,10 +150,11 @@ def compose(request, owner, sample=False):
             opening += " I am particularly interested in " + focus + "."
         for proposal in draft.paragraphs:
             row = sources.get(proposal.source)
-            if not row or proposal.source in used or not verified_paragraph(row, proposal.text):
+            verified = verified_paragraph([row["text"]], proposal.text, "\n".join(lines)) if row else ""
+            if not verified or proposal.source in used:
                 telemetry.count("rejected_paragraphs")
                 continue
-            body.append(proposal.text.strip())
+            body.append(verified)
             evidence_used.append(row)
             used.add(proposal.source)
     accepted = len(body)

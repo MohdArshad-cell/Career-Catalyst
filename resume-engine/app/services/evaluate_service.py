@@ -15,8 +15,8 @@ from .tailor.validation import normalize_aliases, supported_skill
 
 
 class Requirement(BaseModel):
-    line: int
-    terms: list[str]
+    line: int = Field(strict=True)
+    terms: list[str] = Field(max_length=80)
     priority: Literal["required", "preferred", "unclear"]
     basis: Literal["knowledge", "work", "credential", "duration"]
 
@@ -235,7 +235,8 @@ def execute_evaluate_chain(resume_text: str, job_description: str, *, owner: str
         delay = (error.headers or {}).get("Retry-After")
         report = build_report(evidence, lines, [])
         telemetry.count("local_review")
-        return dict(report, status="local", retry_at=int(time.time()) + int(delay)
+        return dict(report, status="local", note=error.detail if isinstance(error, ai_gateway.GatewayError)
+                    else "Job requirements could not be verified.", retry_at=int(time.time()) + int(delay)
                     if delay and str(delay).isdigit() else None)
     report = build_report(evidence, lines, extracted.requirements)
     return dict(report, status="verified" if report["score"] is not None else "unscored")
