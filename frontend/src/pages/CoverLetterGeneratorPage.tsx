@@ -53,6 +53,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
     const [mode, setMode] = useState('loading');
     const preview = mode === 'live' || (mode === 'preview' && params.get('preview') === '1');
     const [letter, setLetter] = useState<Letter>();
+    const [result, setResult] = useState<Letter>();
     const [dirty, setDirty] = useState(false);
     const workspace = React.useRef<HTMLDivElement>(null);
     const [role, setRole] = useState<string>();
@@ -160,6 +161,7 @@ const CoverLetterGeneratorPage: React.FC = () => {
         setIsLoading(true);
         setError('');
         setLatexCode('');
+        setResult(undefined);
         setPdfData(null);
         setLoadingStep(0);
 
@@ -176,9 +178,6 @@ const CoverLetterGeneratorPage: React.FC = () => {
                 setTimeout(() => navigate('/login'), 2000);
                 return;
             }
-
-            // ⚠️ DOUBLE DEDUCTION FIX: Manual /api/deduct-token call removed.
-            // Backend gatekeeper will automatically check balance and deduct exactly 1 token upon success.
 
             // ✅ Start Loading Animation
             stepInterval = setInterval(() => {
@@ -202,13 +201,16 @@ const CoverLetterGeneratorPage: React.FC = () => {
             
             if (stepInterval) clearInterval(stepInterval); 
             
-            if (preview && response.data.cover_letter?.ticket) {
-                setLetter(response.data.cover_letter);
+            const draft: Letter = response.data.cover_letter;
+            if (draft?.ticket && (preview || !draft.pdf_base64)) {
+                setLetter(draft);
                 setDirty(false);
-            } else if (response.data && response.data.cover_letter && response.data.cover_letter.pdf_base64) {
-                setLatexCode(response.data.cover_letter.latex_code);
-                setPdfData(response.data.cover_letter.pdf_base64);
-                showToast(response.data.cover_letter.cached ? 'Reopened without an additional charge.' : 'Letter ready.', 'success');
+            } else if (draft?.pdf_base64 || draft?.text) {
+                setLetter(undefined);
+                setDirty(false);
+                setResult(draft);
+                setLatexCode(draft.latex_code || '');
+                setPdfData(draft.pdf_base64 || null);
             } else {
                 throw new Error("Invalid response format received from server.");
             }
@@ -379,6 +381,19 @@ const CoverLetterGeneratorPage: React.FC = () => {
                     {error && <div className="error-status" style={{ marginTop: '1rem', fontSize: '1.1rem' }}>{error}</div>}
                 </div>
 
+                {result && <section className="panel glass-panel" aria-live="polite">
+                    <h3>{result.mode === 'local' ? 'Local draft' : result.mode === 'partial' ? 'Partially recovered draft' :
+                        result.mode === 'verified' ? 'Verified AI letter' : 'Your cover letter'}</h3>
+                    <p>{result.cached && 'Reopened · '}{result.charged_credits ? '1 credit used' : 'No credits charged'}</p>
+                    {result.note && <p>{result.note}{retryWhen(result.retry_at)}</p>}
+                    {result.export_error && <><p>{result.export_error}</p><p style={{whiteSpace: 'pre-wrap'}}>{result.text}</p></>}
+                    {result.ticket && <button className="btn-outline" style={{width: 'auto'}} onClick={() => {
+                        setLetter(result);
+                        setResult(undefined);
+                        setLatexCode('');
+                        setPdfData(null);
+                    }}>Edit letter</button>}
+                </section>}
                 {letter && <div ref={workspace} style={{scrollMarginTop: '110px'}}>
                     <LetterWorkspace key={letter.ticket} letter={letter} onDirty={setDirty}/>
                 </div>}

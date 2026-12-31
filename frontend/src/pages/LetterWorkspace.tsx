@@ -20,6 +20,7 @@ export interface Letter extends Files {
     focus: string;
     text: string;
     status: string;
+    mode?: 'verified' | 'partial' | 'local' | 'sample';
     ticket: string;
     note: string;
     retry_at?: number;
@@ -119,8 +120,9 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
 
     return <section className="letter-work">
         <div className="letter-summary">
-            <h2>{letter.status === 'sample' ? 'Sample letter' : letter.status === 'partial' ? 'Partial draft' :
-                letter.status === 'export_failed' ? 'Recovered draft' : 'Your cover letter'}</h2>
+            <h2>{letter.status === 'sample' ? 'Sample letter' : letter.mode === 'local' ? 'Local draft' :
+                letter.mode === 'partial' || letter.status === 'partial' ? 'Partially recovered draft' :
+                letter.status === 'export_failed' ? 'Recovered draft' : 'Verified AI letter'}</h2>
             <span>{letter.cached && 'Reopened · '}{letter.charged_credits ? '1 credit used' : 'No credits charged'}</span>
         </div>
         {letter.note && <p className="letter-warning">{letter.note}{retryWhen(letter.retry_at)}</p>}

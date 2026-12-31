@@ -32,6 +32,7 @@
 \vspace{3pt}\hrule
 \VAR{resume_data.date | escape_tex}\par
 \BLOCK{ for paragraph in resume_data.paragraphs }
-\VAR{paragraph | escape_tex}\par
+% Break double-f ligatures so PDF readers retain the following word boundary.
+\VAR{paragraph | escape_tex | replace('ff', 'f{}f')}\par
 \BLOCK{ endfor }
 \end{document}

@@ -491,6 +491,9 @@ def review(operation, wrapper, request, auth, key, generate):
     status = "failed"
     try:
         with telemetry.baseline(operation):
+            if operation == "ai_coverletter":
+                telemetry.label("credits_charged", 0)
+                telemetry.label("letter_mode", "failed")
             if request.ai_model is not None:
                 raise HTTPException(422, "The service selects its configured model automatically.")
             if operation in {"ai_evaluate", "ai_ats_xray"}:
@@ -500,9 +503,12 @@ def review(operation, wrapper, request, auth, key, generate):
             if operation == "ai_ats_xray":
                 check_user_rate_limit(owner, "ats_xray")
             result = run_report(supabase, redis_client, owner, operation, request, key, generate)
-            if getattr(request, "editor", False):
-                attach_ticket(result, owner)
             charged = result["charged_credits"]
+            if operation == "ai_coverletter":
+                telemetry.label("letter_mode", result.get("mode", "verified"))
+                telemetry.label("credits_charged", charged)
+                if "header" in result and letter_editor.mode() != "off":
+                    attach_ticket(result, owner)
             status = "success"
             return {wrapper: result}
     except HTTPException:

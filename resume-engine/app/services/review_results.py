@@ -132,17 +132,16 @@ def run_report(database, redis, owner, operation, request, action_id, generate):
         current = publish()
         if current["status"] == "cached":
             return replay(current["payload"])
-        if getattr(request, "editor", False) and (draft := redis.get(cache)):
+        if operation == "ai_coverletter" and (draft := redis.get(cache)):
             return replay(draft)
         result = generate()
         telemetry.label("ai_outcome", result.get("status", "verified"))
-        if getattr(request, "editor", False) and (result["status"] != "verified" or not result.get("pdf_base64")):
-            # Keep a recoverable draft after a compiler failure, without debiting the ledger.
-            if result.get("export_error"):
-                try:
-                    redis.set(cache, cipher.encrypt(json.dumps(result).encode()), ex=3600)
-                except RedisError:
-                    telemetry.count("cache_unavailable")
+        if operation == "ai_coverletter" and (result.get("status") != "verified" or not result.get("pdf_base64")):
+            # Reconnects can replay a free draft. Editing and export use the ticket, never generation.
+            try:
+                redis.set(cache, cipher.encrypt(json.dumps(result).encode()), ex=3600 if result.get("export_error") else 60)
+            except RedisError:
+                telemetry.count("cache_unavailable")
             return dict(result, cached=False, charged_credits=0)
         if operation == "ai_evaluate" and result["score"] is None:
             return dict(result, cached=False, charged_credits=0)
