@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Check, Copy, LoaderCircle, MessageSquare, Plus, Sparkles } from 'lucide-react';
 
-type Answer = { answer: string; fromResume: boolean };
+type Answer = { answer: string };
 export type ApplicationDraft = Answer & { question: string; originalQuestion: string };
 
 type Props = {
@@ -90,9 +90,7 @@ export default function ApplicationQuestions({ dirty, asking, onAsk }: Props) {
         </details>}
         {draft && <div className="tailor-answer">
             <strong>{draft.question}</strong>
-            {draft.fromResume && <small role="status">
-                Gemini was unavailable. This draft uses matching details from your resume. No credit was charged.
-            </small>}
+            <small>Review the AI-generated answer before submitting.</small>
             <textarea ref={output} aria-label="Edit your answer" rows={6} maxLength={5000}
                 value={draft.answer} onChange={event => {
                     setDraft({ ...draft, answer: event.target.value });

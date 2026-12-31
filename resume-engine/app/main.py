@@ -505,9 +505,9 @@ def review(operation, wrapper, request, auth, key, generate):
             result = run_report(supabase, redis_client, owner, operation, request, key, generate)
             charged = result["charged_credits"]
             if operation == "ai_coverletter":
-                telemetry.label("letter_mode", result.get("mode", "verified"))
+                telemetry.label("letter_mode", result.get("mode", "ai"))
                 telemetry.label("credits_charged", charged)
-                telemetry.label("ai_outcome", result.get("status", "verified"))
+                telemetry.label("ai_outcome", result.get("status", "ai"))
                 if "header" in result and letter_editor.mode() != "off":
                     attach_ticket(result, owner)
                 if result.get("status") == "export_failed":
@@ -705,11 +705,8 @@ def answer_application_question(req: ApplicationQuestionRequest, user_auth: dict
                         "charged_credits": 0, "cached": True}
             answer, cost = draft_answer(req, owner)
             balance = user_auth["current_tokens"]
-            if cost:
-                balance = save(answer, lambda: deduct_token_and_log(owner, balance, "application_question", cost=cost))
-                telemetry.count("credit_delta", -cost)
-            else:
-                telemetry.count("resume_drafts")
+            balance = save(answer, lambda: deduct_token_and_log(owner, balance, "application_question", cost=cost))
+            telemetry.count("credit_delta", -cost)
     except HTTPException:
         raise
     except Exception as error:

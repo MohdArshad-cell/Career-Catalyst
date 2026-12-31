@@ -98,22 +98,6 @@ class ResumeData(BaseModel):
     
     custom_sections: Optional[List[CustomSection]] = Field([], description="Any additional sections not covered by standard fields.", validation_alias=AliasChoices('custom_sections', 'customSections'))
 
-class CoverLetterContact(BaseModel):
-    phone: str = Field(..., description="Phone number. Leave empty string if not found.")
-    email: str = Field(..., description="Email address. Leave empty string if not found.")
-    linkedin: str = Field(..., description="LinkedIn URL. Leave empty string if not found.")
-    address: str = Field(..., description="Location or Address. Leave empty string if not found.")
-
-class CoverLetterData(BaseModel):
-    candidate_name: str = Field(..., description="Full name of the candidate")
-    candidate_contact: CoverLetterContact = Field(..., description="Contact details extracted from the resume")
-    date: str = Field(..., description="The exact date provided in the prompt")
-    salutation: str = Field(..., description="E.g., 'Dear Hiring Manager,'")
-    opening_hook: str = Field(..., description="The opening paragraph hook")
-    body_paragraphs: List[str] = Field(..., description="The proof and connection paragraphs")
-    call_to_action: str = Field(..., description="The closing paragraph")
-    sign_off: str = Field(..., description="E.g., 'Yours Faithfully,'")
-
 # ==========================================
 # API REQUEST MODELS
 # ==========================================

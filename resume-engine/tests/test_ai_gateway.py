@@ -556,20 +556,6 @@ class SharedBudget(Transport):
 
 
 class Integration(Transport):
-    def test_recover_method_and_keep_letter_evidence_separate(self):
-        from app.services.cover_letter_service import supported_sentence
-        from app.services.tailor.generation import recover_clauses
-        method = " using Java and PostgreSQL."
-        self.assertEqual(recover_clauses("Responsible for building billing services" + method,
-                                         "Built billing services.", {}), "Built billing services" + method)
-        facts = ["Built billing services using Java.", "Reduced transaction errors by 25%."]
-        self.assertTrue(supported_sentence("I developed billing services using Java.", facts[0]))
-        self.assertTrue(supported_sentence("I reduced transaction errors by 25%.", facts[1]))
-        for bad in ("I built billing services at Acme.", "I built billing services using Rust.",
-                    "I reduced billing errors by 95%.", "I am interested in billing services.",
-                    "I built billing services and reduced transaction errors by 25%."):
-            self.assertFalse(any(supported_sentence(bad, fact) for fact in facts), bad)
-
     def test_unknown_debit_outcome_blocks_repeat(self):
         from app.models import EvaluateRequest
         from app.services.review_results import tool_submission
@@ -596,7 +582,14 @@ class Integration(Transport):
                     patch.object(gemini, "client", return_value=self.sdk), \
                     patch.object(gateway, "settings", return_value=self.cfg):
                 with self.assertLogs("uvicorn.error", level="INFO") as logs:
-                    result = case.submit()
+                    if cost:
+                        result = case.submit()
+                        self.assertEqual(result["charged_credits"], cost)
+                    else:
+                        with self.assertRaises(HTTPException) as failure:
+                            case.submit()
+                        self.assertEqual(failure.exception.status_code, 503)
+                        self.assertFalse(case.row)
                 event = next(json.loads(row.getMessage()) for row in logs.records
                              if '"event":"ai_gateway_result"' in row.getMessage())
                 self.assertEqual(event["service"], "resume_tailor")
@@ -606,13 +599,12 @@ class Integration(Transport):
                 self.assertEqual(event["fallback_model"], BACKUP)
                 self.assertEqual(event["fallback_reason"], "primary_503")
                 self.assertIsNone(event["fallback_skip_reason"])
-                self.assertEqual(result["charged_credits"], cost)
                 self.assertEqual(case.actions, ["hold", "dispatch", "verified_ready" if cost else "fail"])
                 self.assertEqual(self.daily()["requests"], "2")
                 if cost:
                     pdf_text = case.read_pdf(result)
                     self.assertIn(GOOD, pdf_text)
-                    self.assertNotIn(REVERSED, pdf_text)
+                    self.assertIn(REVERSED, pdf_text)
                     self.assertEqual(case.submit()["charged_credits"], 0)
                     self.assertEqual(case.submit(job_id=result["job_id"], export_format="docx")["charged_credits"], 0)
                     self.assertEqual(self.daily()["requests"], "2")
@@ -631,37 +623,24 @@ class Integration(Transport):
             self.assertNotIn("Example Candidate", request.content.decode())
             self.assertNotIn("Example Labs", request.content.decode())
 
-    def test_cover_letter_pdf_and_rejected_claim(self):
+    def test_cover_letter_body_and_malformed_reply(self):
         from app.services.cover_letter_service import execute_cover_letter_chain
-        from app.services.review_evidence import read_resume
         from test_tailor_quality import RESUME, ROLE
-        row = next(row for row in read_resume(RESUME).bullets if "latency" in row["text"])
-        draft = {"opening": "I am applying for the software engineering position.",
-                 "sentences": [{"text": "I reduced latency by 25%.", "source": row["id"], "paragraph": 1}],
+        draft = {"opening": "I am interested in this position.",
+                 "body_paragraphs": ["I reduced latency by 90%.", "I designed an entirely new solution."],
                  "closing": "Thank you for considering my application."}
-        self.queue.append(reply(json.dumps(draft)))
-        self.assertTrue(execute_cover_letter_chain(RESUME, ROLE, owner="owner")["pdf_base64"])
-        draft["sentences"][0]["text"] = "I reduced latency by 90%."
-        self.queue.append(reply(json.dumps(draft)))
-        recovered = execute_cover_letter_chain(RESUME, ROLE, owner="owner")
-        self.assertEqual(recovered["mode"], "local")
-        self.assertIn("25%", recovered["text"])
-        self.assertNotIn("90%", recovered["text"])
-        self.assertTrue(recovered["pdf_base64"])
-        self.assertEqual(len(self.sent), 2)
-
-    def test_cover_letter_malformed_reply_recovers_without_retry(self):
-        from app.services.cover_letter_service import execute_cover_letter_chain
-        from test_tailor_quality import RESUME, ROLE
-        self.queue = [reply('{"sentences":[')]
+        self.queue = [reply(json.dumps(draft)), reply('{"body_paragraphs":[')]
         result = execute_cover_letter_chain(RESUME, ROLE, owner="owner")
-        self.assertEqual(result["mode"], "local")
         self.assertTrue(result["pdf_base64"])
-        self.assertEqual(len(self.sent), 1)
+        self.assertIn("\n\n".join(draft["body_paragraphs"]), result["text"])
+        with self.assertRaises(HTTPException) as error:
+            execute_cover_letter_chain(RESUME, ROLE, owner="owner")
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertEqual(len(self.sent), 2)
         request = json.loads(self.sent[0].content)
         self.assertNotIn("candidate@example.org", str(request))
         schema = request["generationConfig"]["responseJsonSchema"]
-        self.assertIn("source", schema["properties"]["sentences"]["items"]["required"])
+        self.assertEqual(set(schema["properties"]), {"opening", "body_paragraphs", "closing"})
 
     def test_application_follow_up_recovery_and_local_only(self):
         from app.services.tailor import application_question as questions
@@ -707,7 +686,7 @@ class Integration(Transport):
             execute_ats_xray_chain(RESUME)
             self.assertEqual(len(self.sent), 1)
 
-    def test_editor_partial_and_local_sample(self):
+    def test_editor_failure_and_explicit_sample(self):
         from app.models import CoverLetterRequest
         from app.services import letter_editor
         from test_tailor_quality import RESUME
@@ -716,7 +695,8 @@ class Integration(Transport):
         with patch.dict(os.environ, COVER_LETTER_EDITOR_MODE="live"), patch(
                 "app.services.cover_letter_service.export", return_value={"pdf_base64": "fixture", "docx_base64": "fixture"}):
             self.queue = [error(400)]
-            self.assertEqual(letter_editor.compose(req, "owner")["status"], "partial")
+            with self.assertRaises(HTTPException):
+                letter_editor.compose(req, "owner")
             self.assertEqual(len(self.sent), 1)
             self.assertEqual(letter_editor.compose(req, "owner", sample=True)["status"], "sample")
             self.assertEqual(len(self.sent), 1)
@@ -811,21 +791,21 @@ class Endpoints(Transport):
         self.assertTrue(report["actions"])
         self.assertEqual(post("ats-xray", {"resume_text": source})["xray_data"]["charged_credits"], 0)
         letter = dict(opening="I am interested in this position.", closing="Thank you for considering my application.",
-                      sentences=[
-                          dict(source="line.9", paragraph=1, text="I implemented invoice validation using Java and PostgreSQL, reducing billing errors by 18%."),
-                          dict(source="line.16", paragraph=2, text="I also built a replay service for billing events using Java and Kafka."),
-                          dict(source="line.16", paragraph=2, text="I managed 80 engineers at ImaginaryCorp.")])
+                      body_paragraphs=[
+                          "I implemented invoice validation using Java and PostgreSQL, reducing billing errors by 18%.",
+                          "I also built a replay service for billing events using Java and Kafka.",
+                          "I managed 80 engineers at ImaginaryCorp."])
         self.queue = [reply(json.dumps(letter))]
         export = post("coverletter", original)["cover_letter"]
         with pymupdf.open(stream=base64.b64decode(export["pdf_base64"]), filetype="pdf") as pdf:
             text = " ".join(pdf[0].get_text().split())
             self.assertIn("billing errors by 18%", text)
             self.assertIn("replay service", text)
-            self.assertNotIn("ImaginaryCorp", text)
-        self.assertEqual(export["mode"], "needs_review")
-        self.assertFalse(export["complete"])
-        self.assertEqual(export["charged_credits"], 0)
-        self.assertEqual(charges, ["ai_evaluate"])
+            self.assertIn("ImaginaryCorp", text)
+        self.assertEqual(export["mode"], "ai")
+        self.assertTrue(export["complete"])
+        self.assertEqual(export["charged_credits"], 1)
+        self.assertEqual(charges, ["ai_evaluate", "ai_coverletter"])
         interview = dict(analysis=dict(core_objective="Billing", top_hard_skills=["Java"], top_soft_skills=[]),
                          questions=[dict(category="Technical", question="How do you validate invoices?",
                                          answer="Check each amount.", follow_up="How do you test this?")])
@@ -866,9 +846,8 @@ class Endpoints(Transport):
                 result = response.json()
                 event = next(json.loads(row.getMessage().split(" ", 1)[1]) for row in logs.records
                              if row.getMessage().startswith("tailor_metrics "))
-                self.assertEqual((event["complete_edits"], event["phrase_edits"]), (5, 1))
-                self.assertEqual((event["accepted_edits"], event["rejected_edits"], event["recovered_edits"]),
-                                 (5, 1, 1), event)
+                self.assertEqual(event["bullet_edits"], 6)
+                self.assertNotIn("rejected_edits", event)
                 self.assertEqual(event["fallback_used"], fallback)
                 self.assertNotIn("Example Labs", str(logs.output))
                 self.assertEqual(len(self.sent), 1 + int(fallback))
@@ -882,13 +861,10 @@ class Endpoints(Transport):
                 for _, rewritten in PAIRS:
                     self.assertIn(rewritten, pdf)
                 self.assertIn(COMPLEX_SUMMARY, pdf)
-                self.assertLess(pdf.index("Instrumented"), pdf.index("Assisted with testing"))
-                self.assertIn("Built REST APIs, reducing latency by 15%.", pdf)
-                self.assertIn("Assisted with testing Java services.", pdf)
-                self.assertNotIn("AWS", pdf)
-                self.assertNotIn("70%", pdf)
-                self.assertLess(pdf.index("StreamFlow"), pdf.index("Career Catalyst"))
-                self.assertLess(pdf.index("FlashTix"), pdf.index("Career Catalyst"))
+                for edit in COMPLEX_MIXED["edits"]:
+                    self.assertIn(edit["text"], pdf)
+                self.assertIn("Certified AWS architect.", pdf)
+                self.assertLess(pdf.index("Career Catalyst"), pdf.index("StreamFlow"))
                 self.assertEqual(case.actions, ["hold", "dispatch", "verified_ready"])
 
     def test_legacy_tools_preserve_auth_and_prices(self):
@@ -963,3 +939,25 @@ class Endpoints(Transport):
             self.assertEqual(response.json()["charged_credits"], 1)
             self.charge.assert_called_once()
             self.assertEqual(len(self.sent), 2)
+
+    def test_application_answer_provider_failure(self):
+        from app.services.tailor import application_question as qa
+        self.authenticate()
+        payload = {"tailored_latex": r"\section{Experience} Built Java applications.",
+                   "job_description": "Build Java applications.", "question": "What makes you a good fit?"}
+        with patch.multiple(qa, TAILOR_REMOTE_ALLOWED=True, TAILOR_ATOMIC_CREDITS_ENABLED=True):
+            self.queue = [error(503), error(503)]
+            response = self.api.post("/api/ai/application-question", json=payload)
+            self.assertEqual(response.status_code, 503)
+            self.charge.assert_not_called()
+
+    def test_application_answer_preserves_original_figures(self):
+        from app.services.tailor import application_question as qa
+        self.authenticate()
+        with patch.multiple(qa, TAILOR_REMOTE_ALLOWED=True, TAILOR_ATOMIC_CREDITS_ENABLED=True):
+            self.queue = [reply('{"answer":"I built 37 Java applications.","clarification":""}')]
+            response = self.api.post("/api/ai/application-question", json={
+                "tailored_latex": r"\section{Experience} Built Java applications.",
+                "job_description": "Build Java applications.", "question": "Provide an example."})
+            self.assertEqual(response.json()["answer"], "I built 37 Java applications.")
+            self.charge.assert_called_once()

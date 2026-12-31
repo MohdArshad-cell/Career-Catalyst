@@ -1,19 +1,16 @@
-"""Synthetic, offline checks for the claim constraints and the delivered document."""
+"""Check vault access, education layout and preservation of generated content."""
 import base64
 from hashlib import sha256
 import json
-from types import SimpleNamespace
 from unittest import TestCase
 
 import httpx
 import pymupdf
 from postgrest import SyncPostgrestClient
 
-from app.services.tailor import generation as g, telemetry
+from app.services.tailor import telemetry
 from app.services.tailor.ingest import import_text, PARSER_VERSION
 from app.services.tailor.profile import get_profile, ProfileConflict, ProfileNotFound
-from app.services.tailor.validation import edit_reason, safe_summary
-from explain_tailor import explain
 from test_tailor_stability import workflow
 
 
@@ -88,85 +85,6 @@ RESPONSE = dict(summary=SUMMARY + " Certified AWS architect.",
                     dict(id=8, text="Monitored ticket reservations at 10,000+ RPS.")])
 
 class Evidence(TestCase):
-    def test_complete_rewrites(self):
-        for original, rewritten in PAIRS:
-            with self.subTest(source=original):
-                self.assertEqual(explain(original, rewritten)["stage"], "verified")
-
-    def test_purpose_and_metric_dimensions(self):
-        self.assertIsNone(edit_reason("Developed a tool for processing invoices.",
-                                      "Built a tool to process invoices."))
-        self.assertIsNotNone(edit_reason("Built a tool for processing invoices.",
-                                         "Built a tool to approve invoices."))
-        for quantity in ["5,000+", "10,000+"]:
-            self.assertIsNone(edit_reason(f"Processed {quantity} RPS.",
-                                          f"Processed {quantity.replace(',', '')} requests per second."))
-        for quantity in [5, 15]:
-            self.assertIsNone(edit_reason(f"Achieved sub-{quantity}ms latency.",
-                                          f"Achieved latency under {quantity} milliseconds."))
-
-    def test_other_professions(self):
-        for action, active, task, outcome in [
-            ("building", "Built", "ETL pipelines using Python", "reducing ingestion latency by 24%"),
-            ("training", "Trained", "classification models using PyTorch", "increasing accuracy by 4%"),
-            ("reconciling", "Reconciled", "monthly accounts", "reducing errors by 12%"),
-            ("inspecting", "Inspected", "hydraulic pumps", "reducing downtime by 20%"),
-            ("coordinating", "Coordinated", "site inspections", "cutting delays by 2 days"),
-            ("monitoring", "Monitored", "patient vitals", "reducing response time by 5 minutes"),
-            ("automating", "Automated", "invoice approvals", "cutting processing time by 30%"),
-        ]:
-            source = f"Responsible for {action} {task}, {outcome}."
-            verb, rest = outcome.split(" ", 1)
-            past = {"reducing": "Reduced", "cutting": "Cut", "increasing": "Increased"}[verb]
-            rewrite = f"{active} {task}. {past} {rest}."
-            with self.subTest(task=task):
-                self.assertIsNone(edit_reason(source, rewrite))
-                self.assertIsNotNone(edit_reason(source, rewrite.replace(rest, "expenses by 98%")))
-
-    def test_rejected_facts(self):
-        for i, before, after in [
-            (1, "5,000+", "10,000+"), (1, "5,000+", "5000"),
-            (1, "requests per second", "transactions per second"),
-            (1, "without overselling", "with overselling"),
-            (3, "under 5 milliseconds", "5 ms"), (2, "under 15 milliseconds", "under 10 ms"),
-            (3, "70%+", "70%"), (4, "40%", "80%"), (4, "Reduced", "Increased"),
-            (2, "Java", "Java 17"), (2, "Java", "JavaScript"),
-            (2, "Java", "Java and Spring Security"), (3, "Redis", "AWS ElastiCache"),
-        ]:
-            original, text = PAIRS[i]
-            with self.subTest(change=after):
-                self.assertIn(before, text)
-                self.assertIsNotNone(edit_reason(original, text.replace(before, after)))
-        self.assertIsNotNone(edit_reason("Assisted with payroll.", "Independently led payroll."))
-        self.assertIsNotNone(edit_reason("Measured 40% improvement.", "Measured 40% deterioration."))
-        _, _, data = g.prepare(import_text(RESUME), JD)
-        evidence = g.resume_evidence(data)
-        self.assertTrue(safe_summary(evidence, "Backend Engineer."))
-        self.assertTrue(safe_summary(evidence, SUMMARY))
-        for unsupported in ("Certified accountant.", "Backend Engineer with 8 years of experience.",
-                            "Built a ticketing platform processing 10,000+ requests per second."):
-            self.assertFalse(safe_summary(evidence, unsupported))
-
-    def test_local_summary_free_and_unique_evidence_preserved(self):
-        profile = import_text(RESUME.replace("Backend Engineer.", "Backend Engineer. Won first place in 2024."))
-        doc = g.local_match(profile, JD)
-        self.assertIn("Won first place in 2024.", doc["resume"]["summary"])
-        self.assertIn("Java", doc["resume"]["summary"])
-        self.assertFalse(g.safe_to_replace_summary("Won first place in 2024.", SUMMARY, []))
-        self.assertTrue(g.safe_to_replace_summary("Processed 10,000+ RPS.", SUMMARY, [PAIRS[0][0]]))
-        with workflow() as case, telemetry.baseline("tailor") as stats:
-            case.request = case.request.model_copy(update={"resume_text": RESUME, "job_description": JD})
-            case.provider.return_value.text = json.dumps({"summary": "Certified AWS architect.", "edits": []})
-            result = case.submit()
-            self.assertEqual((result["mode"], result["charged_credits"]), ("local_match", 0))
-            self.assertEqual(stats.fields["summary_source"], "local")
-            self.assertEqual(stats.values["summary_accepted"], 0)
-
-    def test_recover_across_changed_sentence_break(self):
-        self.assertEqual(g.recover_clauses("Responsible for building Java APIs, reducing latency by 15%.",
-                                           "Built Java APIs. Reduced latency by 90%.", {}),
-                         "Built Java APIs, reducing latency by 15%.")
-
     def test_single_vault_read_and_revision(self):
         profile = dict(source_version=1, revision=4, parser_version=PARSER_VERSION, warnings=[],
                        profile={"resume": {}}, content_digest=sha256(RESUME.encode()).hexdigest())
@@ -205,20 +123,17 @@ class Evidence(TestCase):
             self.assertNotIn("candidate@example.org", str(payload))
             self.assertNotIn("Example Software", str(payload))
             point = next(row for project in payload["projects"] for row in project["points"] if row[0] == 9)
-            self.assertIn("10000+ rps", point[2])
-            self.assertEqual((stats.values["accepted_edits"], stats.values["rejected_edits"]), (5, 2))
-            self.assertEqual(stats.fields["summary_source"], "gemini")
-            self.assertEqual(len(stats.fields["edit_decisions"]), 7)
+            self.assertIn("10,000+", point[1])
+            self.assertEqual(stats.values["bullet_edits"], 7)
+            self.assertNotIn("edit_decisions", stats.fields)
             self.assertEqual(result["charged_credits"], 3)
             content = case.read_pdf(result)
             self.assertIn(SUMMARY, content)
             for _, text in PAIRS:
                 self.assertIn(text, content)
-            self.assertNotIn("AWS", content)
-            self.assertIn("Assisted with testing Java services.", content)
-            self.assertIn("Monitored ticket reservations.", content)
-            self.assertIn("Java, SQL, Python", content)
-            self.assertLess(content.index("SentinelLedger"), content.index("StreamFlow"))
+            self.assertIn("Certified AWS architect.", content)
+            for edit in RESPONSE["edits"]:
+                self.assertIn(edit["text"], content)
             with pymupdf.open(stream=base64.b64decode(result["pdf_base64"]), filetype="pdf") as pdf:
                 self.assertEqual(len(pdf), 1)
                 self.assertLess(pdf[0].search_for(CAMPUS)[0].x1, pdf[0].search_for("Lucknow")[0].x0)

@@ -40,8 +40,8 @@ def transition(database, owner, claim_result, action, verified_result=None):
     }).execute().data
 
 
-def save_partial(database, owner, job, approved, *, checkpointed=False):
-    """Atomically release the hold and retain only verified edits for ten minutes.
+def release_export_hold(database, owner, job, approved):
+    """Atomically release the hold and retain the generated document for ten minutes.
 
     'expired' is the existing edits-only state. No billable PDF, ledger transaction
     or new RPC is needed. Subsequent reads use tailor_render_checkpoint's DB clock.
@@ -53,6 +53,4 @@ def save_partial(database, owner, job, approved, *, checkpointed=False):
               .eq("owner_id", owner).eq("id", job["job_id"]).eq("lease_token", job["lease_token"])
               .eq("state", "dispatched")
               .gt("lease_until", now.isoformat()))
-    if not checkpointed:
-        query = query.is_("approved_edits", "null")
     return bool(query.execute().data)

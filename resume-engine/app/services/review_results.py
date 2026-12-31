@@ -16,7 +16,7 @@ from .tailor import telemetry
 from .tailor.ingest import PARSER_VERSION
 from .tailor.jobs import digest
 
-VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v2"}
+VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v3"}
 
 
 def normalized(text):
@@ -136,10 +136,11 @@ def run_report(database, redis, owner, operation, request, action_id, generate):
             return replay(draft)
         result = generate()
         telemetry.label("ai_outcome", result.get("status", "verified"))
-        if operation == "ai_coverletter" and (result.get("status") != "verified" or not result.get("pdf_base64")):
+        if operation == "ai_coverletter" and (
+                result.get("status") != "ai" or not result.get("pdf_base64") or not result.get("docx_base64")):
             # Reconnects can replay a free draft. Editing and export use the ticket, never generation.
             try:
-                redis.set(cache, cipher.encrypt(json.dumps(result).encode()), ex=3600 if result.get("export_error") else 60)
+                redis.set(cache, cipher.encrypt(json.dumps(result).encode()), ex=3600)
             except RedisError:
                 telemetry.count("cache_unavailable")
             return dict(result, cached=False, charged_credits=0)

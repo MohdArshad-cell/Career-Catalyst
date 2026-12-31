@@ -2,7 +2,6 @@ import React, {useEffect, useMemo, useState} from 'react';
 import axios from 'axios';
 import {Check, Copy, Download, RefreshCw, Undo2} from 'lucide-react';
 import {supabase} from '../supabaseClient';
-import {retryWhen} from './reviewContext';
 import './LetterWorkspace.css';
 
 const api = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
@@ -21,11 +20,10 @@ export interface Letter extends Files {
     focus: string;
     text: string;
     status: string;
-    mode?: 'verified' | 'assisted' | 'needs_review' | 'partial' | 'local' | 'sample';
+    mode?: 'ai' | 'sample';
     complete?: boolean;
     ticket: string;
     note: string;
-    retry_at?: number;
     cached: boolean;
     charged_credits: number;
 }
@@ -55,14 +53,12 @@ function lines(text: string) {
 
 export function LetterSummary({letter}: {letter: Letter}) {
     const sample = letter.status === 'sample';
-    const review = letter.mode === 'needs_review' || letter.mode === 'partial';
-    const note = letter.note || (letter.mode === 'verified' ? 'Written by AI and checked against your resume.' : '');
     return <>
         <div className="letter-summary">
             <h2>{sample ? 'Sample Cover Letter' : 'Your Cover Letter'}</h2>
             <span>{letter.cached && 'Reopened · '}{letter.charged_credits ? '1 credit used' : 'No credits charged'}</span>
         </div>
-        {note && <p className={review ? 'letter-warning' : undefined}>{note}{retryWhen(letter.retry_at)}</p>}
+        {letter.note && <p>{letter.note}</p>}
     </>;
 }
 
@@ -169,10 +165,10 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
                     {modified && verified !== letter.text && <button type="button" disabled={busy} onClick={() => edit(letter.text)}>Original draft</button>}
                 </div>
                 <details className="letter-evidence">
-                    <summary>Sources for the original draft</summary>
+                    <summary>Resume details shared for this draft</summary>
                     {letter.focus && <p>Job description · {letter.focus}</p>}
                     {letter.evidence.map(r => <div key={r.id}><strong>{r.context}</strong><p>{r.text}</p></div>)}
-                    {!letter.evidence.length && <p>No verified examples. Add a specific project or work example.</p>}
+                    {!letter.evidence.length && <p>No resume details available.</p>}
                 </details>
             </section>
             <section className="panel glass-panel">
@@ -189,7 +185,7 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
                     </button>
                 </div>}
                 {error && <p className="letter-warning" role="alert">{error}</p>}
-                {ready && pdf ? <iframe title="Verified cover letter" src={pdf + '#toolbar=0&view=FitH'}/> :
+                {ready && pdf ? <iframe title="Cover letter PDF" src={pdf + '#toolbar=0&view=FitH'}/> :
                     <article className="letter-paper">
                         <h3>{header.name}</h3>
                         <div>{header.contacts.map(c => c.url ?

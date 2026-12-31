@@ -1,5 +1,6 @@
 """Shared local resources for business operations and AI admission."""
 from functools import lru_cache
+import re
 
 import redis
 from redis.backoff import NoBackoff
@@ -12,6 +13,10 @@ def get_redis_client():
     return redis.Redis(host=REDIS_HOST, port=REDIS_PORT, decode_responses=True,
                        socket_connect_timeout=2, socket_timeout=2, max_connections=48,
                        retry=Retry(NoBackoff(), 0))
+
+
+# Generated documents are plain text. Keep markup and control characters out of exports.
+UNSAFE_MARKUP = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]|\\[a-zA-Z]+|</?[a-zA-Z][^>]*>|javascript:", re.I)
 
 
 @lru_cache(maxsize=32)

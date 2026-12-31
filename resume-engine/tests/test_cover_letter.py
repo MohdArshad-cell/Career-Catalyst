@@ -16,60 +16,6 @@ from app.services.review_results import run_report
 from app.services.tailor import telemetry
 from app.services.tailor.export_checks import normalize
 
-from app.services.cover_letter_service import supported_sentence
-
-
-class LetterFacts(TestCase):
-    def test_professional_writing_and_factual_boundaries(self):
-        for evidence, proposal, allowed in [
-            ("Created SQL queries for reporting.", "I wrote SQL queries to support reporting.", True),
-            ("Fixed bugs in Java services.", "I resolved defects in Java services.", True),
-            ("Built REST APIs using Spring Boot.", "I used Spring Boot to implement REST APIs.", True),
-            ("Assisted with application testing.", "I independently led the entire application testing team.", False),
-            ("Tested Java services.", "I tested Java services for ten international banks.", False),
-            ("Built services using Redis.", "I built Redis.", False),
-            ("Built services using Redis.", "I built Redis using services.", False),
-            ("Assisted with application testing.", "I helped test the application.", True),
-            ("SQL queries were created for reporting.", "To support reporting, I wrote SQL queries.", True),
-            ("Built REST APIs using Spring Boot.", "For example, I used Spring Boot to implement REST APIs.", True),
-            ("Reduced delays by 25% and lowered costs by 10%.", "I reduced costs by 25%.", False),
-            ("Saved $3,000 annually.", "I saved $4,000 annually.", False),
-            ("Built a booking form in Java.", "During my employment, I built a booking form in Java.", False),
-        ]:
-            with self.subTest(proposal=proposal):
-                self.assertEqual(supported_sentence(proposal, evidence), allowed)
-
-    def test_paraphrases_and_unsupported_scope(self):
-        for source, proposal, expected in [
-            ("Created SQL queries.", "I wrote SQL queries.", True),
-            ("Fixed bugs in Java services.", "I resolved bugs in Java services.", True),
-            ("Tested Java services.", "I tested Java services for ten banks.", False),
-            ("Prepared monthly reports in Excel.", "I prepared monthly payroll reports in Excel.", False),
-        ]:
-            with self.subTest(proposal=proposal):
-                self.assertEqual(supported_sentence(proposal, source), expected)
-
-    def test_scope_and_attribution(self):
-        self.assertTrue(supported_sentence("Using Excel, I prepared monthly reports.",
-                                           "Prepared monthly reports in Excel."))
-        for extra in ("in 2024", "for 30 clients", "for three years", "at Contoso", "using Rust",
-                      "for retail customers", "for healthcare", "as a certified engineer", "independently"):
-            with self.subTest(extra=extra):
-                self.assertFalse(supported_sentence("I tested Java services " + extra + ".", "Tested Java services."))
-        self.assertFalse(supported_sentence("I tested Java services.", "Assisted with testing Java services."))
-        self.assertFalse(supported_sentence("I built Redis.", "Built services using Redis."))
-        self.assertTrue(supported_sentence("Java services were built by me.", "Built Java services."))
-        self.assertFalse(letters.framing("I am applying after working for ten banks.", "Bank Teller"))
-        self.assertFalse(letters.framing("I would bring my successful record of marketing for banks.", "Bank Teller"))
-        self.assertFalse(letters.framing("I build Java services.", "Build Java services."))
-        self.assertFalse(letters.framing("My work with Java at BigBank sets me apart.", "Java at BigBank"))
-        self.assertTrue(letters.framing("Making reporting easier for store managers drew me to this role.",
-                                        "Prepare reporting for store managers."))
-        self.assertTrue(letters.framing("That experience would help me verify fixes before a release.", "Java Developer"))
-        self.assertFalse(letters.framing("I managed releases for the team.", "Manage releases for the team."))
-        self.assertFalse(supported_sentence("I increased throughput by 45%.", "Increased throughput by 15%."))
-
-
 CASES = [
     ("Junior Java Developer", "Internships", "Tested Java services.", "Fixed bugs in Java services.",
      "I tested Java services.", "I resolved bugs in Java services."),
@@ -102,8 +48,7 @@ def answer(case, *extra):
     return letters.LetterDraft.model_validate({
         "opening": f"I am applying for the {case[0]} position.",
         "closing": "I would welcome a conversation about the role.",
-        "sentences": [dict(paragraph=i, source=f"line.{i+3}", text=text)
-                      for i, text in enumerate(case[4:], 1)] + list(extra)})
+        "body_paragraphs": [*case[4:], *extra]})
 
 
 class LetterFlow(TestCase):
@@ -136,7 +81,7 @@ class LetterFlow(TestCase):
             with self.subTest(role=case[0]), telemetry.baseline("ai_coverletter") as stats:
                 self.provider.return_value.data = answer(case)
                 result = letters.generate_letter(request_for(case), "owner")
-                self.assertEqual(result["mode"], "verified")
+                self.assertEqual(result["mode"], "ai")
                 self.assertTrue(result["complete"])
                 word = Document(BytesIO(base64.b64decode(result["docx_base64"])))
                 self.assertEqual([p.text for p in word.paragraphs][3:], letter_export.paragraphs(result["text"]))
@@ -149,103 +94,31 @@ class LetterFlow(TestCase):
                 payload = json.dumps(self.provider.call_args.kwargs["payload"])
                 self.assertNotIn("Alex Example", payload)
                 self.assertNotIn("alex@example.org", payload)
-                self.assertEqual(stats.values["accepted_sentences"], 2)
                 self.assertEqual(stats.values["verified_exports"], 1)
         self.assertEqual(self.provider.call_count, len(CASES))
 
-    def test_recovery_invalid_id_and_malformed_item(self):
-        draft = answer(CASES[2], {"paragraph": 2, "source": "fake", "text": "I led the payroll team."}, {})
-        draft.sentences[1].text = "I prepared monthly payroll reports in Excel."
+    def test_every_paragraph_is_returned_without_rewriting(self):
+        draft = answer(CASES[2], "I coordinated 87 people using an unfamiliar tool.",
+                       "A second example. A different sentence follows.", "I wrote SQL queries.")
+        draft.opening = "An unusual opening."
+        draft.closing = "Until next time."
         self.provider.return_value.data = draft
-        with telemetry.baseline("ai_coverletter") as stats:
-            result = self.report()
-        self.assertEqual(result["mode"], "assisted")
-        self.assertTrue(result["complete"])
-        self.assertEqual(result["charged_credits"], 0)
-        self.assertEqual(stats.values["invalid_source_ids"], 1)
-        self.assertEqual(stats.values["source_recoveries"], 1)
-        self.assertIn("I wrote SQL queries.", result["text"])
-        self.assertIn("I prepared monthly reports in Excel.", result["text"])
-        self.assertNotIn("payroll", result["text"])
-        self.assertTrue(self.report()["cached"])
-        self.provider.assert_called_once()
-        self.assertFalse(self.charges)
-
-    def test_removed_clause_and_unused_rejection_leave_complete_free_letter(self):
-        draft = answer(CASES[2], dict(source="invalid", paragraph=1, text="I managed 100 analysts."))
-        draft.sentences[0].text = "I wrote SQL queries, increasing revenue by 75%."
-        self.provider.return_value.data = draft
-        with telemetry.baseline("ai_coverletter") as stats:
-            letter = self.report()
-        self.assertTrue(letter["complete"])
-        self.assertEqual(letter["mode"], "assisted")
-        self.assertEqual(letter["charged_credits"], 0)
-        self.assertEqual(stats.values["rejected_letter_sentences"], 2)
-        self.assertEqual(stats.values["retained_ai_sentences"], 2)
-        self.assertEqual(stats.values["source_recoveries"], 1)
-        self.assertNotIn("75%", letter["text"])
-        self.assertNotIn("100 analysts", letter["text"])
-        self.assertIn("I wrote SQL queries.", letter["text"])
-        self.assertFalse(self.charges)
+        letter = self.report()
+        parts = [draft.opening, *draft.body_paragraphs, draft.closing]
+        self.assertEqual(letter["text"].split("\n\n")[1:-2], parts)
+        self.assertEqual(letter["charged_credits"], 1)
+        from docx import Document
+        from io import BytesIO
+        word = Document(BytesIO(base64.b64decode(letter["docx_base64"])))
+        self.assertEqual([p.text for p in word.paragraphs][4:-2], parts)
+        with pymupdf.open(stream=base64.b64decode(letter["pdf_base64"]), filetype="pdf") as pdf:
+            self.assertIn(normalize(" ".join(parts)), normalize(pdf[0].get_text()))
         self.provider.assert_called_once()
 
-    def test_valid_letter_does_not_gain_a_redundant_example(self):
-        self.req.job_description += "\nAlso use Kubernetes."
-        self.provider.return_value.data = answer(
-            CASES[2], dict(source="line.4", paragraph=2, text="I deployed Kubernetes clusters."))
-        with telemetry.baseline("ai_coverletter") as stats:
-            result = self.report()
-        self.assertTrue(result["complete"])
-        self.assertEqual(result["mode"], "assisted")
-        self.assertEqual(stats.values["source_recoveries"], 0)
-        self.assertEqual(result["text"].count("SQL"), 1)
-        self.assertNotIn("Kubernetes", result["text"])
-        self.assertFalse(self.charges)
-
-    def test_sparse_evidence_needs_review(self):
-        self.req.resume_text = self.req.resume_text.split("\n- Prepared")[0]
-        self.provider.return_value.data.sentences.pop()
-        result = self.report()
-        self.assertEqual(result["mode"], "needs_review")
-        self.assertFalse(result["complete"])
-        self.assertFalse(self.charges)
-
-    def test_one_detailed_example_with_a_job_connection_needs_no_padding(self):
-        self.req.resume_text = self.req.resume_text.replace(
-            "Created SQL queries.", "Created SQL queries for reporting on discrepancies between supplier invoices and warehouse receipts.")
-        draft = answer(CASES[2], dict(paragraph=1, source="job",
-                       text="That approach could help the team spot discrepancies in monthly reports earlier."))
-        draft.opening = "The focus on reliable reporting drew me to the Data Analyst position."
-        draft.sentences[0].text = "I wrote SQL queries to support reporting on discrepancies between supplier invoices and warehouse receipts."
-        draft.sentences[1].text = "I led an international payroll department."
-        self.provider.return_value.data = draft
-        with telemetry.baseline("ai_coverletter") as stats:
-            result = self.report()
-        self.assertTrue(result["complete"])
-        self.assertEqual(result["mode"], "assisted")
-        self.assertEqual(stats.values["source_recoveries"], 0)
-        self.assertEqual(stats.values["final_word_count"], len(result["text"].split()))
-        self.assertIn(draft.opening, result["text"])
-        self.assertNotIn("payroll", result["text"])
-        self.assertNotIn("Excel", result["text"])
-        self.assertFalse(self.charges)
-
-    def test_multiple_recoveries_rechecked_and_free(self):
-        draft = answer(CASES[2])
-        draft.sentences[0].text = "I wrote SQL queries; I led a team of 50 analysts."
-        draft.sentences[1].text = "I built a national payroll system."
-        self.provider.return_value.data = draft
-        with telemetry.baseline("ai_coverletter") as stats:
-            result = self.report()
-        self.assertEqual(stats.values["source_recoveries"], 2)
-        self.assertEqual(result["mode"], "assisted")
-        self.assertTrue(result["complete"])
-        self.assertIn("I wrote SQL queries.", result["text"])
-        self.assertIn("I prepared monthly reports in Excel.", result["text"])
-        self.assertNotIn("50 analysts", result["text"])
-        self.assertNotIn("payroll", result["text"])
-        self.assertFalse(self.charges)
-        self.provider.assert_called_once()
+    def test_empty_and_unsafe_content(self):
+        for body in ([], ["  "], [r"\input{secret}"], ["<script>alert(1)</script>"]):
+            with self.assertRaises(ValueError):
+                letters.LetterDraft(opening="Hello", body_paragraphs=body, closing="Thanks")
 
     def test_unverified_document_is_never_complete(self):
         with patch.object(letters, "export", return_value={"pdf_base64": "fixture", "docx_error": "failed"}):
@@ -254,20 +127,14 @@ class LetterFlow(TestCase):
         self.assertEqual(result["status"], "export_failed")
         self.assertFalse(self.charges)
 
-    def test_all_rejected_and_outage_are_free(self):
-        for failure in (None, 502, 503):
-            with self.subTest(failure=failure), patch.object(letters, "export", return_value={"pdf_base64": "fixture"}):
-                self.redis.flushall()
-                self.provider.side_effect = HTTPException(failure) if failure else None
-                for line in self.provider.return_value.data.sentences:
-                    line.text = "I managed 120 clients at Contoso."
-                result = self.report()
-                self.assertEqual(result["mode"], "local")
-                self.assertNotIn("Contoso", result["text"])
-                self.assertIn("I created SQL queries.", result["text"])
-                self.assertEqual(result["charged_credits"], 0)
+    def test_outage_propagates_without_charge_or_local_draft(self):
+        self.provider.side_effect = HTTPException(503, "Gemini unavailable")
+        with patch.object(letters, "export") as export, self.assertRaises(HTTPException) as error:
+            self.report()
+        self.assertEqual(error.exception.status_code, 503)
+        self.provider.assert_called_once()
+        export.assert_not_called()
         self.assertFalse(self.charges)
-        self.assertEqual(self.provider.call_count, 3)
 
     def test_invalid_export_is_free(self):
         with pymupdf.open() as doc:
@@ -330,14 +197,13 @@ class LetterFlow(TestCase):
     def test_editor_and_coursework(self):
         self.req.editor = True
         self.req.resume_text = "Alex Example\nEducation\nRelevant Coursework: Thermodynamics, Fluid Mechanics and Machine Design"
-        self.provider.side_effect = HTTPException(503)
         result = letter_editor.compose(self.req, "owner")
-        self.assertEqual(result["mode"], "local")
-        self.assertIn("My coursework included Thermodynamics", result["text"])
-        self.assertTrue(result["pdf_base64"])
+        self.assertEqual(result["mode"], "ai")
+        self.assertIn("Thermodynamics", str(self.provider.call_args.kwargs["payload"]))
+        self.assertEqual(self.provider.call_args.kwargs["service"], "letter_editor")
 
-    def test_missing_evidence(self):
-        self.req.resume_text = "Alex Example\nSkills\nLanguages: Java, Python, SQL and JavaScript"
+    def test_unreadable_input(self):
+        self.req.resume_text = "Alex Example"
         with self.assertRaises(HTTPException) as error:
             self.report()
         self.assertEqual(error.exception.status_code, 422)

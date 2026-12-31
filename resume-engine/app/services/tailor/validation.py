@@ -1,4 +1,4 @@
-"""Check attributed edits independently. Keep source facts when an edit fails."""
+"""Shared input terminology and ATS X-Ray checks for its local suggestions."""
 from collections import Counter
 from dataclasses import dataclass
 import re
@@ -239,10 +239,6 @@ PREDICATE = re.compile(
     r"(?=(?:built|cut|wrote|led|ran|oversaw|won|grew|taught|sent|drove|"
     r"(?!spring\b|using\b|including\b)\w{3,}(?:ed|ing))\b)", re.I)
 
-QUALIFIER = re.compile(r"\b(?:senior|junior|principal|lead|associate|intern|chief|executive|certified|"
-                       r"licensed|director|expert|intermediate|advanced|entry.level)\b", re.I)
-ROLE = re.compile(r"\b(?:engineer|analyst|developer|scientist|manager|designer|coordinator|nurse|"
-                  r"accountant|consultant|technician|specialist|architect|officer|administrator)\b", re.I)
 PRACTICE = re.compile(r"\b(?:performed|conducted|carried out)\s+"
                       r"(?:(\w+(?:\s+\w+)?)\s+)?(testing|analysis|reviews?|monitoring|inspections?)\b", re.I)
 
@@ -582,7 +578,6 @@ class BulletFacts:
     amounts: tuple
     names: frozenset
     ticket_inventory: bool
-    metric_labels: tuple[str, ...]
 
 
 def claim_language(value, ticket_inventory):
@@ -606,12 +601,11 @@ def protect_bullet(source, context=""):
                    and re.search(r"\b(?:booking|tickets?)\b", source, re.I)
                    and not re.search(r"\b(?:room|hotel|vehicle|seat|product) inventory\b", source, re.I))
     value = claim_language(source, tickets)
-    labels = tuple(dict.fromkeys(match[0].strip() for match in METRIC.finditer(value)))
-    return BulletFacts(value, tuple(facts(value)), metrics(value), frozenset(technical_names(value)), tickets, labels)
+    return BulletFacts(value, tuple(facts(value)), metrics(value), frozenset(technical_names(value)), tickets)
 
 
 def edit_reason(source, text, *, protected=None):
-    """Hard evidence checks only. Writing quality and pricing are downstream."""
+    """Check local ATS X-Ray suggestions against the original bullet."""
     proof = protected or protect_bullet(source)
     source, text = proof.source, claim_language(text, proof.ticket_inventory)
     if "(" in source:
@@ -626,95 +620,3 @@ def edit_reason(source, text, *, protected=None):
     if not all(supported_skill(name, text) for name in proof.names):
         return "missing_technology"
     return relationship_reason(source, text, claims=proof.claims)
-
-
-def safe_edit(source, text):
-    return edit_reason(source, text) is None
-
-
-def safe_to_replace_summary(original, replacement, sources):
-    """Protect unique numbers and distinctions even when details move in the summary."""
-    retained = Counter(metrics(replacement))
-    for source in sources:
-        retained.update(metrics(source))
-    if Counter(metrics(original)) - retained:
-        return False
-    for sentence in re.split(r"(?<=[.!?])\s+", original):
-        if re.search(r"\b(?:won|award\w*|patent\w*|first place|honou?rs|distinction|certified|licensed|accredited)\b", sentence, re.I):
-            facts = set(professional_terms(sentence)) - SUMMARY_WORDS
-            if not any(facts <= set(professional_terms(row)) for row in [replacement, *sources]):
-                return False
-    return True
-
-
-SUMMARY_WORDS = set("experience experienced background focus focused specializes specializing skills skilled "
-                    "knowledge strengths hands practical professional include includes".split())
-
-
-def supported_overview(sentence, rows):
-    """A role and a list of skills need not reside in the same resume entry.
-
-    Only match an actual identity and literal skills. Do not split a work claim,
-    quantified outcome or duration into a collection of individually valid words.
-    """
-    match = re.fullmatch(r"(.{2,80}?) (?:specializing in|focused on|(?:experienced|skilled) in|"
-                         r"with (?:hands[- ]on )?(?:skills|experience|expertise|a background) "
-                         r"(?:in|using|with)) (.+?)\.?", sentence, re.I)
-    if not match or not any(row.rstrip(".").casefold() == match[1].casefold() for row in rows):
-        return False
-    items = re.split(r",\s*(?:and\s+)?|\s+and\s+", match[2], flags=re.I)
-    return bool(items) and all(
-        not OWNERSHIP.search(item) and not TEAM.search(item) and not QUALIFIER.search(item)
-        and not re.search(r"^(?:built|wrote|led|\w+ed)\s", item, re.I)
-        and len(metrics(item)) <= len(versions(item))
-        and not re.search(r"\b(?:years?|months?)\b|[%$]", item, re.I)
-        and any(supported_skill(item, row) for row in rows)
-        for item in items)
-
-
-def safe_summary(evidence, text):
-    """Check each sentence against resume facts only, never the job or priority hints."""
-    if not text.strip() or len(text.split()) > 90:
-        return False
-    evidence, text = normalize_aliases(evidence), normalize_aliases(text)
-    rows = [row for row in evidence.splitlines() if row.strip() and not NEGATION.search(row)]
-    if metric_reason(evidence, text, summary=True) or claim_reason(evidence, text):
-        return False
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
-        if supported_overview(sentence, rows):
-            continue
-        facts = set(professional_terms(sentence)) - SUMMARY_WORDS
-        if not facts:
-            return False
-        # Lists of strengths can draw on multiple rows. Actions, ownership and
-        # numbers must be attributable to a single source, including team scope.
-        # A version in a skill list must be a supported pair, but isn't an
-        # achievement that has to share a row with the candidate's title.
-        pairs = versions(sentence)
-        if any(not any(pair in versions(row) for row in rows) for pair in pairs):
-            return False
-        title = ROLE.search(sentence)
-        if title and not any(set(professional_terms(sentence[:title.end()])) - SUMMARY_WORDS
-                             <= set(professional_terms(row)) for row in rows):
-            return False
-        has_amount = len(metrics(sentence)) > len(pairs)
-        if (has_amount or OWNERSHIP.search(sentence) or TEAM.search(sentence) or QUALIFIER.search(sentence) or route(sentence)
-                or any(pattern.search(sentence) for pattern in CLAIMS)
-                or any(w.endswith("ed") for w in facts)
-                or facts.intersection(FORMS.values())):
-            # Independently stated accomplishments may have different sources.
-            # Never split dependent results, causes or scoped team statements.
-            clauses = [sentence]
-            if (re.match(r"^(?:built|cut|wrote|\w+ed)\s", sentence, re.I)
-                    and not (TEAM.search(sentence) or OWNERSHIP.search(sentence) or title or route(sentence)
-                             or re.search(r"\b(?:at|for|within|during)\s+[A-Z]", sentence))):
-                clauses = re.split(r"(?:;\s+|\s+and\s+)(?=(?:built|cut|wrote|\w+ed)\s)", sentence, flags=re.I)
-            for clause in clauses:
-                if not any(not metric_reason(row, clause, summary=True)
-                           and not claim_reason(row, clause)
-                           and not relationship_reason(row, clause, summary=True)
-                           and (not TEAM.search(row) or TEAM.search(clause)) for row in rows):
-                    return False
-        elif not all(any(term in professional_terms(row) for row in rows) for term in facts):
-            return False
-    return True

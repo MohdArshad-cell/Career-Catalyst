@@ -41,38 +41,14 @@ def label(key, value):
             current.fields[key] = value
 
 
-def edit_decision(source_id, phrase, reason, *, recovered=False, accepted=False):
-    """Bounded trace. Never include source, provider output or untrusted IDs."""
-    current = active.get()
-    if not current:
-        return
-    stage = "quality" if reason in {"unchanged", "unnecessary"} else "facts" if reason else "verified"
-    category = {
-        "missing_metrics": "measurement", "changed_numbers": "measurement",
-        "missing_technology": "tool", "unsupported_technology": "tool",
-        "ownership": "scope", "qualification": "credential", "unsafe_format": "format",
-        "anchor": "source", "protected": "source",
-    }.get(reason, "attribution" if stage == "facts" else "none")
-    with current.lock:
-        decisions = current.fields.setdefault("edit_decisions", [])
-        if len(decisions) < 32:
-            decisions.append(dict(id=source_id, kind="phrase" if phrase else "complete",
-                                  stage=stage, category=category, reason=reason or "none",
-                                  recovery="verified" if recovered else "failed" if stage == "facts"
-                                  and category != "source" else "skipped", accepted=accepted))
-
-
 @contextmanager
 def baseline(operation):
     measurements = Measurements()
     measurements.fields["request_id"] = uuid4().hex
     token = active.set(measurements)
     if operation == "tailor":
-        measurements.fields.update(cache="miss", credits_charged=0, summary_source="original", summary_rejection="none", ai_outcome="not_run",
-                                   finish_reason="none", fallback="none", provider_status=0)
-        measurements.values.update({k: 0 for k in ("accepted_edits", "eligible_bullets", "proposed_edits",
-                                    "unchanged_edits", "summary_accepted", "provider_ms", "compile_ms",
-                                    "verify_pdf_ms", "recovered_edits", "rejected_edits", "unsupported_edits", "partial_recovery")})
+        measurements.fields.update(cache="miss", credits_charged=0, ai_outcome="not_run",
+                                   finish_reason="none", provider_status=0)
     started = perf_counter()
     status = "failed"
     try:
