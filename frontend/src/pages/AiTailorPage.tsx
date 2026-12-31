@@ -3,6 +3,7 @@ import axios from 'axios';
 import { ArrowLeft, BriefcaseBusiness, Code2, Download, FileCheck2, FileText, LoaderCircle, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { takeReview } from './reviewContext';
+import { useResumeVault } from './useResumeVault';
 import ApplicationQuestions, { ApplicationDraft } from './ApplicationQuestions';
 import './ToolPages.css';
 import './AiTailorPage.css';
@@ -13,7 +14,6 @@ const templates = {
     professional: 'Professional', elegant: 'Elegant', base_template: 'Traditional',
 };
 const lengths = { preserve: 'Preserve length', one_page: 'One page', two_page: 'Two pages', extended_cv: 'Extended CV' };
-type Saved = { id: string; resume_name: string };
 type Result = {
     job_id: string; latex_code: string; pdf_base64: string; warnings?: string[];
     charged_credits: number; profile_version?: number;
@@ -46,7 +46,7 @@ function WordCount({ text }: { text: string }) {
 
 export default function AiTailorPage() {
     const workspace = useRef<HTMLDivElement>(null);
-    const [saved, setSaved] = useState<Saved[]>([]);
+    const {resumes: saved, status: vaultStatus} = useResumeVault();
     const [selected, setSelected] = useState('');
     const [text, setText] = useState('');
     const [pages, setPages] = useState<number>();
@@ -79,10 +79,6 @@ export default function AiTailorPage() {
                 setNotice('Inputs copied for review. Your saved resume is unchanged.');
             }
         });
-        auth().then(headers => axios.get(api + '/api/profile/resume', { headers, timeout: 15000 }))
-            .then(({ data }) => {
-                if (active) setSaved((data.resumes || []).map(({ id, resume_name }: Saved) => ({ id, resume_name })));
-            }).catch(() => { if (active) setNotice('Vault unavailable. Upload or paste a resume instead.'); });
         return () => { active = false; };
     }, []);
 
@@ -219,6 +215,7 @@ export default function AiTailorPage() {
                                 }} />
                             </label>
                         </div>
+                        {vaultStatus}
                         {saved.length > 0 && <label>Resume Vault
                             <select value={selected} onChange={e => { setSelected(e.target.value); setNotice(''); setPages(undefined); }}>
                                 <option value="">Upload or paste</option>

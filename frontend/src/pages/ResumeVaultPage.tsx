@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { SavedResume, useResumeVault } from './useResumeVault';
 import axios from 'axios';
 import { supabase } from '../supabaseClient';
 import { FaSave, FaCheck, FaTrash, FaEdit, FaPlus, FaFileAlt } from 'react-icons/fa';
@@ -8,18 +9,10 @@ import { useToast } from '../components/Toast';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000';
 
-interface SavedResume {
-    id: string;
-    resume_name: string;
-    resume_text: string;
-    created_at?: string;
-}
-
 const ResumeVaultPage: React.FC = () => {
     const { showToast } = useToast();
-    const [resumes, setResumes] = useState<SavedResume[]>([]);
+    const {resumes, status, reload} = useResumeVault();
     const [importWarnings, setImportWarnings] = useState<string[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     
     // Editor State
@@ -28,28 +21,6 @@ const ResumeVaultPage: React.FC = () => {
     const [currentName, setCurrentName] = useState('');
     const [currentText, setCurrentText] = useState('');
     
-    useEffect(() => {
-        fetchResumes();
-    }, []);
-
-    const fetchResumes = async () => {
-        setIsLoading(true);
-        try {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (!session) return;
-
-            const res = await axios.get(`${API_BASE_URL}/api/profile/resume`, {
-                headers: { Authorization: `Bearer ${session.access_token}` }
-            });
-            setResumes(res.data.resumes || []);
-        } catch (error) {
-            console.error("Error fetching resumes:", error);
-            showToast("Failed to fetch your saved resumes.", "error");
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
     const handleSaveResume = async () => {
         if (!currentName.trim() || !currentText.trim()) {
             showToast("Please provide both a name and resume text.", "warning");
@@ -77,7 +48,7 @@ const ResumeVaultPage: React.FC = () => {
             showToast("Resume saved successfully!", "success");
             setIsEditing(false);
             resetEditor();
-            fetchResumes();
+            reload();
         } catch (error) {
             console.error("Error saving resume:", error);
             showToast("Failed to save resume.", "error");
@@ -98,7 +69,7 @@ const ResumeVaultPage: React.FC = () => {
             });
             
             showToast("Resume deleted.", "success");
-            fetchResumes();
+            reload();
         } catch (error) {
             console.error("Error deleting resume:", error);
             showToast("Failed to delete resume.", "error");
@@ -151,8 +122,8 @@ const ResumeVaultPage: React.FC = () => {
                         </div>
 
                         {/* List Resumes */}
-                        {isLoading ? (
-                            <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>Loading your vault...</div>
+                        {status || (resumes.length === 0 ? (
+                            <p>No saved resumes in this account yet.</p>
                         ) : (
                             resumes.map(resume => (
                                 <div key={resume.id} className="glass-card-premium" style={{ display: 'flex', flexDirection: 'column', padding: '2rem', minHeight: '250px', position: 'relative' }}>
@@ -178,7 +149,7 @@ const ResumeVaultPage: React.FC = () => {
                                     </div>
                                 </div>
                             ))
-                        )}
+                        ))}
                     </div>
                 ) : (
                     <div className="glass-card-premium" style={{ padding: '3rem', maxWidth: '800px', margin: '0 auto' }}>
