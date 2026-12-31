@@ -3,7 +3,7 @@ from copy import deepcopy
 import re
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, field_validator, model_validator
 
 from app.services import ai_gateway
 from app.services.shared import UNSAFE_MARKUP
@@ -54,8 +54,16 @@ class Rewrite(BaseModel):
 
 class SkillRewrite(Rewrite):
     # Older clients also construct Changes with plain Rewrite objects.
-    model_config = ConfigDict(from_attributes=True)
+    # Keep the provider schema strict. On input a label alone can retain its own source value.
+    model_config = ConfigDict(from_attributes=True, json_schema_extra={"required": ["id", "text"]})
+    text: str = ""
     category: str = ""
+
+    @model_validator(mode="after")
+    def has_update(self):
+        if not self.text and not self.category:
+            raise ValueError("Missing skill update")
+        return self
 
     @field_validator("category")
     @classmethod
@@ -69,6 +77,39 @@ class Changes(BaseModel):
     summary: str
     edits: list[Rewrite]
     skills: list[SkillRewrite] = Field(default_factory=list)
+
+    _malformed: dict[str, int] = PrivateAttr(default_factory=dict)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def independent_rows(cls, data, handler):
+        try:
+            return handler(data)
+        except ValidationError:
+            if not isinstance(data, dict) or not {"summary", "edits", "skills"}.intersection(data):
+                raise
+        # Recover only the individually well-formed fields, using the same wire validators.
+        clean = {}
+        malformed = {}
+        for key, model in (("edits", Rewrite), ("skills", SkillRewrite)):
+            rows = data.get(key, [])
+            clean[key] = []
+            if not isinstance(rows, list):
+                malformed[key] = 1
+                continue
+            for row in rows:
+                try:
+                    clean[key].append(model.model_validate(row))
+                except ValidationError:
+                    malformed[key] = malformed.get(key, 0) + 1
+        try:
+            clean["summary"] = cls.plain_summary(data.get("summary", ""))
+        except (TypeError, ValueError):
+            malformed["summary"] = 1
+            clean["summary"] = ""
+        result = handler(clean)
+        result._malformed = malformed
+        return result
 
     @field_validator("summary")
     @classmethod
@@ -259,27 +300,63 @@ def eligible_line(source):
             and not DATE_RANGE.search(source))
 
 
+def merge_rows(kind, rows, originals, malformed):
+    """Resolve an ID only inside its own list. A conflict disqualifies the whole group."""
+    groups = {}
+    invalid = duplicates = 0
+    for row in rows:
+        if row.id not in originals:
+            invalid += 1
+            continue
+        value = row.text
+        if kind == "skill":
+            category, text = originals[row.id]
+            value = (row.category or category, row.text or text)
+        duplicates += int(row.id in groups)
+        groups.setdefault(row.id, set()).add(value)
+    unique = {i: next(iter(values)) for i, values in groups.items() if len(values) == 1}
+    changes = {i: value for i, value in unique.items() if value != originals[i]}
+    conflicts = len(groups) - len(unique)
+    telemetry.count(f"proposed_{kind}_count", len(rows) + malformed)
+    telemetry.count(f"applied_{kind}_count", len(changes))
+    telemetry.count(f"invalid_{kind}_ids_count", invalid)
+    telemetry.count(f"duplicate_{kind}_ids_count", duplicates)
+    telemetry.count(f"conflicting_{kind}_ids_count", conflicts)
+    telemetry.count(f"malformed_{kind}_count", malformed)
+    telemetry.count("unchanged_edit_count", len(unique) - len(changes))
+    return changes, len(unique), invalid + conflicts + malformed
+
+
 def apply_proposal(resume, sources, data, proposal):
     """Merge only by document position. An invalid address must never overwrite another row."""
     raw = "lines" in data
     skills = {i: (name, value) for i, name, value in data["skills"] if "[private]" not in name + value}
-    for edits, addresses in ((proposal.edits, data["alignment"]["editable"]), (proposal.skills, skills)):
-        ids = {edit.id for edit in edits}
-        if len(ids) != len(edits) or not ids.issubset(addresses):
-            raise HTTPException(502, "Gemini returned invalid document positions. No credits charged.")
-    accepted = {edit.id: edit.text for edit in proposal.edits}
-    skill_edits = {edit.id: (edit.category or skills[edit.id][0], edit.text) for edit in proposal.skills}
+    bullets = {i: sources[i] for i in data["alignment"]["editable"]}
+    accepted, valid, rejected = merge_rows("bullet", proposal.edits, bullets, proposal._malformed.get("edits", 0))
+    skill_edits, valid_skills, rejected_skills = merge_rows(
+        "skill", proposal.skills, skills, proposal._malformed.get("skills", 0))
 
     original = resume.get("summary") or ""
     summary_rows = raw_summary_rows(sources) if raw else []
     if summary_rows:
         original = " ".join(sources[i] for i in summary_rows)
-    summary = proposal.summary
-    # Exact no-ops do not produce a billable document.
-    if (not summary or summary == original) and all(sources[i] == text for i, text in accepted.items()) and all(
-            skills[i] == row for i, row in skill_edits.items()):
-        raise HTTPException(502, "Gemini returned no changes. No credits charged.")
+    summary = proposal.summary if proposal.summary != original else ""
     count = len(accepted)
+    telemetry.count("unchanged_edit_count", int(bool(original) and proposal.summary == original))
+    telemetry.count("original_rows_retained", len(bullets) + len(skills) - count - len(skill_edits))
+    telemetry.count("summary_updated", int(bool(summary)))
+    skipped = rejected + rejected_skills + proposal._malformed.get("summary", 0)
+    changed = bool(count or skill_edits or summary)
+    if skipped and not (valid or valid_skills or summary):
+        telemetry.label("merge_status", "failed")
+        telemetry.label("merge_error_code", "invalid_positions" if rejected + rejected_skills else "invalid_summary")
+        telemetry.label("ai_outcome", "invalid_proposal")
+        raise HTTPException(502, "Gemini returned no usable edits for these resume sections. "
+                                 "Check the headings or paste the resume as plain text. No credits charged.")
+    telemetry.label("merge_status", "no_changes" if not changed else "partial" if skipped else "applied")
+    telemetry.label("merge_error_code", "rows_skipped" if skipped else "none")
+    if not changed:
+        resume.pop("tailor_skills_first", None)
     if summary:
         if summary_rows:
             accepted[summary_rows[0]] = summary
@@ -324,8 +401,8 @@ def apply_proposal(resume, sources, data, proposal):
                 index += len(bullets)
     telemetry.count("bullet_edits", count)
     telemetry.count("skill_edits", len(skill_edits))
-    telemetry.count("summary_updated", int(bool(summary)))
-    return {"resume": resume, "warnings": [], "focus_terms": data["alignment"]["matched"][:8],
+    return {"mode": "ai" if changed else "no_changes", "resume": resume, "warnings": [],
+            "focus_terms": data["alignment"]["matched"][:8],
             "accepted_edits": count, "skill_edits": len(skill_edits), "summary_accepted": bool(summary)}
 
 

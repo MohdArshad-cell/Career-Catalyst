@@ -447,6 +447,60 @@ class FallbackDiagnostics(Transport):
 
 
 class SharedBudget(Transport):
+    def test_cancellation_is_idempotent_and_cannot_refund_reconciled_usage(self):
+        budget = quota.ProviderBudget(self.db, "tailor", self.cfg.limits, self.cfg.user)
+        _, unused = budget.admit("owner", 500, output_tokens=200)
+        _, sent = budget.admit("owner", 500, output_tokens=200)
+        budget.reconcile(sent, 41, 0, output_tokens=13, thinking_tokens=3)
+        for ticket in (unused, unused, sent):
+            budget.cancel(ticket, "circuit")
+        self.assertEqual(self.daily()["requests"], "1")
+        self.assertEqual(self.daily()["tokens"], "57")
+        self.assertEqual(self.db.zcard(sent.keys[1]), 1)
+
+    def test_pre_send_abort_refunds_every_scope(self):
+        self.configure(AI_PROJECT_LIMITS=json.dumps({"team": LIMIT}), TAILOR_RPM="1", TAILOR_RPD="1")
+        self.failed(409, service="resume_tailor", dispatch=lambda: False)
+        with patch.object(gemini, "send", return_value=(None, gemini.Failure(0, "capacity"), False)):
+            self.failed(503, service="resume_tailor")
+        self.assertFalse(self.sent)
+        for key in self.db.keys("*:20??-??-??"):
+            for field in ("requests", "tokens", "spend", "assigned", "mapped"):
+                self.assertEqual(int(self.db.hget(key, field) or 0), 0)
+        self.assertFalse(self.db.keys("*:minute"))
+        self.assertTrue(self.run_ai(service="resume_tailor").success)
+
+    def test_daily_exhaustion_overrides_minute_and_preserves_other_services(self):
+        self.configure(TAILOR_RPM="1", TAILOR_RPD="1")
+        first = self.run_ai(service="resume_tailor")
+        self.assertEqual((first.remaining_rpm, first.remaining_rpd), (0, 0))
+        with self.assertRaises(gateway.DailyRequestLimit) as blocked:
+            self.run_ai(service="resume_tailor")
+        result = blocked.exception.result
+        self.assertEqual((result.quota_scope, result.error_category, result.attempts), ("service", "rpd", 0))
+        self.assertEqual((result.remaining_rpm, result.remaining_rpd), (0, 0))
+        self.assertEqual(blocked.exception.headers["X-RateLimit-Window"], "daily")
+        self.assertEqual(self.daily()["requests"], "1")
+        self.assertTrue(self.run_ai(service="cover_letter").success)
+
+    def test_successful_transport_stays_counted_after_failed_pdf(self):
+        from test_tailor_stability import workflow
+        from test_tailor_quality import MIXED
+        from app.services.tailor import service
+        from uuid import UUID
+
+        self.queue.append(reply(json.dumps(MIXED)))
+        with (workflow() as case, patch.object(gateway, "ProviderBudget", quota.ProviderBudget),
+              patch.object(gemini, "client", return_value=self.sdk),
+              patch.object(service, "get_redis_client", return_value=self.db)):
+            with patch.object(service, "render", side_effect=RuntimeError()), self.assertRaises(HTTPException) as error:
+                case.submit()
+            saved = UUID(error.exception.headers["X-Tailor-Job-Id"])
+            self.assertEqual(case.submit(job_id=saved, review_only=True)["charged_credits"], 0)
+            self.assertEqual(self.daily()["requests"], "1")
+            self.assertEqual(self.daily()["tokens"], "57")
+            self.assertEqual(len(self.sent), 1)
+
     def test_legacy_limits_are_service_only_and_wait_uses_expiry(self):
         self.cfg = registry.configure(dict(GOOGLE_API_KEY=KEY, TAILOR_RPM="1", TAILOR_RPD="2"))
         self.run_ai(service="resume_tailor")

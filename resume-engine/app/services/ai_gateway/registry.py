@@ -281,7 +281,12 @@ def log_startup(cfg):
         logger.warning('{"event":"ai_gateway_initialized","enabled":false,"reason":"invalid_configuration"}')
         return
     mapped = all(k.project != "shared" for k in cfg.keys)
-    summary = dict(event="ai_gateway_initialized", enabled=cfg.enabled,
+    def ceilings(limits):
+        if limits:
+            return dict(rpm=limits.rpm, input_tpm=limits.input_tpm, rpd=limits.rpd)
+
+    summary = dict(event="ai_gateway_initialized", application_limits=ceilings(cfg.limits),
+                   user_limits=ceilings(cfg.user), tailor_limits=ceilings(cfg.policies["resume_tailor"].limits), enabled=cfg.enabled,
                    primary_model=cfg.models[0].model_id,
                    fallback_models=[m.model_id for m in cfg.models[1:]],
                    fallback_enabled=cfg.fallback, max_attempts=cfg.attempts,

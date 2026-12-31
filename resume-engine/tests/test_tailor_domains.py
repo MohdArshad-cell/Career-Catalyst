@@ -137,7 +137,10 @@ def generate_case(case):
         env.assertEqual((result["charged_credits"], cached["charged_credits"], word["charged_credits"]), (3, 0, 0))
         env.assertEqual(env.actions, ["hold", "dispatch", "verified_ready"])
         expected = [edit["text"] for edit in response["edits"]]
-        env.assertEqual(measurements.values["bullet_edits"], len(expected))
+        env.assertEqual(measurements.values["proposed_bullet_count"], len(expected))
+        changed = sum(row != original[i] for i, row in enumerate(expected))
+        env.assertEqual(measurements.values["bullet_edits"], changed)
+        env.assertEqual(measurements.values["applied_bullet_count"], changed)
         env.assertEqual(resume["summary"], response["summary"])
         approved = (resume.get("experience") or resume["projects"])[0]["descriptionPoints"]
         env.assertEqual(approved, expected)

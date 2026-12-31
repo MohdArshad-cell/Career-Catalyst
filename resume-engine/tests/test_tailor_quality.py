@@ -113,6 +113,8 @@ class ExportPipeline(TestCase):
         budget.return_value.redis = self.redis
         budget.return_value.prefix = "quota:"
         budget.return_value.delay = 0
+        budget.return_value.remaining_rpm = 1
+        budget.return_value.remaining_rpd = 1
         budget.return_value.admit.return_value = ("admitted", SimpleNamespace(
             identifier="ticket", project_index=0, remaining=1, probe=False))
         self.redis.eval.return_value = 0
@@ -211,10 +213,9 @@ class ExportPipeline(TestCase):
         self.assertEqual(self.provider.call_count, 1)
 
     def test_unusable_provider_response(self):
-        for text in ("not a proposal", '{"summary":"","edits":[]}',
+        for text in ("not a proposal",
                      json.dumps(dict(summary="", edits=[dict(id=199, text="Bad address")])),
-                     json.dumps(dict(summary=r"\input{file}", edits=[])),
-                     json.dumps(dict(summary="", edits=[dict(id=0, text="Wrote documentation.")]))):
+                     json.dumps(dict(summary=r"\input{file}", edits=[]))):
             with self.subTest(text=text):
                 self.provider.return_value.text = text
                 with self.assertRaises(HTTPException) as error:

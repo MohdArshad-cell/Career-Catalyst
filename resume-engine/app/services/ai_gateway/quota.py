@@ -74,13 +74,22 @@ local function check(minute, day, limits, aggregate)
   if reserved > tpm or (otp >= 0 and generated > otp) then return 'tpm' end
 end
 local scopes = #KEYS
+local rpm_left, rpd_left = tonumber(ARGV[7]), math.huge
+local blocked_reason, blocked_wait, blocked_scope
 for i = 1, scopes, 3 do
   local slot = (i-1)*2 + 7
   local limits = {}
   for j=slot,slot+5 do table.insert(limits,tonumber(ARGV[j])) end
   if blocked(KEYS[i]) then return {'cooldown', math.max(1,math.ceil(redis.call('PTTL', KEYS[i])/1000)), 'provider'} end
-  local issue, wait = check(KEYS[i+1],KEYS[i+2],limits,i > 1 and i < scopes-2)
-  if issue then return {issue, wait or 0, opts.scopes[(i+2)/3]} end
+  local aggregate = i > 1 and i < scopes-2
+  local issue, wait = check(KEYS[i+1],KEYS[i+2],limits,aggregate)
+  local used = redis.call('ZCOUNT', KEYS[i+1], '('..(now-60000), '+inf')
+  rpm_left = math.min(rpm_left, limits[1] - used)
+  if aggregate then rpd_left = math.min(rpd_left, limits[3] - usage(KEYS[i+2], 'requests')) end
+  -- Check all overlapping scopes before returning a minute wait when the day is exhausted.
+  if issue and (not blocked_reason or (blocked_wait and (not wait or wait > blocked_wait))) then
+    blocked_reason, blocked_wait, blocked_scope = issue, wait, opts.scopes[(i+2)/3]
+  end
 end
 local start = usage(KEYS[3], 'last_project_index') % projects
 local project_limit, user_limit = tonumber(ARGV[9]), tonumber(ARGV[base-3])
@@ -99,6 +108,7 @@ for offset = 0, projects-1 do
     local cap = opts.caps and opts.caps[project]
     local capacity = (cap and math.min(cap[3],project_limit) or project_limit) - daily_usage(KEYS[3], project)
     local left = math.min(capacity, user_limit - daily_usage(KEYS[scopes], project))
+    local route_rpm = rpm_left
     local issue, wait
     scope = 'project'
     if left <= 0 then
@@ -107,6 +117,7 @@ for offset = 0, projects-1 do
     elseif cap then
       local key = opts.prefix..'account:'..project
       issue, wait = check(key..':minute',key..':'..opts.day,cap,true)
+      route_rpm = math.min(route_rpm, cap[1] - redis.call('ZCOUNT', key..':minute', '('..(now-60000), '+inf'))
       if not issue then
         table.insert(KEYS,key..':cooldown')
         table.insert(KEYS,key..':minute')
@@ -114,13 +125,21 @@ for offset = 0, projects-1 do
       end
     end
     if not issue then
-      selected, remaining = index, left-1
+      selected, remaining, rpm_left = index, math.min(left, rpd_left)-1, route_rpm
       break
     end
     refused, delay = issue, wait or 0
+    remaining = math.min(left, rpd_left) - 1
   end
 end
-if not selected then return {refused, delay, scope} end
+if blocked_reason and (selected or not blocked_wait or refused ~= 'rpd') then
+  return {blocked_reason, blocked_wait or 0, blocked_scope, math.max(0,rpm_left),
+          remaining and math.max(0,remaining+1)}
+end
+if not selected then
+  return {refused, delay, scope, refused == 'rpm' and 0 or math.max(0,rpm_left),
+          remaining and math.max(0,remaining+1)}
+end
 if probe then
   redis.call('SET',health..':probe',member,'PX',opts.lease)
   redis.call('HSET',health,'state','half_open')
@@ -129,6 +148,7 @@ redis.call('HSET', KEYS[3], 'last_project_index', selected)
 for i = 1, #KEYS, 3 do
   redis.call('ZADD', KEYS[i+1], now, member .. ':' .. output .. ':' .. input)
   redis.call('PEXPIRE', KEYS[i+1], 61000)
+  redis.call('HSET', KEYS[i+2], member, 'reserved')
   redis.call('HINCRBY', KEYS[i+2], 'requests', 1)
   if i == 1 or i == scopes-2 then
     -- A filtered model route need not include the first legacy credential.
@@ -143,7 +163,32 @@ for i = 1, #KEYS, 3 do
   redis.call('HINCRBY', KEYS[i+2], 'tokens', input + output)
   redis.call('PEXPIRE', KEYS[i+2], day_ttl)
 end
-return {'admitted',selected,remaining,probe and 1 or 0}
+return {'admitted',selected,remaining,probe and 1 or 0,rpm_left-1}
+"""
+
+# Only for a confirmed pre-send abort. Share the reconciliation marker so repeated
+# cancellation cannot refund another request or a reconciled provider response.
+CANCEL = """
+for i = 1, #KEYS-1, 3 do
+  local day = KEYS[i+2]
+  if redis.call('HGET', day, ARGV[1]) == 'reserved' then
+    redis.call('HDEL', day, ARGV[1])
+    redis.call('HINCRBY', day, 'requests', -1)
+    redis.call('HINCRBY', day, 'tokens', -tonumber(ARGV[3]))
+    redis.call('HINCRBY', day, 'spend', -tonumber(ARGV[4]))
+    if i == 1 or string.find(day, ':user:', 1, true) then
+      redis.call('HINCRBY', day, 'assigned', -1)
+      if ARGV[5] ~= 'shared' then redis.call('HINCRBY', day, 'mapped', -1) end
+      redis.call('HINCRBY', day, 'rpd:'..ARGV[5], -1)
+    end
+    redis.call('ZREM', KEYS[i+1], ARGV[2])
+  elseif redis.call('EXISTS', day) == 0 then
+    redis.call('ZREM', KEYS[i+1], ARGV[2])
+  end
+end
+if ARGV[6] == '1' and redis.call('GET', KEYS[#KEYS]) == ARGV[1] then
+  redis.call('DEL', KEYS[#KEYS])
+end
 """
 
 RECONCILE = """
@@ -154,8 +199,8 @@ for i = 1, #KEYS, 2 do
     redis.call('ZADD', KEYS[i], score, ARGV[2])
     redis.call('PEXPIRE', KEYS[i], 61000)
   end
-  if redis.call('EXISTS', KEYS[i+1]) == 1 and
-     redis.call('HSETNX', KEYS[i+1], ARGV[4], 1) == 1 then
+  if redis.call('HGET', KEYS[i+1], ARGV[4]) == 'reserved' then
+    redis.call('HDEL', KEYS[i+1], ARGV[4])
     redis.call('HINCRBY', KEYS[i+1], 'spend', ARGV[3])
     redis.call('HINCRBY', KEYS[i+1], 'tokens', ARGV[5])
     redis.call('HINCRBY', KEYS[i+1], 'actual_output', ARGV[6])
@@ -199,6 +244,7 @@ class Reservation:
     project_index: int
     remaining: int
     probe: bool
+    project: str = "shared"
 
 
 def pacific_day(now):
@@ -217,10 +263,13 @@ class ProviderBudget:
         self.user_limits = user_limits
         self.delay = 0
         self.scope = ""
+        self.remaining_rpm = self.remaining_rpd = None
 
     def admit(self, owner, input_tokens, spend_micros=0, now=None, *, output_tokens=0,
               project_ids=("shared",), health=None, blocks=None, caps=None,
               remaining_ms=20000, backup=False):
+        self.remaining_rpm = self.remaining_rpd = None
+        self.scope = ""
         if not project_ids or self.redis is None or input_tokens <= 0 or spend_micros < 0 or output_tokens < 0:
             return "unavailable", None
         day, ttl = pacific_day(now or datetime.now(timezone.utc))
@@ -258,15 +307,24 @@ class ProviderBudget:
                 if caps and project in caps:
                     key = self.prefix + "account:" + project
                     keys.extend((key + ":cooldown", key + ":minute", key + ":" + day))
+                self.remaining_rpm, self.remaining_rpd = extra[2], extra[0]
                 return "admitted", Reservation(reservation, tuple(keys), input_tokens, spend_micros,
-                                               output_tokens, index, extra[0], bool(extra[1]))
+                                               output_tokens, index, extra[0], bool(extra[1]), project)
             self.delay = value
+            if len(extra) >= 3:
+                self.remaining_rpm, self.remaining_rpd = extra[1:3]
             if extra:
                 self.scope = extra[0].decode() if isinstance(extra[0], bytes) else extra[0]
             verdict = kind
         if isinstance(verdict, bytes):
             verdict = verdict.decode("ascii")
         return verdict, None
+
+    def cancel(self, ticket, circuit):
+        self.redis.eval(CANCEL, len(ticket.keys) + 1, *ticket.keys, circuit + ":probe",
+                        ticket.identifier, f"{ticket.identifier}:{ticket.output_tokens}:{ticket.input_tokens}",
+                        ticket.input_tokens + ticket.output_tokens, ticket.spend_micros, ticket.project,
+                        int(ticket.probe))
 
     def reconcile(self, reservation, input_tokens, spend_micros, *, output_tokens=None, thinking_tokens=0):
         if input_tokens <= 0 or spend_micros < 0:

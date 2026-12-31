@@ -21,6 +21,12 @@ type Result = {
     accepted_edits?: number; skill_edits?: number; summary_accepted?: boolean;
 };
 
+function retryTime(value?: string) {
+    const now = Date.now();
+    const time = value && /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value || '');
+    return Number.isFinite(time) ? time : now + 60000;
+}
+
 async function auth() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) throw new Error('Please sign in again.');
@@ -57,6 +63,20 @@ export default function AiTailorPage() {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [result, setResult] = useState<Result>();
+    const [retryJob, setRetryJob] = useState('');
+    const [limit, setLimit] = useState<{ until: number; message: string; daily: boolean }>();
+    const [seconds, setSeconds] = useState(0);
+    useEffect(() => {
+        if (!limit) return;
+        const tick = () => {
+            const remaining = Math.max(0, Math.ceil((limit.until - Date.now()) / 1000));
+            setSeconds(remaining);
+            if (!remaining) setLimit(undefined);
+        };
+        tick();
+        const timer = window.setInterval(tick, 1000);
+        return () => window.clearInterval(timer);
+    }, [limit]);
     const [latex, setLatex] = useState('');
     const [edited, setEdited] = useState(false);
     const [asking, setAsking] = useState(false);
@@ -91,6 +111,7 @@ export default function AiTailorPage() {
 
     function reset() {
         setResult(undefined);
+        setRetryJob('');
         setLatex('');
         setEdited(false);
         setError('');
@@ -103,6 +124,20 @@ export default function AiTailorPage() {
             await task(await auth());
         } catch (err: any) {
             const detail = err.response?.data?.detail;
+            const headers = err.response?.headers;
+            if (err.response?.status === 429) {
+                const until = retryTime(headers?.['retry-after']);
+                const daily = headers?.['x-ratelimit-window'] === 'daily' || /daily limit/i.test(detail || '');
+                const message = typeof detail === 'string' ? detail.replace(/ Retry in \d+ (seconds|minutes)\./, '')
+                    : 'The request limit has been reached. Please wait before trying again.';
+                setLimit({ until, message, daily });
+                return;
+            }
+            const savedJob = headers?.['x-tailor-job-id'];
+            if (!result && savedJob) setRetryJob(savedJob);
+            if (retryJob && err.response?.status === 409 && /unavailable|expired|changed/i.test(detail)) {
+                setRetryJob('');
+            }
             setError(typeof detail === 'string' ? detail : err.code === 'ECONNABORTED'
                 ? 'The request timed out. Check your history before submitting again.'
                 : 'Could not complete your request. Check your connection or sign in again.');
@@ -134,8 +169,9 @@ export default function AiTailorPage() {
 
     function generate(nextTemplate = template, nextLayout = layout) {
         if (result && (dirty || edited) && !window.confirm('This will replace your manual edits. Continue?')) return;
-        run(result ? 'Applying layout…' : 'Tailoring your resume and preparing the PDF…', async headers => {
-            const inputs = result ? replay : payload;
+        if (limit && !result && !retryJob) return;
+        run(retryJob ? 'Retrying saved PDF…' : result ? 'Applying layout…' : 'Tailoring your resume and preparing the PDF…', async headers => {
+            const inputs = result ? replay : retryJob ? { ...payload, job_id: retryJob, review_only: true } : payload;
             const body = { ...inputs, template_name: nextTemplate, layout_mode: nextLayout };
             const { data } = await axios.post<Result>(api + '/api/ai/tailor', body, {
                 headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() }, timeout: 85000,
@@ -146,6 +182,7 @@ export default function AiTailorPage() {
             }
             setTemplate(nextTemplate);
             setLayout(nextLayout);
+            setRetryJob('');
             setResult(data);
             setLatex(data.latex_code);
             if (edited) setPreviewRevision(version => version + 1);
@@ -217,7 +254,7 @@ export default function AiTailorPage() {
                         </div>
                         {vaultStatus}
                         {saved.length > 0 && <label>Resume Vault
-                            <select value={selected} onChange={e => { setSelected(e.target.value); setNotice(''); setPages(undefined); }}>
+                            <select value={selected} onChange={e => { reset(); setSelected(e.target.value); setNotice(''); setPages(undefined); }}>
                                 <option value="">Upload or paste</option>
                                 {saved.map(item => <option key={item.id} value={item.id}>{item.resume_name}</option>)}
                             </select>
@@ -246,7 +283,7 @@ export default function AiTailorPage() {
                                 <strong>{savedName}</strong>
                                 <span>Using your saved resume from the vault.</span>
                             </div> : <textarea aria-label="Resume text" value={text} placeholder="Paste your resume text here"
-                                onChange={e => { setText(e.target.value); setNotice(''); setPages(undefined); }} />}
+                                onChange={e => { reset(); setText(e.target.value); setNotice(''); setPages(undefined); }} />}
                             <small>{notice || (selected ? 'Choose “Upload or paste” to use a different file.' : 'PDF, DOCX, TXT, JSON or LaTeX · Up to 10 MB')}</small>
                         </section>
                         <section className="tailor-panel glass-panel">
@@ -255,24 +292,32 @@ export default function AiTailorPage() {
                                 <WordCount text={jd} />
                             </div>
                             <textarea aria-label="Job description" placeholder="Paste the job description here" value={jd}
-                                onChange={e => setJd(e.target.value)} />
+                                onChange={e => { reset(); setJd(e.target.value); }} />
                             <small>Include the role, responsibilities and required skills.</small>
                         </section>
                     </div>
                     <div className="tailor-submit">
-                        <button className="btn-premium" disabled={!(selected || text.trim()) || !jd.trim()}
+                        <button className="btn-premium" disabled={!(selected || text.trim()) || !jd.trim() || (!!limit && !retryJob)}
                             aria-describedby="tailor-generation-details"
-                            onClick={() => generate()}><Sparkles size={18} /> Tailor My Resume</button>
+                            onClick={() => generate()}>{retryJob ? <><RefreshCw size={18} /> Retry PDF for free</>
+                                : <><Sparkles size={18} /> Tailor My Resume</>}</button>
                         <small id="tailor-generation-details">
+                            {retryJob ? 'Uses your saved edits without another Gemini request. You can change the template first.' : <>
                             Tailoring sends your resume content and job description to Gemini.
                             Google may use free-tier inputs to improve its products.
-                            A new tailored PDF costs 3 app credits.
+                            A new tailored PDF costs 3 app credits.</>}
                         </small>
                     </div>
                 </>}
                 {busy && <p role="status"><LoaderCircle size={18} /> {busy}</p>}
+                {limit && <p role="status">
+                    {limit.message} {limit.daily && <>Resets at {new Date(limit.until).toLocaleString()} (local time). </>}
+                    Try again in <span role="timer">{Math.floor(seconds / 3600)}:{String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</span>.
+                </p>}
                 {error && <p role="alert">{error}</p>}
                 {result && <>
+                    {!edited && result.mode === 'no_changes' &&
+                        <p role="status">No changes were suggested. Your original wording is available to download. No credits charged.</p>}
                     {!edited && result.mode === 'ai' &&
                         <p role="status">{result.cached ? 'Saved result · ' : ''}AI-tailored resume · {result.accepted_edits || 0} bullet rewrites
                             {result.summary_accepted ? ' · Summary updated' : ''}{result.skill_edits ? ' · Skills updated' : ''} · {result.charged_credits} credits used.

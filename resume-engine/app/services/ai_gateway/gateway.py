@@ -53,6 +53,7 @@ class AIResult(Generic[T]):
     parsing: str = "not_run"
     quota_admitted: bool = False
     quota_scope: str = ""
+    remaining_rpm: int | None = None
     remaining_rpd: int | None = None
 
 
@@ -77,13 +78,13 @@ class InvalidOutput(GatewayError):
 
 
 def limited(reason, delay=0, scope=""):
-    label = {"provider": "Gemini provider", "user": "Your account", "service": "This tool",
+    label = {"provider": "Gemini provider", "user": "Your account", "service": "Service",
              "application": "Application", "pool": "Shared model pool",
              "project": "Project", "model": "Model"}.get(scope, "AI")
     if reason in {"rpd", "daily_tokens", "spend", "daily"}:
         delay = max(delay, ceil(pacific_day(datetime.now(timezone.utc))[1] / 1000))
         return DailyRequestLimit(429, f"{label} daily limit reached. Retry in {ceil(delay/60)} minutes. No credits charged.",
-                                 headers={"Retry-After": str(delay)})
+                                 headers={"Retry-After": str(delay), "X-RateLimit-Window": "daily"})
     if reason in {"rpm", "tpm", "cooldown", "minute", "quota", "restriction"}:
         return GatewayError(429, f"{label} rate limit reached. Retry in {delay or 60} seconds. No credits charged.",
                             headers={"Retry-After": str(delay or 60)})
@@ -183,6 +184,8 @@ def reserve(redis, cfg, policy, result, model, owner, estimate, output, remainin
         owner, estimate, output_tokens=output, project_ids=[k.project for k in keys],
         health=circuit if cfg.health else None, caps=cfg.projects, remaining_ms=remaining, backup=backup,
         blocks=[health.blocks(budget.prefix, model.model_id, k) for k in keys])
+    result.remaining_rpm = budget.remaining_rpm
+    result.remaining_rpd = budget.remaining_rpd
     if not ticket:
         result.error_category = reason
         result.quota_scope = budget.scope
@@ -271,16 +274,33 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
             if result.error_category in {"unavailable", "cooldown"} or result.quota_scope in {"application", "service", "user"}:
                 raise
             continue
-        if until <= monotonic():
-            result.error_category = "deadline"
-            raise ProviderUnavailable(504, "AI request timed out.")
-        if not result.attempts and dispatch is not None and not dispatch():
-            result.error_category = "duplicate"
-            raise GatewayError(409, "This request is already in progress.")
-        result.model_used = model.model_id
-        result.fallback_skip_reason = None
-        started = monotonic()
-        response, failure, sent = gemini.send(key, model, contents, instructions, wire, output, until)
+        # Refund only a definite pre-send rejection. Transport exceptions, in-flight
+        # timeouts and every provider response must keep their reservations.
+        unused = True
+        try:
+            if until <= monotonic():
+                result.error_category = "deadline"
+                raise ProviderUnavailable(504, "AI request timed out.")
+            if not result.attempts and dispatch is not None and not dispatch():
+                result.error_category = "duplicate"
+                raise GatewayError(409, "This request is already in progress.")
+            result.model_used = model.model_id
+            result.fallback_skip_reason = None
+            started = monotonic()
+            unused = False
+            response, failure, sent = gemini.send(key, model, contents, instructions, wire, output, until)
+            unused = not sent and failure is not None and not failure.code and failure.reason != "inflight_timeout"
+            sent = sent or response is not None or bool(failure and failure.code)
+        finally:
+            if unused:
+                try:
+                    budget.cancel(ticket, circuit)
+                    result.quota_admitted = False
+                    result.remaining_rpm += 1
+                    result.remaining_rpd += 1
+                    telemetry.count("reservation_released")
+                except RedisError:
+                    telemetry.count("reservation_release_failed")
         elapsed = round((monotonic() - started) * 1000)
         result.attempts += int(sent)
         result.fallback_attempted = index > 0 and sent
@@ -313,7 +333,8 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
                     attempt=result.attempts, sent=sent, provider_status=code,
                     reason=result.error_category or "ok", latency_ms=elapsed,
                     half_open=ticket.probe, cooldown_seconds=cooldown,
-                    retry_after_seconds=failure.delay if failure else 0, remaining_rpd=ticket.remaining)
+                    retry_after_seconds=failure.delay if failure else 0, remaining_rpm=result.remaining_rpm,
+                    remaining_rpd=result.remaining_rpd)
         if not failure:
             result.data = parse(response, result, schema, parser)
             result.success = True
@@ -404,6 +425,9 @@ def generate(*, service: str, payload: object, owner_id: str, instructions: str 
         for field_name in ("input_tokens", "output_tokens", "thinking_tokens"):
             telemetry.count(field_name, getattr(result, field_name))
         telemetry.count("provider_attempts", result.attempts)
+        telemetry.label("remaining_rpm", result.remaining_rpm)
+        telemetry.label("remaining_rpd", result.remaining_rpd)
+        telemetry.label("retry_after_seconds", result.retry_after_seconds)
         if cfg and cfg.telemetry:
             publish("ai_gateway_result", **{k: v for k, v in vars(result).items() if k not in {"data", "attempts"}},
                     logical_calls=1, provider_attempts=result.attempts, cache_hit=False,

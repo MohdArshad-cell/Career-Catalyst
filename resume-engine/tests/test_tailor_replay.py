@@ -25,7 +25,11 @@ class IndependentRewrites(TestCase):
                 self.assertIn(normalize(case["response"]["summary"]), pdf)
                 for edit in case["response"]["edits"]:
                     self.assertIn(normalize(edit["text"]), pdf)
-                self.assertEqual(diagnose(case)["bullet_edits"], len(case["response"]["edits"]))
+                from app.services.tailor.generation import prepare
+                from app.services.tailor.ingest import import_text
+                _, sources, _ = prepare(import_text(case["resume"]), case["job"])
+                changed = sum(edit["text"] != sources[edit["id"]] for edit in case["response"]["edits"])
+                self.assertEqual(diagnose(case)["bullet_edits"], changed)
 
     def test_comparison_preserves_quota_and_project_access(self):
         names = [registry.PRIMARY, "gemini-helium"]

@@ -48,7 +48,10 @@ def baseline(operation):
     token = active.set(measurements)
     if operation == "tailor":
         measurements.fields.update(cache="miss", credits_charged=0, ai_outcome="not_run",
-                                   finish_reason="none", provider_status=0)
+                                   finish_reason="none", provider_status=0, merge_status="not_run",
+                                   merge_error_code="none", generation_checkpoint_saved=False,
+                                   generation_checkpoint_reused=False, quota_scope="none", retry_after_seconds=0,
+                                   remaining_rpm=None, remaining_rpd=None)
     started = perf_counter()
     status = "failed"
     try:

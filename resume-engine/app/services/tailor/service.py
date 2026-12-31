@@ -16,7 +16,7 @@ from .telemetry import timed
 from .docx_export import render_docx
 from .emphasis import Emphasis
 from .export_checks import check_pdf
-from .generation import apply_proposal, generate, prepare, PROMPT_VERSION
+from .generation import Changes, apply_proposal, generate, prepare, PROMPT_VERSION
 from app.services.ai_gateway import CACHE_FAMILY
 from .ingest import flatten, import_text
 from .jobs import claim, digest, job_keys, release_export_hold, transition
@@ -104,6 +104,23 @@ def rpc(database, name, **params):
     return timed("db", database.rpc(name, params).execute).data
 
 
+def export_error(job, message, status=503):
+    return HTTPException(status, message + " Retry the saved export for free without another AI request.",
+                         headers={"X-Tailor-Job-Id": str(job["job_id"])})
+
+
+def save_free(database, owner, job, document):
+    try:
+        if timed("db", release_export_hold, database, owner, job, document):
+            telemetry.label("generation_checkpoint_saved", True)
+            return
+    except Exception:
+        # A lost response may mean the update succeeded. Never discard a possible checkpoint.
+        pass
+    telemetry.count("release_failed")
+    raise HTTPException(503, "Could not confirm the saved export. Retry with the same resume and job.")
+
+
 def new_document(database, owner, job, prepared, redis):
     try:
         resume, sources, data = prepared
@@ -115,15 +132,35 @@ def new_document(database, owner, job, prepared, redis):
 
         proposal = timed("gateway", generate, data, redis, owner, dispatch)
         telemetry.label("ai_outcome", "proposal_received")
-        approved = timed("merge", apply_proposal, resume, sources, data, proposal)
     except Exception as error:
         reason = "quota" if getattr(error, "status_code", None) == 429 else "provider"
         timed("db", transition, database, owner, job, "fail", {"reason": reason})
         raise
-    if not rpc(database, "checkpoint_tailor_edits", p_owner=owner, p_job=job["job_id"],
-               p_lease=job["lease_token"], p_edits=[approved]):
+    try:
+        approved = timed("merge", apply_proposal, resume, sources, data, proposal)
+    except HTTPException:
+        # An unusable proposal cannot be repaired by replaying it.
         timed("db", transition, database, owner, job, "fail", {"reason": "provider"})
-        raise HTTPException(503, "Could not save your changes. Please check your connection.")
+        raise
+    except Exception:
+        telemetry.label("merge_status", "failed")
+        telemetry.label("merge_error_code", "merge_exception")
+        # Preserve only the schema-checked proposal, bound to this owner and source digest.
+        save_free(database, owner, job, {"mode": "proposal", "proposal": proposal.model_dump(exclude_unset=True)})
+        raise export_error(job, "The generated edits could not be merged.") from None
+    if approved["mode"] == "no_changes":
+        save_free(database, owner, job, approved)
+    else:
+        try:
+            saved = rpc(database, "checkpoint_tailor_edits", p_owner=owner, p_job=job["job_id"],
+                        p_lease=job["lease_token"], p_edits=[approved])
+        except Exception:
+            saved = False
+        if not saved:
+            telemetry.count("checkpoint_write_failed")
+            save_free(database, owner, job, approved)
+            raise export_error(job, "The first export was interrupted.")
+        telemetry.label("generation_checkpoint_saved", True)
     return approved
 
 
@@ -189,6 +226,7 @@ def _run(request, database, owner, idempotency_key=None):
                 timed("db", transition, database, owner, job, "fail", {"reason": "no_edits"})
                 raise
             approved = new_document(database, owner, job, prepared, redis)
+            charge = approved["mode"] == "ai"
         else:
             # Reuse an intact PDF after a cold start. Layout changes use the saved document.
             if (request.export_format == "pdf" and job["status"] == "ready"
@@ -203,6 +241,7 @@ def _run(request, database, owner, idempotency_key=None):
             checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
             if not checkpoint or not checkpoint["edits"]:
                 raise HTTPException(409, "The preview expired or is still processing. Check your request.")
+            telemetry.label("generation_checkpoint_reused", True)
             charge = checkpoint["state"] == "dispatched"
             if charge and replay:
                 raise HTTPException(409, "Complete the original PDF export first.")
@@ -213,24 +252,43 @@ def _run(request, database, owner, idempotency_key=None):
             job["lease_token"] = checkpoint["lease_token"]
             approved = checkpoint["edits"][0]
             telemetry.label("cache", "checkpoint")
+            if approved.get("mode") == "proposal":
+                prepared = timed("prepare", prepare, profile, request.job_description)
+                proposal = Changes.model_validate(approved["proposal"])
+                try:
+                    approved = timed("merge", apply_proposal, *prepared, proposal)
+                except HTTPException:
+                    raise
+                except Exception:
+                    telemetry.label("merge_status", "failed")
+                    telemetry.label("merge_error_code", "merge_exception")
+                    raise export_error(job, "The saved edits could not be merged.") from None
         try:
             rendered = render(approved, request)
-        except Exception:
+        except Exception as exc:
             # A failed first export cannot consume credits or leave a 20-minute
             # hold. Keep approved content as the existing free edits-only state.
             if charge:
-                if not timed("db", release_export_hold, database, owner, job, approved):
-                    telemetry.count("release_failed")
-            raise
+                save_free(database, owner, job, approved)
+            if isinstance(exc, HTTPException):
+                raise export_error(job, exc.detail, exc.status_code) from None
+            raise export_error(job, "Could not create this export. Try another template.") from None
         result = {**rendered, "accepted_edits": approved.get("accepted_edits", 0),
                   "summary_accepted": approved.get("summary_accepted", False), "skill_edits": approved.get("skill_edits", 0),
-                  "mode": "ai", "job_id": job_id,
+                  "mode": approved.get("mode", "ai"), "job_id": job_id,
                   "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision")}
         if charge:
             # This RPC checks PDF integrity and performs the debit atomically.
             verified = {**result, "mode": "ai_verified", "export_key": export_key, "verified_edits": [approved]}
-            if timed("db", transition, database, owner, job, "verified_ready", verified) != "ready":
-                raise HTTPException(503, "Could not finalize the export. Please retry the same request.")
+            try:
+                state = timed("db", transition, database, owner, job, "verified_ready", verified)
+            except Exception:
+                # The debit might already be committed. Resolve that before releasing any hold.
+                checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
+                state = checkpoint and checkpoint["state"]
+            if state != "ready":
+                save_free(database, owner, job, approved)
+                raise export_error(job, "Could not finalize the export.")
             telemetry.count("credit_delta", -3)
         cached_download(cache_key, result)
         return {**result, "charged_credits": 3 if charge else 0, "cached": not fresh}
@@ -244,6 +302,8 @@ def _run(request, database, owner, idempotency_key=None):
 def run_tailoring_request(request, database, owner, idempotency_key=None):
     result = _run(request, database, owner, idempotency_key)
     mode = result.get("mode", "unknown")
+    if result.get("cached"):
+        telemetry.label("generation_checkpoint_reused", True)
     telemetry.label("ai_outcome", "cached" if result.get("cached") else mode)
     telemetry.label("result_mode", mode)
     telemetry.label("credits_charged", result.get("charged_credits", 0))

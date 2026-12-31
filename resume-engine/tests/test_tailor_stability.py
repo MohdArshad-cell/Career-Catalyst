@@ -121,9 +121,59 @@ class Reliability(TestCase):
                     env.submit()
             self.assertEqual(error.exception.status_code, 503)
             self.assertEqual(env.row["state"], "expired")
+            saved = UUID(error.exception.headers["X-Tailor-Job-Id"])
+            result = env.submit(job_id=saved, review_only=True, template_name="classic")
+            self.assertEqual(result["charged_credits"], 0)
+            self.assertIn(existing.GOOD, env.read_pdf(result))
             self.assertEqual(env.submit()["charged_credits"], 0)
             self.assertEqual(env.provider.call_count, 1)
             self.assertNotIn("verified_ready", env.actions)
+
+
+    def test_checkpoint_or_finalize_interruption_is_recoverable(self):
+        for stage in ("checkpoint", "finalize"):
+            with self.subTest(stage=stage), workflow() as env:
+                def save(db, name, **kwargs):
+                    if stage == "checkpoint" and name == "checkpoint_tailor_edits":
+                        return False
+                    return env.rpc(db, name, **kwargs)
+
+                def transition(db, owner, job, action, payload=None):
+                    if stage == "finalize" and action == "verified_ready":
+                        return "unverified"
+                    return env.transition(db, owner, job, action, payload)
+
+                with (patch.object(service, "rpc", save), patch.object(service, "transition", transition),
+                      self.assertRaises(HTTPException) as error):
+                    env.submit()
+                saved = UUID(error.exception.headers["X-Tailor-Job-Id"])
+                result = env.submit(job_id=saved, review_only=True)
+                self.assertEqual((result["charged_credits"], env.provider.call_count), (0, 1))
+                self.assertIn(existing.GOOD, env.read_pdf(result))
+
+    def test_merge_interruption_replays_original_proposal(self):
+        with workflow() as env:
+            with patch.object(service, "apply_proposal", side_effect=RuntimeError()), self.assertRaises(HTTPException) as error:
+                env.submit()
+            saved = UUID(error.exception.headers["X-Tailor-Job-Id"])
+            result = env.submit(job_id=saved, review_only=True)
+            self.assertIn(existing.GOOD, env.read_pdf(result))
+            self.assertEqual(result["charged_credits"], 0)
+            self.assertEqual(env.provider.call_count, 1)
+            self.assertNotIn("verified_ready", env.actions)
+
+    def test_unchanged_document_downloads_free(self):
+        for edits in ([], [dict(id=0, text="Wrote documentation.")]):
+            with workflow() as env:
+                env.provider.return_value.text = json.dumps(dict(summary="", edits=edits))
+                result = env.submit()
+                self.assertEqual((result["mode"], result["charged_credits"]), ("no_changes", 0))
+                self.assertEqual(env.submit()["mode"], "no_changes")
+                docx = env.submit(job_id=UUID(result["job_id"]), export_format="docx")
+                for output in (env.read_pdf(result), env.read_word(docx)):
+                    self.assertIn(existing.TASKS, output)
+                self.assertEqual(env.provider.call_count, 1)
+                self.assertEqual(env.actions, ["hold", "dispatch"])
 
 
 class QuotaAndConcurrency(TestCase):
