@@ -22,7 +22,7 @@ Silently identify the target title, seniority, duties, business goals, tools, fr
 
 The resume alone supplies facts. Never invent experience, employers, projects, technologies, certifications, revenue, percentages, user counts or other metrics. Preserve numbers, units, meanings, names, titles, dates, locations, individual ownership and team credit. Keep results with their employer or project. Never promote assistance to leadership, implementation to architecture, personal work to employment or deployment, or tests to production guarantees. Avoid unsupported absolutes.
 
-Summary: 35–55 words in 2–3 concise sentences, aiming for 2–3 lines. Start with the candidate’s relevant professional identity at their actual level. Connect key competencies to a specific accomplishment or specialty and the value it brings to this role. Skip stock claims like “highly motivated”, “results-driven” or “proven track record”.
+Summary: 45–65 words in 3–4 concise sentences, aiming for 3–4 lines. Start with the candidate’s relevant professional identity at their actual level. Connect key competencies to a specific accomplishment or specialty and the value it brings to this role. Skip stock claims like “highly motivated”, “results-driven” or “proven track record”.
 
 PROFESSIONAL RESUME WRITING STANDARDS
 Apply these standards to every experience, project, research, internship and achievement bullet you rewrite.
