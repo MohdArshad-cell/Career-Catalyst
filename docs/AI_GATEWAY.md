@@ -27,7 +27,7 @@ FastAPI still authenticates private operations. Free tools keep their existing I
 
 1. Authenticate, check consent and any business cache, acquire the existing report or job lock and prepare the minimum payload. Tailor keeps its existing hold and dispatch callback.
 2. `app/services/ai_gateway/gateway.py` resolves the service policy and request ID. It takes a short owner/input flight lock for calls without a durable dispatch guard. Redis receives a digest, never an extra copy of the payload.
-3. `registry.py` filters by service, capability, request size and output budget. Explicit preferences come first, followed by lower numerical priority and configuration order. No model comparison calls run.
+3. `registry.py` filters by service, capability, request size and output budget. The eligible primary always comes first. Client hints, service preferences and numerical priority order the backups. No model comparison calls run.
 4. `quota.py` checks health, access, cooldowns and capacity in one admission script. An atomic cursor chooses a permitted credential. Each admitted attempt reserves estimated UTF-8 input, schema and instruction bytes plus overhead, and the maximum output. A conservative estimate can reject a large input early.
 5. `gemini.py` sends one non-streaming request through the pinned Google SDK. A request hook checks the destination, counts real sends and rejects a second send. SDK retries, automatic function calling and redirects are disabled. Per-key clients and the worker pool are bounded. A hard wall timeout stops waiting and prevents a competing backup while the synchronous call may still be running.
 6. Reconcile available token counts, including thinking. The gateway validates the original Pydantic schema or invokes the caller's partial parser. `AIResult.data` holds the value. `GatewayError.result` carries sanitized metadata on failure. No payload is included in telemetry.
@@ -39,14 +39,14 @@ The registry covers these stable text models. Google documents structured output
 
 | Model | Default thinking on this route | Access requirement |
 |---|---|---|
-| [gemini-3.5-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) | Provider default, minimal | Existing primary |
+| [gemini-3.5-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) | Provider default, minimal | Backup |
 | [gemini-helium](https://ai.google.dev/gemini-api/docs/models/gemini-helium) | Minimal | Explicit mapped projects |
-| [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) | Provider default, minimal | Existing backup until May 1, 2027 UTC |
+| [gemini-3.1-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) | Provider default, minimal | Primary until May 1, 2027 UTC |
 | [gemini-3.8-flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) | Low | Explicit mapped projects |
 | [gemini-3.6-flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash) | Minimal | Explicit mapped projects |
 | [gemini-4-hydrogen](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen) | Low | Explicit mapped projects |
 
-The [lifecycle schedule](https://ai.google.dev/gemini-api/docs/deprecations) lists May 7, 2027 for 3.1 Flash-Lite. Verify and configure a replacement before May 1. The worker excludes 3.1 at request time from that day even without a restart. If only the primary remains, requests can still run with a single model.
+The [lifecycle schedule](https://ai.google.dev/gemini-api/docs/deprecations) lists May 7, 2027 for 3.1 Flash-Lite. Verify and configure a replacement before May 1. The worker excludes 3.1 at request time from that day even without a restart. The configured 3.5 Flash-Lite backup then handles requests directly. Google [shut down the 3.1 Flash-Lite Preview endpoint](https://ai.google.dev/gemini-api/docs/changelog#05-25-2026) on May 25, 2026. Use the stable model ID.
 
 The [Google Gen AI SDK](https://ai.google.dev/gemini-api/docs/libraries) is pinned at 3.12.0. Mock HTTP tests exercise all six SDK paths with the existing unary [generateContent](https://ai.google.dev/api/generate-content) method and [structured output](https://ai.google.dev/gemini-api/docs/structured-output). Check the actual project's [models.get](https://ai.google.dev/api/models) supported generation methods and free quota before authorizing a route. Perform a separately authorized synthetic structured request before rollout. Local SDK serialization cannot establish service access. Live, streaming and media generation are excluded.
 
@@ -56,7 +56,7 @@ In Google AI Studio, confirm the actual project of every key, that billing is di
 
 ## Render configuration
 
-No environment change is required for the two existing Lite routes. Keep the shared quota when the real key-to-project order cannot be confirmed. Adding a model to the registry does not activate it. For an authorized expansion, merge a per-model entry into AI_MODEL_CONFIG such as `{"gemini-helium":{"projects":["<verified-project-id>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal"}}` after mapping AI_PROJECT_IDS. Append that exact model ID to AI_FALLBACK_MODELS. Replace placeholders privately and preserve other policies and caps. At most two provider sends are permitted regardless of candidate count. A skipped route consumes no provider attempt.
+Set both model variables below to switch the order of the two Lite routes. Keep the shared quota when the real key-to-project order cannot be confirmed. Adding a model to the registry does not activate it. For an authorized expansion, merge a per-model entry into AI_MODEL_CONFIG such as `{"gemini-helium":{"projects":["<verified-project-id>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal"}}` after mapping AI_PROJECT_IDS. Append that exact model ID to AI_FALLBACK_MODELS. Replace placeholders privately and preserve other policies and caps. At most two provider sends are permitted regardless of candidate count. A skipped route consumes no provider attempt.
 
 
 Keep existing `REDIS_HOST`, `REDIS_PORT`, Supabase, auth, credit and consent settings. Keep `TAILOR_ATOMIC_CREDITS_ENABLED`, `TAILOR_REMOTE_ALLOWED`, review switches and editor mode as already authorized. No migration is needed. The backend validates settings once at startup and requires a restart for changes.
@@ -67,8 +67,8 @@ Merge these non-secret variables on the existing Render backend after confirming
 
 ```dotenv
 AI_GATEWAY_ENABLED=true
-AI_PRIMARY_MODEL=gemini-3.5-flash-lite
-AI_FALLBACK_MODELS=gemini-3.1-flash-lite
+AI_PRIMARY_MODEL=gemini-3.1-flash-lite
+AI_FALLBACK_MODELS=gemini-3.5-flash-lite
 AI_FALLBACK_ENABLED=true
 AI_MAX_ATTEMPTS=2
 AI_REQUEST_TIMEOUT_SECONDS=12
@@ -93,7 +93,7 @@ AI_PROJECT_IDS=<project-one>,<project-one>,<project-two>
 
 Never paste API keys into a ticket, chat or diagnostic log. Leave the mapping unset when uncertain. Both models can operate under one conservative quota scope if both are authorized on every key. A structurally valid mapping cannot prove project ownership.
 
-- Legacy `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `TAILOR_MODEL` and `TAILOR_PROJECT_IDS` are accepted. Keep the existing project labels stable across releases and key replacement. Duplicate secrets are removed. Missing or conflicting labels collapse to one shared allowance. Explicit project filters require valid mappings.
+- Legacy `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `TAILOR_MODEL` and `TAILOR_PROJECT_IDS` are accepted. `TAILOR_MODEL` preserves cache compatibility only. Use `AI_PRIMARY_MODEL` to select the primary. Keep the existing project labels stable across releases and key replacement. Duplicate secrets are removed. Missing or conflicting labels collapse to one shared allowance. Explicit project filters require valid mappings.
 - `AI_RPM` and `AI_INPUT_TPM` bound all services together over a rolling minute. `AI_RPD` caps each confirmed project until midnight Pacific. Defaults are 5 attempts, 60000 input tokens and 20 attempts per day. These are application ceilings. Set lower values when provider capacity or other consumers require them. The owner ceiling defaults to the smaller of 5 RPM and the application RPM. Explicit `AI_USER_LIMITS` still apply across services. A fallback attempt consumes its own reservation.
 - `TAILOR_RPM`, `TAILOR_INPUT_TPM` and `TAILOR_RPD` now restrict only `resume_tailor`. An explicit service limits object takes precedence. If the old values represented actual project capacity, set the corresponding `AI_*` caps to those verified values. No migration or counter reset is needed.
 - `AI_PROJECT_LIMITS`, `AI_QUOTA_POOLS` map project labels or pool names to JSON limits. A limit object requires `rpm`, `input_tpm`, `rpd` and optionally accepts `daily_tokens`, `output_tpm`, `spend_micros`. `AI_USER_LIMITS` overrides individual owner fields. `AI_GLOBAL_BUDGET` accepts the optional caps. Spend stays zero under the free-only policy.
@@ -142,12 +142,12 @@ assert result["status"] == "verified" and result["score"] is not None
 Keep the existing two-model production settings until access is verified. This is a syntax example for a hypothetical three-key deployment. The first two keys share project A, the third belongs to B. It assumes both Lite routes are authorized everywhere and all four additional routes have verified free access on A. Replace the labels with stable, actual project IDs, in the order of GOOGLE_API_KEYS. For twelve keys provide twelve entries, repeating IDs where applicable. Never infer the mapping from the key count. Leave AI_PROJECT_IDS blank and retain the two Lite routes when uncertain.
 
 ```dotenv
-AI_PRIMARY_MODEL=gemini-3.5-flash-lite
-AI_FALLBACK_MODELS=gemini-3.1-flash-lite,gemini-helium,gemini-3.6-flash,gemini-3.8-flash,gemini-4-hydrogen
+AI_PRIMARY_MODEL=gemini-3.1-flash-lite
+AI_FALLBACK_MODELS=gemini-3.5-flash-lite,gemini-helium,gemini-3.6-flash,gemini-3.8-flash,gemini-4-hydrogen
 AI_PROJECT_IDS=<project-a>,<project-a>,<project-b>
 AI_MODEL_CONFIG={"gemini-helium":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal","pool":"additional"},"gemini-3.6-flash":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"minimal","pool":"additional"},"gemini-3.8-flash":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"low","pool":"additional"},"gemini-4-hydrogen":{"projects":["<project-a>"],"allowed_services":["resume_tailor"],"thinking_level":"low","pool":"additional"}}
 AI_QUOTA_POOLS={"additional":{"rpm":1,"input_tpm":10000,"rpd":2}}
-AI_SERVICE_POLICIES={"resume_tailor":{"preferred":["gemini-3.5-flash-lite","gemini-3.1-flash-lite"],"attempts":2,"fallback":true,"structured":true}}
+AI_SERVICE_POLICIES={"resume_tailor":{"preferred":["gemini-3.5-flash-lite"],"attempts":2,"fallback":true,"structured":true}}
 AI_ALLOW_PAID_MODELS=false
 AI_MAX_ATTEMPTS=2
 ```
@@ -168,7 +168,8 @@ An unavailable admission store prevents remote generation. Ambiguous reservation
 |---|---|
 | 400 | Reject without retry. Check the fixed reason for schema, parameters, credentials or tokens |
 | 401, invalid key | Temporarily quarantine that credential |
-| 403, 404 | Restrict the affected project and model, or the whole project on explicit project denial |
+| 403 | Restrict the affected project and model, or the whole project on explicit project denial |
+| 404 | Mark the model unavailable for this project and try an eligible backup within the remaining budget unless the provider specified a delay |
 | 429 | Stop immediately and share a conservative cooldown. Respect Retry-After, provider retry details and Pacific reset for daily exhaustion |
 | Local read timeout or unfinished request | Stop immediately. A provider may still be processing it |
 | 408, 500, 502, 503, 504, completed connection failure | Try one eligible different model only within remaining time and quota. Explicit server delay stops fallback |
@@ -233,7 +234,7 @@ def optimize(owner, approved_profile, instructions):
 On 30 December 2026, 91 backend tests passed with zero failures or skips. The offline Tailor workflow verified the second model's approved rewrite in the actual PDF, excluded an unsupported edit, and charged once. The two-failure path released the hold without charging. Every registered policy was also exercised with a mocked primary 503. Selected fields from a simulated Tailor result using the rollout settings follow.
 
 ```json
-{"service":"resume_tailor","success":true,"model_used":"gemini-3.1-flash-lite","provider_attempts":2,"fallback_reason":"primary_503","fallback_skip_reason":null,"fallback_used":true,"fallback_attempted":true,"fallback_model":"gemini-3.1-flash-lite","eligible_model_count":2}
+{"service":"resume_tailor","success":true,"model_used":"gemini-3.5-flash-lite","provider_attempts":2,"fallback_reason":"primary_503","fallback_skip_reason":null,"fallback_used":true,"fallback_attempted":true,"fallback_model":"gemini-3.5-flash-lite","eligible_model_count":2}
 ```
 
 These tests do not establish live Google access or production fallback success.

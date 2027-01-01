@@ -104,14 +104,18 @@ class Routing(Transport):
 
     def test_filters(self):
         for field in (dict(enabled=False), dict(text=False), dict(structured=False),
-                      dict(max_input=5), dict(max_output=10), dict(allowed_services=["linkedin"]),
-                      dict(priority=5)):
+                      dict(max_input=5), dict(max_output=10), dict(allowed_services=["linkedin"])):
             with self.subTest(field=field):
                 self.configure(AI_MODEL_CONFIG=json.dumps({PRIMARY: field}))
                 self.assertEqual(self.run_ai().model_used, BACKUP)
-        self.configure(AI_SERVICE_POLICIES=json.dumps({"ats_scanner": {"preferred": [BACKUP]}}))
-        self.assertEqual(self.run_ai().model_used, BACKUP)
-        self.assertEqual(self.run_ai(service="cover_letter").model_used, PRIMARY)
+
+    def test_primary_precedes_preferences_across_services(self):
+        self.configure(AI_MODEL_CONFIG=json.dumps({PRIMARY: {"priority": 5}}),
+                       AI_SERVICE_POLICIES=json.dumps({"ats_scanner": {"preferred": [BACKUP]}}))
+        for service, policy in self.cfg.policies.items():
+            models = registry.routes(self.cfg, service, policy.structured, 100, policy.output, hint=BACKUP)
+            self.assertEqual([m.model_id for m in models], ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"])
+        self.assertEqual(self.run_ai(model_hint=BACKUP).model_used, PRIMARY)
 
     def test_no_eligible_model_or_expired_deadline(self):
         self.configure(AI_MODEL_CONFIG=json.dumps({m: {"structured": False} for m in registry.SUPPORTED}))
@@ -175,8 +179,8 @@ class ExtendedModels(Transport):
         with patch.object(registry, "datetime") as clock:
             clock.now.return_value = datetime(2027, 5, 1, tzinfo=timezone.utc)
             result = self.run_ai()
-        self.assertEqual(result.excluded_models, {BACKUP: "retired"})
-        self.assertEqual(result.model_used, PRIMARY)
+        self.assertEqual(result.excluded_models, {PRIMARY: "retired"})
+        self.assertEqual(result.model_used, BACKUP)
         self.assertFalse(result.fallback_available)
 
     def test_unavailable_entries_isolated(self):
@@ -268,12 +272,18 @@ class Failures(Transport):
             release.set()
 
     def test_access_denial_is_scoped(self):
-        for code in (403, 404):
-            self.db.flushdb()
-            self.queue = [error(code)]
-            self.assertEqual(self.failed(502).attempts, 1)
-            self.assertEqual(self.run_ai().model_used, BACKUP)
-            self.assertEqual(len(self.db.keys("*denied:*")), 1)
+        self.queue = [error(403)]
+        self.assertEqual(self.failed(502).attempts, 1)
+        self.assertEqual(self.run_ai().model_used, BACKUP)
+        self.assertEqual(len(self.db.keys("*denied:*")), 1)
+
+    def test_missing_model_uses_backup_immediately(self):
+        self.queue = [error(404)]
+        result = self.run_ai()
+        self.assertEqual((result.attempts, result.model_used), (2, BACKUP))
+        self.assertEqual(result.fallback_reason, "primary_404")
+        self.assertEqual(self.run_ai().attempts, 1)
+        self.assertIn(BACKUP, self.sent[-1].url.path)
 
     def test_retry_after_and_shared_quota(self):
         for code, detail in [(429, "RequestsPerMinute"), (503, "busy")]:
@@ -431,9 +441,9 @@ class FallbackDiagnostics(Transport):
         self.assertEqual(self.daily()["requests"], "1")
 
     def test_unavailable_backup_and_recovered_primary(self):
-        self.configure(AI_FAILURE_THRESHOLD=1, AI_MAX_ATTEMPTS=1)
+        self.configure(AI_PRIMARY_MODEL=BACKUP, AI_FALLBACK_MODELS="", AI_FAILURE_THRESHOLD=1, AI_MAX_ATTEMPTS=1)
         self.queue = [error(503)]
-        self.failed(503, model_hint=BACKUP)
+        self.failed(503)
         self.configure()
         self.queue = [error(503)]
         blocked = self.failed(503)

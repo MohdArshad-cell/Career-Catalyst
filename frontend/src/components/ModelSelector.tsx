@@ -12,8 +12,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ models, selectedModel, on
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    const options = [{ id: '', name: 'Automatic', description: 'Choose an available model' },
-        ...models.map(id => ({ id, name: id, description: 'Prefer when available' }))];
+    const [primary, ...backups] = models;
+    const options = [{ id: '', name: 'Automatic backup', description: 'Use the configured backup order' },
+        ...backups.map(id => ({ id, name: id, description: 'Try first if the primary is unavailable' }))];
     const activeModel = options.find(m => m.id === selectedModel) || options[0];
 
     useEffect(() => {
@@ -26,8 +27,20 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ models, selectedModel, on
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    if (!primary) return null;
+    if (backups.length < 2) {
+        return <div className="model-selector-container">
+            <div className="model-selector-button-content">
+                <Zap size={14} />
+                <span className="model-selector-name">{primary}</span>
+            </div>
+            {backups.length === 1 && <small>Backup · {backups[0]}</small>}
+        </div>;
+    }
+
     return (
         <div className="model-selector-container" ref={dropdownRef}>
+            <small>Primary · {primary}</small>
             <button 
                 className="model-selector-button" 
                 onClick={() => setIsOpen(!isOpen)}
@@ -43,7 +56,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ models, selectedModel, on
             {isOpen && (
                 <div className="model-selector-dropdown">
                     <div className="model-section">
-                        <div className="model-section-title">Gemini</div>
+                        <div className="model-section-title">Gemini backup</div>
                         {options.map(model => (
                             <div
                                 key={model.id}

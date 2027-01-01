@@ -11,22 +11,22 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .quota import Limits
 
-PRIMARY = "gemini-3.5-flash-lite"
-LEGACY = "gemini-3.1-flash-lite"
+PRIMARY = "gemini-3.1-flash-lite"
+BACKUP = "gemini-3.5-flash-lite"
 # Ordered from the lowest supported reasoning cost. Lite defaults to minimal.
 LEVELS = {
     PRIMARY: ("minimal", "low", "medium", "high"),
     "gemini-helium": ("minimal", "low", "medium", "high", "xhigh"),
-    LEGACY: ("minimal", "low", "medium", "high"),
+    BACKUP: ("minimal", "low", "medium", "high"),
     "gemini-3.8-flash": ("low", "medium", "high"),
     "gemini-3.6-flash": ("minimal", "low", "medium", "high"),
     "gemini-4-hydrogen": ("low", "medium", "high", "xhigh"),
 }
 SUPPORTED = tuple(LEVELS)
-LITE = (PRIMARY, LEGACY)
-RETIRE_LEGACY = date(2027, 5, 1)
+LITE = (PRIMARY, BACKUP)
+RETIRE_31 = date(2027, 5, 1)
 # Stable cache discriminator for the existing prompt/policy, independent of routing.
-CACHE_FAMILY = os.getenv("TAILOR_MODEL", PRIMARY)
+CACHE_FAMILY = os.getenv("TAILOR_MODEL", "gemini-3.5-flash-lite")
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -154,7 +154,7 @@ def configure(env):
 
     if env.get("AI_ALLOW_PAID_MODELS", "false").lower() != "false":
         raise ValueError("paid models unavailable")
-    primary = env.get("AI_PRIMARY_MODEL", env.get("TAILOR_MODEL", PRIMARY)).strip()
+    primary = env.get("AI_PRIMARY_MODEL", PRIMARY).strip()
     names = [primary] + [x.strip() for x in env.get("AI_FALLBACK_MODELS", "").split(",") if x.strip()]
     options = data("MODEL_CONFIG")
     keys = credentials(env)
@@ -229,7 +229,7 @@ def settings():
 
 
 def excluded_by(model, policy, service, structured, size, output):
-    if model.model_id == LEGACY and datetime.now(timezone.utc).date() >= RETIRE_LEGACY:
+    if model.model_id == "gemini-3.1-flash-lite" and datetime.now(timezone.utc).date() >= RETIRE_31:
         return "retired"
     if not model.enabled:
         return "model_unavailable"
@@ -249,9 +249,14 @@ def routes(cfg, service, structured, size, output, hint=None, *, excluded=None):
     policy = cfg.policies[service]
 
     def rank(model):
+        # Client hints and service preferences only order eligible backups.
+        if model.model_id == cfg.models[0].model_id:
+            return (0, 0)
+        if model.model_id == hint:
+            return (1, 0)
         if model.model_id in policy.preferred:
-            return (0, policy.preferred.index(model.model_id))
-        return (1, model.priority)
+            return (2, policy.preferred.index(model.model_id))
+        return (3, model.priority)
 
     eligible = []
     for model in cfg.models:
@@ -260,7 +265,7 @@ def routes(cfg, service, structured, size, output, hint=None, *, excluded=None):
             eligible.append(model)
         elif excluded is not None:
             excluded[model.model_id] = reason
-    return sorted(eligible, key=lambda m: (m.model_id != hint, rank(m)))
+    return sorted(eligible, key=rank)
 
 
 def fallback_block(cfg, policy, eligible, excluded):

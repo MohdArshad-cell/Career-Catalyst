@@ -345,7 +345,7 @@ def execute(cfg, result, redis, owner, contents, instructions, schema, parser, d
             result.fallback_skip_reason = "provider_retry_after"
         elif not sent or failure.reason == "inflight_timeout" or (failure.code == 0 and failure.reason == "timeout"):
             result.fallback_skip_reason = failure.reason
-        elif not failure.transient:
+        elif not failure.transient and failure.reason != "model_unavailable":
             result.fallback_skip_reason = "non_retryable"
         elif block:
             result.fallback_skip_reason = block
