@@ -96,9 +96,18 @@ def generate_letter(request, owner, sample=False):
                              "I worked with classmates to simplify the booking instructions for patients."],
             closing="I’d welcome the chance to discuss how I could help make booking easier for your patients.")
     else:
+        # Keep examples from separate roles or projects distinct without sending
+        # the employer names, dates or contact details from the display context.
+        entries = {}
+        examples = []
+        for row in rows:
+            label = row["section"]
+            if row["entry"]:
+                label += " " + str(entries.setdefault(row["entry"], len(entries) + 1))
+            examples.append([label, row["text"]])
         draft = ai_gateway.generate(
             service="letter_editor" if request.editor else "cover_letter", owner_id=owner,
-            payload={"candidate": [[r["section"], r["text"]] for r in rows],
+            payload={"candidate": examples,
                      "job": lines, "target": evidence.redact(target)},
             instructions=load_prompt("cover_letter", "prompt_cover_letter.txt"),
             response_schema=LetterDraft).data

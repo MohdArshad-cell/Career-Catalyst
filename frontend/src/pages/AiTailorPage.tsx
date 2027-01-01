@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { ArrowLeft, BriefcaseBusiness, Code2, Download, FileCheck2, FileText, LoaderCircle, RefreshCw, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness, Code2, Download, FileCheck2, FileText, LoaderCircle, Mail, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { takeReview } from './reviewContext';
 import { useResumeVault } from './useResumeVault';
 import ApplicationQuestions, { ApplicationDraft } from './ApplicationQuestions';
+import LetterWorkspace from './LetterWorkspace';
+import {useCoverLetter} from './useCoverLetter';
 import './ToolPages.css';
 import './AiTailorPage.css';
 
@@ -15,6 +17,7 @@ const templates = {
 };
 const lengths = { preserve: 'Preserve length', one_page: 'One page', two_page: 'Two pages', extended_cv: 'Extended CV' };
 type Result = {
+    letter_source?: string;
     job_id: string; latex_code: string; pdf_base64: string; warnings?: string[];
     charged_credits: number; profile_version?: number;
     mode?: string; cached?: boolean;
@@ -82,6 +85,7 @@ export default function AiTailorPage() {
     const [asking, setAsking] = useState(false);
     const [previewRevision, setPreviewRevision] = useState(0);
     const [preview, setPreview] = useState('');
+    const cover = useCoverLetter();
     const dirty = !!result && latex !== result.latex_code;
     useEffect(() => {
         if (result?.job_id) workspace.current?.scrollIntoView?.({ block: 'start' });
@@ -110,6 +114,7 @@ export default function AiTailorPage() {
     }, [result]);
 
     function reset() {
+        cover.reset();
         setResult(undefined);
         setRetryJob('');
         setLatex('');
@@ -168,7 +173,9 @@ export default function AiTailorPage() {
     const replay = { ...payload, job_id: result?.job_id, profile_version: result?.profile_version, review_only: true };
 
     function generate(nextTemplate = template, nextLayout = layout) {
-        if (result && (dirty || edited) && !window.confirm('This will replace your manual edits. Continue?')) return;
+        if (result && (dirty || edited) && !window.confirm(edited && cover.letter
+            ? 'Changing the layout will replace your resume edits and close the matching cover letter. Continue?'
+            : 'This will replace your manual edits. Continue?')) return;
         if (limit && !result && !retryJob) return;
         run(retryJob ? 'Retrying saved PDF…' : result ? 'Applying layout…' : 'Tailoring your resume and preparing the PDF…', async headers => {
             const inputs = result ? replay : retryJob ? { ...payload, job_id: retryJob, review_only: true } : payload;
@@ -185,16 +192,21 @@ export default function AiTailorPage() {
             setRetryJob('');
             setResult(data);
             setLatex(data.latex_code);
-            if (edited) setPreviewRevision(version => version + 1);
+            if (edited) {
+                cover.reset();
+                setPreviewRevision(version => version + 1);
+            }
             setEdited(false);
         });
     }
 
     function compile() {
         if (!result) return;
+        if (cover.letter && !window.confirm('Updating your resume will close the current cover letter. Download or copy it first if you want to keep it. Continue?')) return;
         run('Compiling your edits…', async headers => {
             const { data } = await axios.post(api + '/api/ai/compile-only', { latex_code: latex }, { headers, timeout: 30000 });
-            setResult({ ...result, pdf_base64: data.pdf_base64, latex_code: latex, warnings: [] });
+            setResult({ ...result, pdf_base64: data.pdf_base64, latex_code: latex, warnings: [], letter_source: undefined });
+            cover.reset();
             setEdited(true);
             setPreviewRevision(version => version + 1);
         });
@@ -237,10 +249,10 @@ export default function AiTailorPage() {
                 <h1 className="tool-header-title">Resume Tailor</h1>
                 <p className="tool-header-subtitle">{result ? 'Review your resume before downloading.' : 'Match your experience to the role you want.'}</p>
             </header>
-            <fieldset disabled={!!busy || asking}>
+            <fieldset disabled={!!busy || asking || cover.loading}>
                 <div className="tailor-controls glass-panel">
                     {result ? <button className="btn-outline tailor-back" onClick={() => {
-                        if (!(edited || dirty) || window.confirm('Return to inputs and discard your manual edits?')) reset();
+                        if (!(edited || dirty || cover.dirty) || window.confirm('Return to inputs and discard your manual edits?')) reset();
                     }}><ArrowLeft size={17} /> Back to inputs</button> : <>
                         <div className="tailor-source">
                             <span>Resume file</span>
@@ -323,7 +335,22 @@ export default function AiTailorPage() {
                             {result.summary_accepted ? ' · Summary updated' : ''}{result.skill_edits ? ' · Skills updated' : ''} · {result.charged_credits} credits used.
                             Review facts and figures before downloading.</p>}
                     {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
-                    <a className="tailor-question-link" href="#application-questions">Answer an application question ↓</a>
+                    <div className="letter-submit">
+                        <div>
+                            <strong><Mail size={18}/>Matching cover letter</strong>
+                            <small>{dirty ? 'Regenerate the resume PDF to use your latest edits.' : cover.letter
+                                ? 'Your letter is available below the resume preview.'
+                                : 'Use this resume and job description. Gemini receives redacted examples and job details.'}</small>
+                        </div>
+                        <a className="letter-link" href="#application-questions">Application questions ↓</a>
+                        {cover.letter ? <a className="letter-btn letter-primary" href="#cover-letter-result">View cover letter ↓</a> :
+                            <button type="button" className="letter-btn letter-primary" disabled={dirty || cover.loading}
+                                onClick={() => cover.generate({resume_text: result.letter_source, previewPdf: result.pdf_base64, job_description: jd})}>
+                                {cover.loading ? <><LoaderCircle size={17} className="letter-spinner"/>Preparing letter…</> :
+                                    <><Sparkles size={17}/>Generate cover letter · 1 credit</>}
+                            </button>}
+                    </div>
+                    {cover.error && <p className="letter-warning" role="alert">{cover.error}</p>}
                     <div className="tailor-columns tailor-output">
                         <section className="tailor-panel glass-panel" aria-labelledby="tailor-editor">
                             <h2 id="tailor-editor"><Code2 size={20} /> LaTeX editor</h2>
@@ -353,6 +380,8 @@ export default function AiTailorPage() {
                             {preview && <iframe title="Resume PDF" src={preview + '#toolbar=0&navpanes=0&view=FitH'} />}
                         </section>
                     </div>
+                    {cover.letter && <LetterWorkspace key={cover.revision} letter={cover.letter} onDirty={cover.setDirty}
+                        onBack={() => workspace.current?.scrollIntoView({block: 'start'})} backLabel="Back to resume"/>}
                     <ApplicationQuestions key={result.job_id + '-' + previewRevision} dirty={dirty}
                         asking={asking} onAsk={askApplicationQuestion} />
                 </>}

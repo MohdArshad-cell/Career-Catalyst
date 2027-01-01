@@ -140,14 +140,6 @@
 .tailor .tailor-output textarea { font: .875rem/1.65 ui-monospace, Consolas, monospace; resize: none; }
 .tailor iframe { border: 0; background: white; }
 
-.tailor-question-link {
-    display: block;
-    color: #67e8f9;
-    text-align: center;
-    font-weight: 500;
-    text-underline-offset: .22rem;
-}
-.tailor-question-link:hover { text-decoration: underline; }
 .tailor-questions { scroll-margin-top: 6.5rem; overflow-wrap: anywhere; }
 .tailor-questions form, .tailor-answer { display: grid; gap: .8rem; }
 .tailor-questions .tailor-heading, .tailor-question-actions, .tailor-examples {

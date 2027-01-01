@@ -1,5 +1,6 @@
 """Owner-scoped single generation, checkpoint, offline render and atomic debit."""
 import base64
+import json
 from collections import OrderedDict
 from threading import Lock
 from time import monotonic
@@ -41,11 +42,21 @@ def cached_download(key, result=None):
                 telemetry.count("export_cache_hits")
                 telemetry.label("cache", "worker")
                 return {**entry[1], "charged_credits": 0, "cached": True}
-        elif sum(len(result.get(k, "")) for k in ("pdf_base64", "docx_base64", "latex_code")) <= 512_000:
+        elif sum(len(result.get(k, "")) for k in ("pdf_base64", "docx_base64", "latex_code", "letter_source")) <= 512_000:
             _downloads[key] = (now + 600, result)
             _downloads.move_to_end(key)
             if len(_downloads) > 16:
                 _downloads.popitem(last=False)
+
+
+def include_letter_source(result, document):
+    # Hand the signed-in user the merged rows, independent of template markup.
+    # Raw layouts and manually edited files use the current PDF import instead.
+    resume = document.get("resume") if isinstance(document, dict) else None
+    if result.get("pdf_base64") and isinstance(resume, dict) and resume and not resume.get("source_sections"):
+        source = json.dumps(resume, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if len(source) <= 200_000:
+            result["letter_source"] = source
 
 
 def has_download(owner, job_id):
@@ -238,6 +249,8 @@ def _run(request, database, owner, idempotency_key=None):
                     telemetry.label("cache", "database")
                     result = {**cached, "mode": "ai", "verified_edits": [], "charged_credits": 0, "cached": True,
                               "job_id": job_id}
+                    if cached.get("verified_edits"):
+                        include_letter_source(result, cached["verified_edits"][0])
                     cached_download(cache_key, result)
                     return result
             checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job_id)
@@ -292,6 +305,7 @@ def _run(request, database, owner, idempotency_key=None):
                 save_free(database, owner, job, approved)
                 raise export_error(job, "Could not finalize the export.")
             telemetry.count("credit_delta", -3)
+        include_letter_source(result, approved)
         cached_download(cache_key, result)
         return {**result, "charged_credits": 3 if charge else 0, "cached": not fresh}
     finally:

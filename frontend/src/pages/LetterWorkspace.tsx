@@ -1,6 +1,6 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import axios from 'axios';
-import {Check, Copy, Download, RefreshCw, Undo2} from 'lucide-react';
+import {ArrowUp, Check, Code2, Copy, Download, Eye, FileText, PenLine, RefreshCw, Undo2} from 'lucide-react';
 import {supabase} from '../supabaseClient';
 import './LetterWorkspace.css';
 
@@ -21,9 +21,7 @@ export interface Letter extends Files {
     text: string;
     status: string;
     mode?: 'ai' | 'sample';
-    complete?: boolean;
-    ticket: string;
-    note: string;
+    ticket?: string;
     cached: boolean;
     charged_credits: number;
 }
@@ -40,33 +38,24 @@ function save(blob: Blob, extension: string) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-export function WordDownload({file}: {file: string}) {
-    return <button type="button" className="btn-outline" style={{width: 'auto'}}
-        onClick={() => save(decode(file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'docx')}>
-        <Download size={15}/> DOCX
-    </button>;
-}
-
 function lines(text: string) {
     return text.split(/\r?\n/).map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
 }
 
-export function LetterSummary({letter}: {letter: Letter}) {
-    const sample = letter.status === 'sample';
-    return <>
-        <div className="letter-summary">
-            <h2>{sample ? 'Sample Cover Letter' : 'Your Cover Letter'}</h2>
-            <span>{letter.cached && 'Reopened · '}{letter.charged_credits ? '1 credit used' : 'No credits charged'}</span>
-        </div>
-        {letter.note && <p>{letter.note}</p>}
-    </>;
+interface Props {
+    letter: Letter;
+    onDirty: (dirty: boolean) => void;
+    onBack: () => void;
+    backLabel: string;
 }
 
-export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDirty: (dirty: boolean) => void}) {
+export default function LetterWorkspace({letter, onDirty, onBack, backLabel}: Props) {
+    const workspace = useRef<HTMLElement>(null);
     const [text, setText] = useState(letter.text);
     const [verified, setVerified] = useState(letter.text);
     const [files, setFiles] = useState<Files>(letter);
     const [pdf, setPdf] = useState('');
+    const [source, setSource] = useState(false);
     const [error, setError] = useState(letter.export_error || letter.docx_error || '');
     const [word, setWord] = useState({text: letter.text, file: letter.docx_base64});
     const [busy, setBusy] = useState(false);
@@ -77,7 +66,14 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
     const modified = text !== letter.text;
     const ready = !dirty && !!files.pdf_base64;
     const docx = word.text === text ? word.file : !dirty ? files.docx_base64 : undefined;
-    const changed = useMemo(() => lines(text).filter(line => !lines(letter.text).includes(line)), [text, letter.text]);
+    const originalLines = new Set(lines(letter.text));
+    const changed = lines(text).filter(line => !originalLines.has(line));
+    const refresh = !!letter.ticket && (!ready || !docx);
+
+    useEffect(() => {
+        workspace.current?.focus({preventScroll: true});
+        workspace.current?.scrollIntoView({block: 'start'});
+    }, []);
     useEffect(() => {
         onDirty(dirty);
         if (!dirty) return;
@@ -90,10 +86,11 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
         const url = URL.createObjectURL(decode(files.pdf_base64, 'application/pdf'));
         setPdf(url);
         return () => URL.revokeObjectURL(url);
-    }, [files]);
+    }, [files.pdf_base64]);
 
     function edit(value: string) {
         setText(value);
+        setSource(false);
         setError('');
         setCopied(false);
         setReviewed(false);
@@ -112,7 +109,7 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
     }
 
     async function render() {
-        if (busy || (dirty && !reviewed)) return;
+        if (busy || !letter.ticket || (dirty && !reviewed)) return;
         setBusy(true);
         setError('');
         try {
@@ -122,7 +119,7 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
                 {ticket: letter.ticket, text, reviewed: true}, {
                     headers: {Authorization: 'Bearer ' + session.access_token}, timeout: 55000
                 });
-            const result = data.cover_letter;
+            const result: Files = data.cover_letter;
             setWord({text, file: result.docx_base64});
             if (!result.pdf_base64) {
                 setError(result.export_error || 'The PDF could not be verified. Your edits are still here.');
@@ -140,56 +137,83 @@ export default function LetterWorkspace({letter, onDirty}: {letter: Letter; onDi
         }
     }
 
-    return <section className="letter-work">
-        <LetterSummary letter={letter}/>
+    return <section className="letter-work" id="cover-letter-result" aria-label="Cover letter" tabIndex={-1} ref={workspace}>
+        <header className="letter-top">
+            <div>
+                <span className="letter-kicker">{letter.mode === 'sample' ? 'Sample letter' : 'Cover letter'}</span>
+                <h2>{letter.focus || header.name}</h2>
+                <small>{letter.cached && 'Reopened · '}{letter.charged_credits ? '1 credit used' : 'No credits charged'}
+                    {letter.ticket && ' · Free export updates for one hour'}</small>
+            </div>
+            <button type="button" className="letter-btn" onClick={onBack} disabled={busy}><ArrowUp size={16}/>{backLabel}</button>
+        </header>
         <div className="letter-grid">
-            <section className="panel glass-panel">
-                <div className="letter-summary"><h3>Letter text</h3>
+            <section className="letter-card">
+                <div className="letter-heading">
+                    <h3><PenLine size={18}/>{letter.ticket ? 'Letter editor' : 'Letter text'}</h3>
                     <small>{text.trim().split(/\s+/).filter(Boolean).length} words</small>
                 </div>
-                <p>Edits stay on this page. Header and date are added automatically.</p>
-                <textarea value={text} maxLength={6000} disabled={busy} aria-label="Edit cover letter"
-                    onChange={e => edit(e.target.value)} spellCheck/>
-                {modified && <small>User-edited text · Only the layout and exported text are checked.</small>}
-                {dirty && <div className="letter-warning">
-                    <strong>Review your edits</strong>
-                    {changed.length > 0 && <details>
-                        <summary>Check new wording against your evidence</summary>
-                        {changed.map((line, i) => <p key={i}>{line}</p>)}
-                    </details>}
-                    <label><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)}/>
-                        I checked all new claims, names and numbers for accuracy.</label>
-                </div>}
                 <div className="letter-tools">
-                    {dirty && <button type="button" disabled={busy} onClick={() => edit(verified)}><Undo2 size={15}/> Restore last version</button>}
-                    {modified && verified !== letter.text && <button type="button" disabled={busy} onClick={() => edit(letter.text)}>Original draft</button>}
+                    <div className="letter-switch">
+                        <button type="button" aria-pressed={!source} onClick={() => setSource(false)}><FileText size={15}/>Text</button>
+                        <button type="button" aria-pressed={source} disabled={!ready || !files.latex_code}
+                            onClick={() => setSource(true)}><Code2 size={15}/>LaTeX</button>
+                    </div>
+                    <button type="button" className="letter-btn" disabled={!text.trim()} onClick={copy}>
+                        {copied ? <Check size={15}/> : <Copy size={15}/>}{copied ? 'Copied' : 'Copy letter'}
+                    </button>
                 </div>
+                {source ? <textarea key="source" className="letter-code" aria-label="LaTeX source" value={files.latex_code} readOnly spellCheck={false}/> :
+                    <textarea key="text" value={text} maxLength={6000} readOnly={!letter.ticket} disabled={busy}
+                        aria-label={letter.ticket ? 'Edit cover letter' : 'Cover letter text'} onChange={e => edit(e.target.value)} spellCheck/>}
+                <small>{source ? 'The source reflects the current PDF. Edit the Text tab to make changes.' :
+                    'Review names, numbers and claims before sending. Your contact header and date are added automatically.'}</small>
+                {(dirty || modified) && <div className="letter-tools">
+                    {dirty && <button type="button" className="letter-btn" disabled={busy} onClick={() => edit(verified)}><Undo2 size={15}/>Undo edits</button>}
+                    {modified && verified !== letter.text && <button type="button" className="letter-btn" disabled={busy} onClick={() => edit(letter.text)}>Original draft</button>}
+                </div>}
                 <details className="letter-evidence">
-                    <summary>Resume details shared for this draft</summary>
-                    {letter.focus && <p>Job description · {letter.focus}</p>}
-                    {letter.evidence.map(r => <div key={r.id}><strong>{r.context}</strong><p>{r.text}</p></div>)}
-                    {!letter.evidence.length && <p>No resume details available.</p>}
+                    <summary>Resume details used for this draft</summary>
+                    {letter.evidence?.map(r => <div key={r.id}><strong>{r.context}</strong><p>{r.text}</p></div>)}
+                    {!letter.evidence?.length && <p>No resume details available.</p>}
                 </details>
             </section>
-            <section className="panel glass-panel">
-                <div className="letter-tools">
-                    <button disabled={!text.trim()} onClick={copy}>{copied ? <Check size={15}/> : <Copy size={15}/>}{copied ? 'Copied' : 'Copy'}</button>
-                    <button disabled={!ready} onClick={() => save(decode(files.pdf_base64!, 'application/pdf'), 'pdf')}><Download size={15}/>PDF</button>
-                    <button disabled={!ready || !files.latex_code} onClick={() => save(new Blob([files.latex_code!], {type: 'text/plain;charset=utf-8'}), 'tex')}>LaTeX</button>
-                    {docx && <WordDownload file={docx}/>}
+            <section className="letter-card">
+                <div className="letter-heading">
+                    <h3><Eye size={19}/>{ready ? 'PDF preview' : 'Text preview'}</h3>
+                    <span className={'letter-state' + (ready && docx ? ' complete' : '')}>
+                        {dirty ? 'Edits pending' : ready && docx ? 'Ready to download' : 'Check exports'}
+                    </span>
                 </div>
-                {!ready && <div className="letter-refresh">
-                    <span>{pdf ? 'Previous PDF is out of date.' : 'Live text preview'}</span>
-                    <button className="btn-premium" disabled={busy || (dirty && !reviewed) || text.trim().length < 10} onClick={render}>
-                        <RefreshCw size={15}/>{busy ? 'Rendering…' : dirty ? 'Update PDF · Free' : 'Retry PDF · Free'}
+                <div className="letter-downloads" role="group" aria-label="Download cover letter">
+                    <button type="button" className="letter-btn letter-primary" disabled={!ready}
+                        onClick={() => save(decode(files.pdf_base64!, 'application/pdf'), 'pdf')}><Download size={16}/>Download PDF</button>
+                    <button type="button" className="letter-btn" disabled={!docx}
+                        onClick={() => save(decode(docx!, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'docx')}>
+                        <Download size={15}/>DOCX</button>
+                    <button type="button" className="letter-btn" disabled={!ready || !files.latex_code}
+                        onClick={() => save(new Blob([files.latex_code!], {type: 'text/plain;charset=utf-8'}), 'tex')}>
+                        <Download size={15}/>LaTeX</button>
+                </div>
+                {refresh && <div className="letter-refresh">
+                    {dirty && <>
+                        {changed.length > 0 && <details>
+                            <summary>Review changed paragraphs</summary>
+                            {changed.map((line, i) => <p key={i}>{line}</p>)}
+                        </details>}
+                        <label><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)}/>
+                            I checked my edits for accuracy.</label>
+                    </>}
+                    <button type="button" className="letter-btn letter-primary" disabled={busy || (dirty && !reviewed) || text.trim().length < 10} onClick={render}>
+                        <RefreshCw size={15}/>{busy ? 'Updating…' : dirty ? 'Update files · Free' : 'Retry export · Free'}
                     </button>
                 </div>}
                 {error && <p className="letter-warning" role="alert">{error}</p>}
-                {ready && pdf ? <iframe title="Cover letter PDF" src={pdf + '#toolbar=0&view=FitH'}/> :
+                {ready && pdf ? <iframe title="Cover letter PDF" src={pdf + '#toolbar=0&navpanes=0&view=FitH'}/> :
                     <article className="letter-paper">
                         <h3>{header.name}</h3>
-                        <div>{header.contacts.map(c => c.url ?
-                            <a key={c.url} href={c.url} target="_blank" rel="noreferrer">{c.label}</a> : <span key={c.label}>{c.label}</span>)}</div>
+                        <div>{header.contacts.map((c, i) => c.url ?
+                            <a key={i} href={c.url} target="_blank" rel="noreferrer">{c.label}</a> : <span key={i}>{c.label}</span>)}</div>
                         <hr/><p>{header.date}</p>
                         {lines(text).map((s, i) => <p key={i}>{s}</p>)}
                     </article>}
