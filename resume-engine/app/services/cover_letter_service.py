@@ -10,7 +10,9 @@ from .letter_export import export, letter_header
 from .review_evidence import read_resume
 from .shared import UNSAFE_MARKUP, load_prompt
 from .tailor import telemetry
-from .tailor.alignment import job_brief, job_weights, relevance
+from .tailor.service import matching_source
+from .tailor.job_context import compact_job, job_brief
+from .tailor.alignment import job_weights, relevance
 from .tailor.validation import UNSAFE
 
 
@@ -43,18 +45,18 @@ def ranked_examples(evidence, job, brief=None):
         kind, line = row["kind"], row["text"].strip()
         if kind not in {"bullet", "custom", "credential", "summary", "skill", "role", "project"} and row["section"] != "education":
             continue
-        if not 1 <= len(line.split()) <= 110 or not usable(line) or evidence.redact(line) != line:
+        if not line or not usable(line) or evidence.redact(line) != line:
             continue
         # Attach the parent heading to the example, never a neighboring project.
         details = {}
         for key in ("project", "technologies", "role"):
             value = row.get(key)
-            if value and len(value) <= 240 and usable(value) and evidence.redact(value) == value:
+            if value and usable(value) and evidence.redact(value) == value:
                 details[key] = value
         context = " ".join(details.values())
         score = relevance(line, weights) + min(18, relevance(context, weights))
         if kind in {"bullet", "custom"}:
-            score += 5 + 5 * bool(re.search(r"\d", line))
+            score += 5 + 10 * bool(re.search(r"\d|[- ]member\b", line, re.I))
         ranked.append((score, dict(row, details=details)))
     ranked.sort(key=lambda pair: -pair[0])
 
@@ -110,17 +112,20 @@ def select_job(description, evidence, recipient):
         job = re.sub(r"(?<!\w)" + re.escape(recipient) + r"(?!\w)", "[private]", job, flags=re.I)
     brief = job_brief(job)
     target = {k: v for k, v in brief.items() if isinstance(v, str) and usable(v)}
-    terms = [" ".join(filter(None, (row["text"], row.get("technologies")))) for row in evidence.rows[:60]]
-    weights = job_weights("\n".join(terms), {"context": terms})
+    weights = None
     sections = {}
     # Each section has its own character budget. A long intro or boilerplate cannot
     # displace the vacancy identity or crowd out a short required skills list.
-    for key, budget in (("duties", 1050), ("required", 1050), ("preferred", 480), ("context", 650)):
+    for key, budget in (("duties", 1050), ("required", 1050), ("preferred", 480), ("context", 650),
+                        ("attributes", 360), ("business", 420), ("technologies", 400)):
         lines = []
         for line in brief.get(key, []):
             chunks = re.split(r"(?<=[.!?])\s+", line) if len(line) > budget else [line]
             lines.extend(chunk for chunk in chunks if usable(chunk))
         if len("\n".join(lines)) > budget:
+            if weights is None:
+                terms = [" ".join(filter(None, (r["text"], r.get("technologies")))) for r in evidence.rows[:60]]
+                weights = job_weights("\n".join(terms), {"context": terms})
             lines.sort(key=lambda line: relevance(line, weights), reverse=True)
         for line in lines:
             if budget <= 0:
@@ -133,16 +138,54 @@ def select_job(description, evidence, recipient):
                 line = line[:end + 1] if end > 0 else line[:budget].rsplit(" ", 1)[0]
             sections.setdefault(key, []).append(line)
             budget -= len(line) + 1
-    return target, sections
+    return target, compact_job(sections)
 
 
-def generate_letter(request, owner, sample=False):
-    evidence = read_resume(request.resume_text, letter_context=True)
+def letter_reference(approved, original, edited_text, job, brief):
+    # A revision includes untouched AI wording. Never treat the whole PDF as a
+    # user assertion, even when it has been edited and recompiled.
+    resume = approved["resume"]
+    focus = [term for term in approved.get("focus_terms", [])
+             if usable(term) and original.redact(term) == term]
+    reference = {"focus": focus}
+    summary = resume.get("summary") or ""
+    # Carry the tailored order and terminology without repeating generated claims.
+    for section, label in (("projects", "project_order"), ("skills", "skill_categories")):
+        names = [item.get("name") for item in resume.get(section) or []]
+        reference[label] = [name for name in names if name and len(name) <= 90
+                            and usable(name) and original.redact(name) == name][:8]
+    if not edited_text:
+        return {"tailored_reference": reference}
+    revision = read_resume(edited_text, letter_context=True)
+    # Find explicit wording changes before ranking, so a low-ranked correction
+    # cannot be displaced by a high-ranked but unmodified generated point.
+    previous = {summary, *(row["text"] for row in original.rows)}
+    for section in ("projects", "experience"):
+        for item in resume.get(section) or []:
+            previous.update(item.get("descriptionPoints") or [])
+    for skill in resume.get("skills") or []:
+        previous.add(skill.get("value"))
+        previous.add(f'{skill.get("name")}: {skill.get("value")}')
+    revision.rows = [row for row in revision.rows if row["text"] not in previous
+                     and row["kind"] in {"summary", "bullet", "custom", "skill"}
+                     and original.redact(row["text"]) == row["text"]]
+    revised = ranked_examples(revision, job, brief)
+    return {"tailored_reference": reference, "edited_reference": candidate_examples(revised[:3])}
+
+
+def generate_letter(request, owner, sample=False, *, database=None):
+    profile = approved = None
+    if request.tailor_job_id:
+        profile, approved = matching_source(request, database, owner)
+    elif request.resume_id or request.profile_version or request.edited_resume_text:
+        raise HTTPException(422, "Choose a matching resume preview first.")
+    evidence = telemetry.timed("evidence", read_resume, request.resume_text, letter_context=True, profile=profile)
     header = letter_header(evidence.contact)
     for field in (request.role, request.company, request.recipient):
         if field and (UNSAFE.search(field) or len(field.split()) > 16):
             raise HTTPException(422, "Check the role, company and recipient fields.")
-    target, sections = select_job(request.job_description, evidence, request.recipient.strip())
+    target, sections = telemetry.timed("job_extraction", select_job, request.job_description,
+                                       evidence, request.recipient.strip())
     for key, value in (("role", request.role), ("company", request.company)):
         if value.strip():
             target[key] = evidence.redact(value.strip())
@@ -150,7 +193,7 @@ def generate_letter(request, owner, sample=False):
         raise HTTPException(422, "Include a role and at least one responsibility from the job posting.")
     brief = {**target, **sections}
     job = "\n".join([target.get("role", ""), *(line for lines in sections.values() for line in lines)])
-    rows = ranked_examples(evidence, job, brief)
+    rows = telemetry.timed("selection", ranked_examples, evidence, job, brief)
     telemetry.count("selected_evidence", len(rows))
     if not rows:
         raise HTTPException(422, "Include readable skills, education or work examples. No credits used.")
@@ -163,9 +206,12 @@ def generate_letter(request, owner, sample=False):
                              "I worked with classmates to simplify the booking instructions for patients."],
             closing="I’d welcome the chance to discuss how I could help make booking easier for your patients.")
     else:
-        draft = ai_gateway.generate(
+        payload = {"candidate": candidate_examples(rows), "job": sections, "target": target}
+        if approved:
+            payload.update(letter_reference(approved, evidence, request.edited_resume_text, job, brief))
+        draft = telemetry.timed("gateway", ai_gateway.generate,
             service="letter_editor" if request.editor else "cover_letter", owner_id=owner,
-            payload={"candidate": candidate_examples(rows), "job": sections, "target": target},
+            payload=payload,
             instructions=load_prompt("cover_letter", "prompt_cover_letter.txt"),
             response_schema=LetterDraft).data
 

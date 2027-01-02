@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from .ingest import PARSER_VERSION
 
 POLICY_VERSION = "2"
+LEGACY_PROMPTS = ("recruiter-16", "recruiter-15", "recruiter-14", "recruiter-13")
 
 
 def digest(value):
@@ -14,6 +15,10 @@ def digest(value):
 
 
 def job_keys(owner, request, profile_digest, revision, model, prompt_version, renderer_version):
+    # Old keys remain usable for existing download tabs. New keys also distinguish
+    # separate Vault entries with identical content and revision numbers.
+    if request.resume_id and prompt_version not in LEGACY_PROMPTS:
+        profile_digest = digest([str(request.resume_id), profile_digest])
     rewrite = digest({
         "owner": owner, "source_digest": profile_digest, "revision": revision,
         "jd": request.job_description.replace("\r\n", "\n").strip(),

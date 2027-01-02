@@ -545,6 +545,11 @@ def ats_xray(request: AtsXrayRequest, user_auth: dict = Depends(verify_user_only
 @app.post("/api/ai/coverletter")
 def coverletter(request: CoverLetterRequest, user_auth: dict = Depends(verify_user_only),
                 idempotency_key: Optional[str] = Header(None, max_length=200)):
+    if request.tailor_job_id:
+        if request.editor:
+            letter_editor.require_editor()
+        return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,
+                      lambda: generate_letter(request, user_auth["user_id"], database=supabase))
     if request.editor:
         letter_editor.require_editor()
         return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,

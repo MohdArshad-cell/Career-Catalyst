@@ -6,6 +6,7 @@ import { takeReview } from './reviewContext';
 import { useResumeVault } from './useResumeVault';
 import ApplicationQuestions, { ApplicationDraft } from './ApplicationQuestions';
 import LetterWorkspace from './LetterWorkspace';
+import {matchingSource} from './matchingLetter';
 import {JobContext, useCoverLetter} from './useCoverLetter';
 import './ToolPages.css';
 import './AiTailorPage.css';
@@ -17,7 +18,7 @@ const templates = {
 };
 const lengths = { preserve: 'Preserve length', one_page: 'One page', two_page: 'Two pages', extended_cv: 'Extended CV' };
 type Result = {
-    letter_source?: string;
+    resume_id?: string;
     job_context?: JobContext;
     job_id: string; latex_code: string; pdf_base64: string; warnings?: string[];
     charged_credits: number; profile_version?: number;
@@ -206,7 +207,7 @@ export default function AiTailorPage() {
         if (cover.letter && !window.confirm('Updating your resume will close the current cover letter. Download or copy it first if you want to keep it. Continue?')) return;
         run('Compiling your edits…', async headers => {
             const { data } = await axios.post(api + '/api/ai/compile-only', { latex_code: latex }, { headers, timeout: 30000 });
-            setResult({ ...result, pdf_base64: data.pdf_base64, latex_code: latex, warnings: [], letter_source: undefined });
+            setResult({ ...result, pdf_base64: data.pdf_base64, latex_code: latex, warnings: [] });
             cover.reset();
             setEdited(true);
             setPreviewRevision(version => version + 1);
@@ -343,12 +344,12 @@ export default function AiTailorPage() {
                             {vacancy && <small>{vacancy}</small>}
                             <small>{dirty ? 'Regenerate the resume PDF to use your latest edits.' : cover.letter
                                 ? 'Your letter is available below the resume preview.'
-                                : 'Use this resume and job description. Gemini receives redacted examples and job details.'}</small>
+                                : 'Gemini uses redacted facts from your original resume, your job description and the current draft for context.'}</small>
                         </div>
                         <a className="letter-link" href="#application-questions">Application questions ↓</a>
                         {cover.letter ? <a className="letter-btn letter-primary" href="#cover-letter-result">View cover letter ↓</a> :
                             <button type="button" className="letter-btn letter-primary" disabled={dirty || cover.loading}
-                                onClick={() => cover.generate({resume_text: result.letter_source, previewPdf: result.pdf_base64,
+                                onClick={() => cover.generate({...matchingSource(result, text, edited),
                                     job_description: jd, jobContext: result.job_context})}>
                                 {cover.loading ? <><LoaderCircle size={17} className="letter-spinner"/>Preparing letter…</> :
                                     <><Sparkles size={17}/>Generate cover letter · 1 credit</>}

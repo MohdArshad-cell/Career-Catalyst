@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from .tailor.dates import known_employment_months, month_index
 from .tailor.generation import PERSONAL
 from .tailor.ingest import import_text
+from .tailor.contracts import SourceFact
 from .tailor.text_profile import BULLET, EMAIL, HEADINGS, PHONE
 
 FOOTER = re.compile(r"^(?:apply now|save job|share(?: this job)?|privacy policy|cookie settings|"
@@ -36,9 +37,9 @@ class Evidence:
         return PERSONAL.sub("[private]", STREET.sub("[private]", value))
 
 
-def read_resume(text, *, letter_context=False):
+def read_resume(text, *, letter_context=False, profile=None):
     try:
-        data = import_text(text)
+        data = profile if profile is not None else import_text(text)
     except (ValueError, RecursionError):
         raise HTTPException(422, "Check the extracted resume or paste a readable copy. No credits used.") from None
     doc = data["resume"]
@@ -62,6 +63,8 @@ def read_resume(text, *, letter_context=False):
     if structured and not data["facts"]:
         raise HTTPException(422, "No recognizable resume fields. Paste the resume as plain text.")
     for fact in data["facts"]:
+        if isinstance(fact, dict):
+            fact = SourceFact.model_validate(fact)
         line = fact.text.strip()
         if not line:
             continue

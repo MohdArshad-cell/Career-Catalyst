@@ -20,9 +20,10 @@ from .export_checks import check_pdf
 from .generation import Changes, apply_proposal, generate, prepare, PROMPT_VERSION
 from app.services.ai_gateway import CACHE_FAMILY
 from .ingest import flatten, import_text
-from .jobs import claim, digest, job_keys, release_export_hold, transition
+from .jobs import LEGACY_PROMPTS, claim, digest, job_keys, release_export_hold, transition
 from .layout import PAGE_LIMIT
-from .profile import get_profile
+from .profile import ProfileConflict, ProfileNotFound, get_profile
+from .contracts import TailorRequest
 
 
 # Keep verified downloads in this worker only. Every lookup still requires an
@@ -175,6 +176,34 @@ def new_document(database, owner, job, prepared, redis):
     return approved
 
 
+def matching_source(request, database, owner):
+    """Verify the original source, vacancy and live checkpoint before drafting a letter."""
+    unavailable = HTTPException(409, "The resume or vacancy changed, or the preview expired. Reopen the original application.")
+    if (not request.job_description.strip() or len(request.job_description) > 40000
+            or bool(request.resume_id) != bool(request.profile_version)
+            or bool(request.resume_id) == bool(request.resume_text.strip())):
+        raise unavailable
+    source = TailorRequest(resume_text=request.resume_text, resume_id=request.resume_id,
+                           profile_version=request.profile_version, job_description=request.job_description)
+    try:
+        profile = (timed("profile", get_profile, database, owner, str(source.resume_id), source.profile_version)
+                   if source.resume_id else timed("import", import_text, source.resume_text))
+    except (ProfileConflict, ProfileNotFound, ValueError, RecursionError):
+        raise unavailable from None
+    key, _ = job_keys(owner, source, digest(profile["source"]), profile.get("revision"),
+                      CACHE_FAMILY, PROMPT_VERSION, "6")
+    job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=key)
+    if not job or str(job["job_id"]) != str(request.tailor_job_id):
+        raise unavailable
+    checkpoint = rpc(database, "tailor_render_checkpoint", p_owner=owner, p_job=job["job_id"])
+    if not checkpoint or checkpoint["state"] not in {"ready", "expired"} or not checkpoint.get("edits"):
+        raise unavailable
+    approved = checkpoint["edits"][0]
+    if not approved.get("resume"):
+        raise unavailable
+    return profile, approved
+
+
 def _run(request, database, owner, idempotency_key=None):
     if request.local_only:
         # Older clients explicitly prohibit remote processing.
@@ -191,7 +220,8 @@ def _run(request, database, owner, idempotency_key=None):
         raise HTTPException(503, "AI tailoring is disabled. Please contact the site administrator.")
     profile = (timed("profile", get_profile, database, owner, str(request.resume_id), request.profile_version)
                if request.resume_id else timed("import", import_text, request.resume_text))
-    content_key, export_key = job_keys(owner, request, digest(profile["source"]),
+    profile_digest = digest(profile["source"])
+    content_key, export_key = job_keys(owner, request, profile_digest,
                                         profile.get("revision"), CACHE_FAMILY, PROMPT_VERSION, "6")
     redis = timed("redis", get_redis_client)
     if redis is None:
@@ -201,10 +231,10 @@ def _run(request, database, owner, idempotency_key=None):
     if replay:
         job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
         # Existing tabs can still export their saved document after a prompt update.
-        for version in ("recruiter-15", "recruiter-14", "recruiter-13"):
+        for version in LEGACY_PROMPTS:
             if not request.job_id or (job and str(request.job_id) == job["job_id"]):
                 break
-            previous_key, _ = job_keys(owner, request, digest(profile["source"]),
+            previous_key, _ = job_keys(owner, request, profile_digest,
                                        profile.get("revision"), CACHE_FAMILY, version, "6")
             job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=previous_key)
         if not job or (request.job_id and str(request.job_id) != job["job_id"]):

@@ -9,7 +9,7 @@ from app.services import cover_letter_service as letters
 from app.services.ai_gateway import gateway
 from app.services.review_evidence import read_resume
 from app.services.review_results import report_key
-from app.services.tailor.job_context import job_brief
+from app.services.tailor.job_context import compact_job, job_brief
 from test_tailor_stability import workflow
 
 JD = """## About the job
@@ -214,7 +214,7 @@ Apply now""")
             inputs = dict(resume_text=SOURCE, job_description=JD)
             result = env.submit(**inputs)
             prompt = json.loads(env.provider.call_args.kwargs["contents"])
-            self.assertEqual(prompt["job"], job_brief(JD))
+            self.assertEqual(prompt["job"], compact_job(job_brief(JD)))
             self.assertEqual(len(prompt["skills"]), 7)
             self.assertEqual((result["accepted_edits"], result["skill_edits"]), (4, 2))
             source = json.loads(result["letter_source"])
@@ -230,15 +230,15 @@ Apply now""")
             env.provider.return_value.text = json.dumps(LETTER)
             target = result["job_context"]
             letter = letters.generate_letter(CoverLetterRequest(
-                resume_text=result["letter_source"], job_description=JD, role=target["role"],
-                company=target["company"]), "owner")
+                resume_text=SOURCE, tailor_job_id=result["job_id"], job_description=JD, role=target["role"],
+                company=target["company"]), "owner", database=env.db)
             self.assertEqual(env.provider.call_count, 2)
             payload = json.loads(env.provider.call_args.kwargs["contents"])
             self.assertEqual({**payload["target"], **payload["job"]}, prompt["job"])
             self.assertNotRegex(str([prompt, payload]), "Alex Example|alex@example.org|github.com/example")
             projects = {row["project"]: row for row in payload["candidate"] if "project" in row}
             self.assertIn("Spring Boot", projects["FlashTix"]["technologies"])
-            self.assertIn("Redis locks", " ".join(projects["FlashTix"]["points"]))
+            self.assertIn("Redis locking", " ".join(projects["FlashTix"]["points"]))
             self.assertIn("Kafka", projects["StreamFlow"]["technologies"])
             self.assertIn("40%", " ".join(projects["StreamFlow"]["points"]))
             self.assertTrue(letter["complete"])

@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field, AliasChoices
 from typing import List, Optional
+from uuid import UUID
 
 # ==========================================
 # RESUME SCHEMA
@@ -116,6 +117,10 @@ class EvaluateRequest(BaseModel):
     model_config = {"extra": "ignore"}
 
 class CoverLetterRequest(BaseModel):
+    tailor_job_id: UUID | None = None
+    resume_id: UUID | None = None
+    profile_version: int | None = Field(None, ge=1)
+    edited_resume_text: str = Field("", max_length=200000)
     editor: bool = False
     company: str = Field("", max_length=110)
     role: str = Field("", max_length=110)

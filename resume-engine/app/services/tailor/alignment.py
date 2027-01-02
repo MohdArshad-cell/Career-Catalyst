@@ -40,7 +40,7 @@ def job_weights(job, brief=None):
     weights = Counter()
     brief = job_brief(job) if brief is None else brief
     weighted = [(brief.get("role", ""), 8)]
-    for section, weight in (("required", 3), ("duties", 3), ("context", 2), ("preferred", 1)):
+    for section, weight in (("required", 3), ("duties", 3), ("context", 2), ("attributes", 2), ("preferred", 1), ("technologies", 1)):
         weighted.extend((line, weight) for line in brief.get(section, ()))
     for line, weight in weighted:
         for word in terms(line):

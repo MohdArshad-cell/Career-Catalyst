@@ -16,7 +16,7 @@ from .tailor import telemetry
 from .tailor.ingest import PARSER_VERSION
 from .tailor.jobs import digest
 
-VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v4"}
+VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v5"}
 
 
 def normalized(text):
@@ -29,7 +29,9 @@ def report_key(owner, operation, request):
                    request.source_revision, CACHE_FAMILY if operation != "ai_ats_xray" else "local",
                    date.today().isoformat() if operation == "ai_coverletter" else None]
     if operation == "ai_coverletter":
-        fields.extend([request.editor, request.company.strip(), request.role.strip(), request.recipient.strip()])
+        fields.extend([request.editor, request.company.strip(), request.role.strip(), request.recipient.strip(),
+                       str(request.tailor_job_id or ""), str(request.resume_id or ""), request.profile_version,
+                       normalized(request.edited_resume_text)])
     return digest(fields)
 
 
@@ -90,9 +92,9 @@ def run_report(database, redis, owner, operation, request, action_id, generate):
     cipher = codec(key)
 
     def publish(payload=None):
-        row = database.rpc("review_result", {
+        row = telemetry.timed("db", database.rpc("review_result", {
             "p_owner": owner, "p_operation": operation, "p_key": key, "p_payload": payload,
-        }).execute().data
+        }).execute).data
         if row["status"] == "insufficient":
             raise HTTPException(402, "Insufficient available credits for a new result.")
         if row["status"] not in ("cached", "new" if payload is None else "saved"):

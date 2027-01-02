@@ -10,6 +10,7 @@ export interface JobContext {
     role?: string;
     company?: string;
     workplace_type?: string;
+    employment_type?: string;
     location?: string;
     experience?: string;
     seniority?: string;
@@ -19,6 +20,10 @@ interface Inputs {
     jobContext?: JobContext;
     resume_text?: string;
     previewPdf?: string;
+    tailor_job_id?: string;
+    resume_id?: string;
+    profile_version?: number;
+    edited_resume_text?: string;
     job_description: string;
     source_revision?: string;
     editor?: boolean;
@@ -60,15 +65,15 @@ export function useCoverLetter() {
                 payload.role = payload.role?.trim() || jobContext.role;
                 payload.company = payload.company?.trim() || jobContext.company;
             }
-            // Use only the PDF currently displayed when a structured source is unavailable.
-            if (!sample && !payload.resume_text && previewPdf) {
+            // A recompiled preview can contain both user edits and earlier AI wording.
+            if (!sample && payload.tailor_job_id && previewPdf) {
                 const form = new FormData();
                 const bytes = Uint8Array.from(atob(previewPdf), c => c.charCodeAt(0));
                 form.append('file', new Blob([bytes], {type: 'application/pdf'}), 'resume.pdf');
                 const {data} = await axios.post(api + '/api/tailor/import', form, {headers, timeout: 35000});
-                payload.resume_text = typeof data.source === 'string' ? data.source : JSON.stringify(data.source);
+                payload.edited_resume_text = typeof data.source === 'string' ? data.source : JSON.stringify(data.source);
             }
-            if (!sample && (!payload.resume_text?.trim() || !payload.job_description.trim())) {
+            if (!sample && (!(payload.resume_id || payload.resume_text?.trim()) || !payload.job_description.trim())) {
                 setError('Provide a readable resume and the job description.');
                 return;
             }

@@ -10,7 +10,7 @@ from app.services.tailor.ingest import import_text
 
 class TailorPrompt(TestCase):
     def test_instructions(self):
-        self.assertEqual(g.PROMPT_VERSION, "recruiter-16")
+        self.assertEqual(g.PROMPT_VERSION, "recruiter-17")
         for term in ("Never invent", "edit_limit", "priority_ids", "team credit", "skills", "plain text",
                      "45–65 words", "25–35 words", "bullet count", "including unchanged rows",
                      "label-only fixes", "required qualifications first", "silently review",
