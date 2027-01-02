@@ -37,7 +37,7 @@ class Evidence:
         return PERSONAL.sub("[private]", STREET.sub("[private]", value))
 
 
-def read_resume(text, *, letter_context=False, profile=None):
+def read_resume(text, *, letter_context=False, profile=None, project_context=False):
     try:
         data = profile if profile is not None else import_text(text)
     except (ValueError, RecursionError):
@@ -106,6 +106,8 @@ def read_resume(text, *, letter_context=False, profile=None):
             entry = doc[path[0]][int(path[1])]
             context = " · ".join(str(entry[k]) for k in ("role", "company", "name", "startDate", "endDate")
                                  if entry.get(k)) or context
+            if project_context and kind == "bullet" and path[0] == "projects":
+                details["technologies"] = entry.get("tech_stack")
             if letter_context and kind == "bullet":
                 # The display context can contain employment dates and company names.
                 # Only expose the role or the associated project's name and stack.

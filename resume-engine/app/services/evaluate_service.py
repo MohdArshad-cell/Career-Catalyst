@@ -4,17 +4,20 @@ import re
 import time
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError
+from pydantic_core import from_json
 from fastapi import HTTPException
 
 from .ats_xray_service import quality
 from .tailor.text_profile import EMAIL
 from .review_evidence import read_resume
 from .tailor.job_context import TECH, compact_job, job_brief
+from .scanner_criteria import EQUIVALENT, INTEREST, QUALIFICATION_LEAD, knowledge_request, local_groups
 from .shared import load_prompt
 from .tailor import telemetry
 from . import ai_gateway
-from .tailor.validation import TOOLS, normalize_aliases, supported_skill
+from .tailor.validation import TOOLS, supported_skill
+from .scanner_match import DATABASES, EXAMPLES_FOR, VERBS, canonical, concepts, has_term, passages, wording_match
 
 
 class Requirement(BaseModel):
@@ -26,6 +29,33 @@ class Requirement(BaseModel):
 
 class Requirements(BaseModel):
     requirements: list[Requirement] = Field(max_length=80)
+    _incomplete: bool = PrivateAttr(default=False)
+
+
+def parse_requirements(text, truncated):
+    """Use complete rows from JSON mode without trusting malformed siblings."""
+    body = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.I)
+    partial = truncated
+    try:
+        value = from_json(body)
+    except ValueError:
+        value = from_json(body, allow_partial=True)
+        partial = True
+    rows = value.get("requirements") if isinstance(value, dict) else value
+    if not isinstance(rows, list):
+        raise ValueError("No requirement list")
+    valid = []
+    for row in rows[:80]:
+        try:
+            valid.append(Requirement.model_validate(row))
+        except ValidationError:
+            partial = True
+            telemetry.count("invalid_requirement_row")
+    if partial or len(rows) > 80:
+        telemetry.count("partial_extraction")
+    extracted = Requirements(requirements=valid)
+    extracted._incomplete = partial or len(rows) > 80
+    return extracted
 
 
 PREFERRED = re.compile(r"\b(?:preferred|optional|bonus|nice[- ]to[- ]have|a plus|desirable)\b", re.I)
@@ -37,36 +67,12 @@ GENERAL_TENURE = re.compile(
 VERSION_OPTIONS = re.compile(
     r"\b([a-z][\w.+#-]*)\s+(\d+(?:\.\d+)*(?:\s*(?:/|\bor\b)\s*(?:\1\s+)?\d+(?:\.\d+)*)+)\b", re.I)
 WORK = re.compile(r"\b(?:hands[- ]on|production|develop\w*|built|building|implement\w*|deployed|using|"
-                  r"experience (?:with|in|using)|manage\w*|deliver\w*|troubleshoot\w*|maintain\w*)\b", re.I)
+                  r"experience (?:with|in|using)|manage\w*|deliver\w*|troubleshoot\w*|maintain(?:s|ing|ed)?)\b", re.I)
 EXEMPT = re.compile(r"\b(?:not (?:required|necessary)|no (?:prior )?experience (?:needed|necessary|required))\b", re.I)
 CREDENTIAL = re.compile(r"\b(?:degree|bachelor|master|ph\.?d|certification|certified|licen[cs]e)\b", re.I)
 GENERIC = {"experience", "skills", "team", "work", "years", "required", "preferred", "degree",
            "candidate", "qualifications", "responsibilities", "knowledge", "ability", "communication skills"}
 WEIGHTS = {"required": 3, "preferred": 1, "unclear": 0}
-EQUIVALENTS = {"relational database": ("mysql", "postgresql", "sqlite", "mariadb", "sql server")}
-RELATED = {"spring framework": ("spring boot", "spring mvc"), "spring boot": ("spring framework",),
-           "sql": ("postgresql", "mysql", "sqlite", "sql server")}
-
-
-def canonical(value):
-    # Resolve dotted framework names before the shared "JS" alias expands.
-    text = re.sub(r"\b(react|vue)\.?js\b", r"\1", value.casefold())
-    text = normalize_aliases(text).casefold()
-    text = re.sub(r"\b(?:unit testing|unit tests?)\b", "unit test", text)
-    text = re.sub(r"\b(?:troubleshoot(?:ing)?|troubleshot)\b", "troubleshoot", text)
-    text = re.sub(r"\b(?:analy[sz]ed data|data analysis)\b", "data analysis", text)
-    text = re.sub(r"\b(?:resolved (?:customer )?tickets|ticket resolution)\b", "ticket resolution", text)
-    text = re.sub(r"\b(?:create[d]?|develop(?:ed|ing)?|build(?:ing)?|built|implement(?:ed|ing)?)\s+(?=(?:rest |web )?api\b)", "build ", text)
-    text = re.sub(r"\b(?:customer service|customer support)\b", "customer support", text)
-    text = re.sub(r"\b(?:powerbi|power bi)\b", "power bi", text)
-    text = re.sub(r"\b(?:continuous delivery|continuous deployment)\b", "cd", text)
-    text = re.sub(r"\bci\s*(?:/|and)\s*cd\b", "ci/cd", text)
-    text = re.sub(r"\brest (?:web services?|api development)\b", "rest api", text)
-    text = re.sub(r"\brelational databases\b", "relational database", text)
-    text = re.sub(r"\b(?:bachelor(?:['’]?s)?(?: degree)?|b\.?sc|b\.?tech|b\.?s)\b", "bachelor", text)
-    text = re.sub(r"\b(?:master(?:['’]?s)?(?: degree)?|m\.?sc|m\.?tech)\b", "master", text)
-    text = re.sub(r"\b(report|dashboard|ticket|stakeholder|dataset|web service)s\b", r"\1", text)
-    return " ".join(text.split())
 
 
 def posting(text, evidence):
@@ -99,6 +105,8 @@ def priority_for(section, line, proposed):
         return "required"
     if section == "preferred":
         return "preferred"
+    if section == "context" and QUALIFICATION_LEAD.match(line):
+        return "required"
     return "required" if section in {"required", "duties"} else proposed
 
 
@@ -142,7 +150,7 @@ def cited_terms(line, labels):
     return labels
 
 
-def verified_candidates(lines, candidates, sections=None):
+def verified_candidates(lines, candidates, sections=None, *, partial=False):
     sections = sections or ["context"] * len(lines)
     verified, covered = {}, set()
     invalid = 0
@@ -157,8 +165,12 @@ def verified_candidates(lines, candidates, sections=None):
             basis = "duration"
         elif any(CREDENTIAL.search(t) for t in labels):
             basis = "credential"
+        elif knowledge_request(line, labels[0]):
+            basis = "knowledge"
         elif basis == "knowledge" and (section == "duties" or WORK.search(line)):
             basis = "work"
+        if INTEREST.search(line) or section == "attributes" and not REQUIRED.search(line):
+            priority = "unclear"
         key = tuple(sorted(set(map(canonical, labels))))
         row = dict(label=" or ".join(labels), terms=labels, priority=priority, basis=basis,
                    jd_quote=line, weight=WEIGHTS[priority], section=section)
@@ -171,7 +183,10 @@ def verified_candidates(lines, candidates, sections=None):
     direct = set()
     for index, (line, section) in enumerate(zip(lines, sections)):
         priority = priority_for(section, line, "unclear")
-        if priority != "unclear" and (groups := explicit_groups(line)):
+        if CREDENTIAL.search(line) and EQUIVALENT.search(line):
+            direct.add(index)
+            add(index, [line.rstrip(".")], priority, "credential")
+        elif priority != "unclear" and (groups := explicit_groups(line)):
             direct.add(index)
             for group in groups:
                 add(index, group, priority, "knowledge")
@@ -186,47 +201,117 @@ def verified_candidates(lines, candidates, sections=None):
             continue
         line = lines[item.line]
         terms = cited_terms(line, labels)
+        # A provider may split a slash-separated choice into two independent rows.
+        # Keep the original choice even if one of the two rows was truncated.
+        if terms and len(terms) == 1 and "/" in line:
+            for options, _ in local_groups(line):
+                if len(options) > 1 and (terms[0].casefold() in {t.casefold() for t in options}
+                                         or terms[0].casefold() == "/".join(options).casefold()):
+                    terms = options
+                    break
         if not terms:
             if not EXEMPT.search(line):
                 invalid += 1
             continue
         add(item.line, terms, item.priority, item.basis)
+    recovered = 0
     for i, (line, section) in enumerate(zip(lines, sections)):
         if i in covered:
+            # Truncation can occur halfway through a list on a single line.
+            if partial and i not in direct and not (DURATION.search(line) or INTEREST.search(line)):
+                cited = [canonical(term) for row in verified.values() if row["jd_quote"] == line
+                         for term in row["terms"]]
+                priority = priority_for(section, line, "unclear")
+                if priority != "unclear":
+                    for labels, basis in local_groups(line):
+                        if not any(has_term(canonical(t), c) or has_term(c, canonical(t))
+                                   for t in labels for c in cited):
+                            add(i, labels, priority, basis)
             continue
         priority = priority_for(section, line, "unclear")
         if priority == "unclear":
             continue
+        if INTEREST.search(line):
+            add(i, [line.rstrip(".")], "unclear", "knowledge")
+            continue
         if amount := DURATION.search(line):
             add(i, [amount[0]], priority, "duration")
-        elif not re.search(r"\bor\b|/|\b(?:without|never|no|not)\b", line, re.I) and not CREDENTIAL.search(line):
-            # Conservative local preview when the provider missed an entire line.
-            for match in TECH.finditer(line):
-                add(i, [match[0]], priority, "knowledge")
+            continue
+        groups = local_groups(line)
+        if groups:
+            recovered += 1
+        for labels, basis in groups:
+            add(i, labels, priority, basis)
+    if recovered:
+        telemetry.count("local_criteria_lines", recovered)
     if invalid:
         telemetry.count("invalid_jd_reference", invalid)
     grouped = {(term, row["jd_quote"]) for key, row in verified.items() if len(key) > 1 for term in key}
     return [row for key, row in verified.items()
-            if len(key) != 1 or (key[0], row["jd_quote"]) not in grouped], invalid, covered
+            if len(key) != 1 or (key[0], row["jd_quote"]) not in grouped], invalid, covered, recovered
 
 
-INTENT = re.compile(r"\b(?:want to|plan to|hoping to|interested in|looking to|aspiring|no experience|never used)\b", re.I)
-LIST_ONLY = re.compile(r"^(?:skills|tools|stack|technologies|languages|frameworks)\s*:", re.I)
 PRODUCTION = re.compile(r"\bproduction\b", re.I)
+NON_LIVE = re.compile(r"\b(?:non[- ]production|production[- ]like|simulated production|production[- ]ready)\b", re.I)
 
 
-def has_term(name, text):
-    if not supported_skill(name, text):
-        return False
-    # A release number is part of the tool name. Java 1 must not match Java 1.8.
-    if re.search(r"\d$", name):
-        return bool(re.search(r"(?<![\w+#])" + re.escape(name) + r"(?![\w+#]|\.\d)", text))
-    return True
+def match_example(name, basis, need, passage):
+    """Rank explicit matches over contextual evidence, then related examples."""
+    row = passage.row
+    credential = row["section"] in {"certifications", "education"}
+    if basis == "credential" and not credential:
+        return None
+    base = re.sub(r"\s+v?\d+(?:\.\d+)*$", "", name)
+    degree = name.split(" ", 1)[0]
+    best = None
+    for text, words in passage.parts:
+        explanation = None
+        if has_term(name, text):
+            explanation = ("Listed in education or certifications." if basis == "credential" else
+                           "Shown in a work or project example." if passage.work else
+                           "Listed in the resume. The posting asks for knowledge.")
+        elif name == "version control" and basis == "knowledge" and any(
+                has_term(tool, text) for tool in EXAMPLES_FOR[name]):
+            explanation = "The resume names a version control system."
+        elif name == "software development" and passage.work and "built" in words and (
+                words & {"api", "software", "microservice", "application", "backend", "frontend"}):
+            explanation = "This example describes building software."
+        elif name == "relational database" and any(has_term(db, text) for db in DATABASES):
+            explanation = "The resume names a relational database."
+        elif basis != "credential" or degree in {"bachelor", "master"}:
+            explanation = wording_match(need, words, passage)
+        if explanation:
+            if basis == "duration":
+                reason = "The skill appears, but total employment does not establish time spent using it."
+            elif basis == "work" and not passage.work:
+                reason = "Mentioned here. A work or project example would show how you used it."
+            else:
+                return 4, explanation, text
+            best = 3, reason, text
+        elif not best:
+            if basis == "credential" and degree in {"bachelor", "master"} and has_term(degree, text):
+                best = 2, "Degree level found. The specific field or qualification is not confirmed.", text
+            elif basis not in {"credential", "duration"}:
+                if base != name and has_term(base, text):
+                    best = 2, "The tool appears, but the requested version is not confirmed.", text
+                elif any(has_term(alt, text) for alt in EXAMPLES_FOR.get(name, ())):
+                    best = 2, "Related evidence found. It does not establish the full requirement.", text
+                elif passage.work:
+                    objects = need - VERBS
+                    if objects and objects <= words and need & VERBS and not objects <= {"team", "project", "data", "system"}:
+                        best = 2, "The subject appears, but the requested action or responsibility is not explicit.", text
+                    elif need & VERBS & words and objects and objects <= passage.stack:
+                        best = 2, "The project lists the technology, but this bullet does not directly link it to the work.", text
+                    elif "sql" in need and "query" in need and (need - {"sql"}) <= words and any(has_term(db, text) for db in DATABASES):
+                        best = 2, "Query work is documented for a relational database. SQL is not explicit.", text
+    return best
 
 
 def assess(item, evidence, rows):
     basis, quote = item["basis"], item["jd_quote"]
     amount = DURATION.search(quote)
+    if INTEREST.search(quote):
+        return "unclear", None, "Interest and willingness are personal preferences. Confirm these yourself."
     if not item["weight"]:
         return "unclear", None, "The posting does not establish a firm requirement. Excluded from scoring."
     if basis == "duration":
@@ -244,49 +329,48 @@ def assess(item, evidence, rows):
             result = "matched" if evidence.months >= minimum else "partial"
             return result, None, f"{evidence.months} documented months against a {minimum:g}-month minimum. Overlap counts once."
 
+    if basis == "credential" and EQUIVALENT.search(quote):
+        degree = re.search(r"\b(bachelor|master|ph\.?d)\b", canonical(quote))
+        for passage in rows:
+            if passage.row["section"] != "education":
+                continue
+            for text, _ in passage.parts:
+                if not degree or not has_term(degree[1], text):
+                    continue
+                fields = re.split(r"\s+(?:in|of)\s+", canonical(quote), maxsplit=1)
+                if len(fields) == 2:
+                    areas = re.split(r",|\bor\b", fields[1].split("related field")[0])
+                    if not any(len(area.strip()) > 2 and has_term(area.strip(), text) for area in areas):
+                        continue
+                return "matched", passage.row, "The listed degree satisfies an education option."
+        return "unclear", None, "Equivalent practical experience is accepted. Its equivalence needs a human review."
     best = None
     production = PRODUCTION.search(quote)
     for term in item["terms"]:
         name = canonical(term)
-        base = re.sub(r"\s+v?\d+(?:\.\d+)*$", "", name)
-        for row, text in rows:
-            if INTENT.search(text):
+        need = concepts(name)
+        for passage in rows:
+            match = match_example(name, basis, need, passage)
+            if not match:
                 continue
-            direct = any(has_term(t, text) for t in (name, *EQUIVALENTS.get(name, ())))
-            if not direct:
-                degree = name.split(" ", 1)[0]
-                if (basis == "credential" and degree in {"bachelor", "master"} and row["section"] == "education"
-                        and has_term(degree, text)):
-                    best = (1, row, "The degree level appears, but the exact qualification or field is not confirmed.")
-                if not best and basis not in {"credential", "duration"}:
-                    if base != name and has_term(base, text):
-                        best = (0, row, "The tool appears, but the requested version is not confirmed.")
-                    elif any(has_term(t, text) for t in RELATED.get(name, ())):
-                        best = (0, row, "Related technology found. This does not establish direct experience with the requested tool.")
-                continue
-            credential = row["section"] in {"certifications", "education"}
-            work = (row["kind"] == "bullet" and row["section"] in {"projects", "experience", "custom", "achievements"}
-                    and len(text.split()) >= 3 and not LIST_ONLY.match(text)
-                    and not re.fullmatch(r"[\w.+#/-]+(?:\s*[,|]\s*[\w.+#/-]+)+[.]?", text))
-            if basis == "credential" and not credential:
-                continue
-            if basis == "duration":
-                reason = "The skill appears, but its duration cannot be established from total employment."
-            elif production and (not work or not supported_skill("production", text)
-                                 or re.search(r"\b(?:non[- ]production|production[- ]like|simulated production)\b", text)):
-                reason = "This entry does not establish production use."
-            elif basis == "work" and not work:
-                reason = "The term appears, but no work or project bullet shows how you used it."
-            else:
-                detail = ("Listed in education or certifications." if basis == "credential" else
-                          "Shown in a work or project example." if work else
-                          "Listed in the resume. The posting asks for knowledge.")
-                return "matched", row, (f"{term} · " if len(item["terms"]) > 1 else "") + detail
-            rank = 2 if work else 1
+            rank, reason, text = match
+            if rank == 2 and basis == "knowledge" and name == "spring framework" and re.search(
+                    r"\bor (?:other|related|similar) (?:java )?frameworks?\b", quote, re.I):
+                rank, reason = 4, "The posting accepts related frameworks. A Spring framework is listed here."
+            if rank == 4 and production and (not passage.work or not supported_skill("production", text)
+                                             or NON_LIVE.search(text)):
+                rank, reason = 3, "This entry does not establish production use."
+            if rank == 4:
+                return "matched", passage.row, (f"{term} · " if len(item["terms"]) > 1 else "") + reason
             if not best or rank > best[0]:
-                best = rank, row, reason
+                best = rank, passage.row, reason
     if best:
         return "partial", best[1], best[2]
+    if re.search(r"\b(?:collaborative environment|communicate clearly|work effectively)\b", quote, re.I):
+        return "unclear", None, "A resume alone cannot establish working style. Consider a specific team example."
+    prefix = quote.casefold().partition(item["terms"][0].casefold())[0]
+    if re.search(r"\bor interest in\b|\bwillingness to\b", prefix, re.I):
+        return "unclear", None, "The posting accepts interest in this area. A resume cannot reliably establish that."
     return "missing", None, "No supporting entry found in the extracted resume."
 
 
@@ -295,24 +379,34 @@ def next_step(item):
     if item["basis"] == "duration":
         return "Show the dates of relevant roles using month and year. Count overlapping periods once."
     if item["basis"] == "credential":
-        return f"If you hold {label}, include its full title and issuer under Education or Certifications."
+        return "List the exact qualification, field of study and institution if applicable. Keep coursework separate from a completed degree."
+    if canonical(label) == "version control":
+        return "If relevant, name the tool you used and describe a branch, merge or code review you contributed to."
+    if canonical(label) == "testing":
+        return "If you wrote or ran tests, specify what you checked, the test type and any issue you caught."
+    if canonical(label) == "cross-functional teams":
+        return "Name the groups you worked with, your part in a shared decision and what the team delivered."
     if item["status"] == "partial":
         if "version" in item["reason"]:
             return f"Check the version you used. Include {label} beside the project only if that version is accurate."
         if "production" in item["reason"]:
             return "Specify the environment where you used this. Keep benchmarks and coursework distinct from live deployments."
-        return f"If you used {label}, describe the task, your contribution and the outcome in a work or project bullet."
+        if "Related evidence" in item["reason"] or "subject appears" in item["reason"]:
+            return "Clarify the specific technique or responsibility in the cited example. Keep related experience distinct from direct experience."
+        return "Add the task you performed and what changed to the relevant project or work entry. Keep only details you can confirm."
     if item["basis"] == "work":
-        return f"Look for a real example of {label} in your work or projects. Explain what you did and who benefited."
-    return f"Include {label} only if you can demonstrate it. Otherwise treat this as a learning gap."
+        return "If you have done this work, name the task, your contribution and the result in the most relevant role."
+    if item["priority"] == "preferred":
+        return "This is a preference. Prioritize required qualifications and include this only if you have relevant experience."
+    return f"If you have used {label}, include a specific example in a project, course or job. Otherwise leave it out."
 
 
 def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, preview=False):
     health = quality(evidence)
-    normalized = [(r, canonical(r["text"])) for r in evidence.rows]
-    normalized.sort(key=lambda pair: pair[0]["kind"] != "bullet")
+    normalized = passages(evidence.rows)
     sections = sections or ["context"] * len(lines)
-    items, invalid, covered = verified_candidates(lines, candidates, sections)
+    items, invalid, covered, recovered = verified_candidates(lines, candidates, sections, partial=preview)
+    preview = preview or bool(recovered)
     earned = possible = 0
     for item in items:
         status, row, reason = assess(item, evidence, normalized)
@@ -327,7 +421,7 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
         telemetry.count("requirement_" + status)
     # Do not charge for an incomplete extraction or an offline preview.
     unreviewed = [line for i, line in enumerate(lines) if i not in covered
-                  and sections[i] in {"required", "preferred", "duties"} and not EXEMPT.search(line)]
+                  and priority_for(sections[i], line, "unclear") != "unclear"]
     score = round(100 * earned / possible) if possible and not (invalid or preview or unreviewed) else None
     note = ""
     if unreviewed or invalid:
@@ -344,6 +438,10 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
                                    matched=sum(r["status"] == "matched" for r in group),
                                    partial=sum(r["status"] == "partial" for r in group),
                                    missing=sum(r["status"] == "missing" for r in group))
+    # An estimate is distinct from a verified score. Only the latter can trigger a debit.
+    scorable = sum(bool(item["weight"]) for item in items)
+    estimate = (round(100 * earned / possible) if score is None and possible and scorable >= 3
+                and len({r["jd_quote"] for r in items if r["weight"]}) >= 2 and not unreviewed else None)
     if score is None:
         telemetry.count("unscored")
     gaps = sorted((r for r in items if r["status"] in {"missing", "partial"}), key=lambda r: (r["points"] - r["weight"], r["label"].casefold()))
@@ -353,10 +451,20 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
     if partial:
         gaps.remove(partial)
         gaps.insert(0, partial)
-    questions = [dict(question=f"What is a specific example of your work with {r['label']}?",
-                      reasoning=r["reason"]) for r in gaps[:3]]
-    actions = [dict(title=r["label"], jd=r["jd_quote"], source=r["evidence"], priority=r["priority"],
-                    advice=r["advice"]) for r in gaps]
+    questions = []
+    actions = []
+    seen_lines = set()
+    for gap in gaps:
+        if gap["jd_quote"] not in seen_lines:
+            seen_lines.add(gap["jd_quote"])
+            if len(questions) < 3 and gap["basis"] in {"knowledge", "work"}:
+                topic = gap["label"]
+                question = (f"What was your contribution to a task involving {topic}?"
+                            if gap["basis"] == "work" else
+                            f"How would you apply {topic} in this role?")
+                questions.append(dict(question=question, reasoning=gap["reason"]))
+            actions.append(dict(title=gap["label"], jd=gap["jd_quote"], source=gap["evidence"],
+                                priority=gap["priority"], advice=gap["advice"], reason=gap["reason"]))
     for fix in health["suggestions"]:
         match = next((r for r in items if r["evidence"] and
                       r["evidence"]["id"] == fix["source_id"]), None)
@@ -377,7 +485,7 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
         dict(label="Education", found="education" in evidence.sections,
              detail="Education heading recognized." if "education" in evidence.sections else "Check the Education heading if a degree is requested."),
     ]
-    return dict(score=score, rubric="Job match v2", earned=earned, possible=possible, requirements=items,
+    return dict(score=score, estimate=estimate, rubric="Job match v3", earned=earned, possible=possible, requirements=items,
                 vacancy=vacancy or {}, parsing_checks=checks, breakdown=breakdown, unreviewed=unreviewed, note=note,
                 quality=health, actions=actions[:3], missing_keywords=missing,
                 dimension_scores=dict(keyword_match=score, **health["dimensions"]),
@@ -398,7 +506,7 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
 
 
 def execute_evaluate_chain(resume_text: str, job_description: str, *, owner: str):
-    evidence = telemetry.timed("evidence", read_resume, resume_text)
+    evidence = telemetry.timed("evidence", read_resume, resume_text, project_context=True)
     vacancy, lines, sections = telemetry.timed("job_extraction", posting, job_description, evidence)
     if not lines:
         return dict(build_report(evidence, lines, [], sections, vacancy), status="unscored")
@@ -407,16 +515,17 @@ def execute_evaluate_chain(resume_text: str, job_description: str, *, owner: str
     try:
         extracted = ai_gateway.generate(service="ats_scanner", payload={"job_lines": numbered}, owner_id=owner,
                                         instructions=load_prompt("evaluate", "prompt_evaluate.txt"),
-                                        response_schema=Requirements).data
+                                        response_schema=Requirements, parser=parse_requirements).data
     except HTTPException as error:
         if error.status_code not in {429, 502, 503, 504}:
             raise
         delay = (error.headers or {}).get("Retry-After")
         report = build_report(evidence, lines, [], sections, vacancy, preview=True)
         telemetry.count("local_review")
-        return dict(report, status="local", note=error.detail if isinstance(error, ai_gateway.GatewayError)
-                    else "Job requirements could not be verified.", retry_at=int(time.time()) + int(delay)
+        message = ("Gemini could not complete the extraction. We checked the posting locally."
+                   if report["requirements"] else "We could not extract enough requirements. Try again later.")
+        return dict(report, status="local", note=message, retry_at=int(time.time()) + int(delay)
                     if delay and str(delay).isdigit() else None)
     report = telemetry.timed("scoring", build_report, evidence, lines, extracted.requirements,
-                             sections, vacancy, preview=not extracted.requirements)
+                             sections, vacancy, preview=extracted._incomplete or not extracted.requirements)
     return dict(report, status="verified" if report["score"] is not None else "unscored")

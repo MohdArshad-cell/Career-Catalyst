@@ -17,8 +17,8 @@ interface SavedResume {
     resume_text: string;
     tailor_source_version?: number;
 }
-interface Source { id?: string; text: string; context?: string }
-interface Action { priority?: string; title: string; advice: string; source?: Source; jd?: string; rewrite?: string }
+interface Source { id?: string; text: string; context?: string; technologies?: string }
+interface Action { priority?: string; reason?: string; title: string; advice: string; source?: Source; jd?: string; rewrite?: string }
 interface Requirement {
     label: string;
     priority: string;
@@ -53,6 +53,7 @@ interface Scan {
     note?: string;
     quality: Health;
     score: number | null;
+    estimate?: number | null;
     earned: number;
     possible: number;
     rubric: string;
@@ -67,6 +68,16 @@ interface Report { health: Health; scan?: Scan; cached: boolean; charged: number
 
 function Notes({items}: {items: string[]}) {
     return <ul>{Array.from(new Set(items)).map(item => <li key={item}>{item}</li>)}</ul>;
+}
+
+function sourceLabel(row: Source) {
+    return [row.context, row.technologies].filter(Boolean).join(' · ');
+}
+
+function writingSummary({counts}: Health) {
+    if (!counts.bullets) return 'No work or project bullets were recognized.';
+    return counts.impact + ' of ' + counts.bullets + ' bullets describe a possible outcome. ' +
+        counts.quantified + ' include possible measurements.';
 }
 
 function ActionCard({action, index}: {action: Action; index: number}) {
@@ -84,8 +95,9 @@ function ActionCard({action, index}: {action: Action; index: number}) {
         <div className="review-label">{action.priority || 'Suggestion'} · {index + 1}</div>
         <h4>{action.title}</h4>
         {action.jd && <p><strong>Job posting</strong> · {action.jd}</p>}
-        {action.source?.context && <small>{action.source.context}</small>}
+        {action.source?.context && <small>{sourceLabel(action.source)}</small>}
         {action.source && <blockquote>{action.source.text}</blockquote>}
+        {action.reason && <p><strong>{action.reason}</strong></p>}
         <p>{action.advice}</p>
         {action.rewrite && <div className="review-rewrite">
             <p>{action.rewrite}</p>
@@ -100,17 +112,18 @@ const states = {matched: 'Supported', partial: 'Partial evidence', missing: 'No 
 function downloadReport(scan: Scan) {
     const lines = [
         [scan.vacancy?.role, scan.vacancy?.company].filter(Boolean).join(' · ') || 'ATS Scanner',
-        scan.score === null ? 'Partial review' : 'Job match ' + scan.score + '% · ' + scan.rubric,
+        scan.score !== null ? 'Job match ' + scan.score + '% · ' + scan.rubric
+            : scan.estimate != null ? 'Evidence estimate ' + scan.estimate + '% · Incomplete scan' : 'Partial review',
         scan.note || '', 'Required criteria carry 3 points and preferences 1. Partial evidence earns half.',
         'This is an estimate of documented evidence only.', '',
         ...scan.requirements.flatMap(row => [
             row.label + ' · ' + row.priority + ' · ' + states[row.status],
             'Posting — ' + row.jd_quote,
-            row.evidence ? (row.evidence.context || 'Resume') + ' — ' + row.evidence.text : '',
+            row.evidence ? (sourceLabel(row.evidence) || 'Resume') + ' — ' + row.evidence.text : '',
             row.reason, row.advice || '', '',
         ]),
         ...(scan.unreviewed || []).map(line => 'Check manually — ' + line), '',
-        'Writing and structure', scan.quality.executive_summary, ...scan.quality.red_flags,
+        'Writing and structure', writingSummary(scan.quality), ...scan.quality.red_flags,
         ...scan.quality.missing_critical_sections,
         ...(scan.parsing_checks || []).map(check => check.label + ' — ' + check.detail),
         ...scan.quality.suggestions.map(s => s.weak_point + '\n' + s.critique),
@@ -124,18 +137,21 @@ function downloadReport(scan: Scan) {
 
 function MatchOverview({scan}: {scan: Scan}) {
     const {vacancy, breakdown, score} = scan;
+    const value = score ?? scan.estimate ?? null;
+    const estimated = score === null && value !== null;
+    const color = estimated ? '#fbbf24' : '#5eead4';
     const details = [vacancy?.location, vacancy?.workplace_type, vacancy?.experience].filter(Boolean);
     return <section className="panel glass-panel scan-overview">
         <div className="scan-score">
-            {score !== null && <div className="scan-dial" style={{background: 'conic-gradient(#5eead4 ' + score + '%, #24354b 0)'}}>
-                <strong>{score}%</strong>
+            {value !== null && <div className="scan-dial" style={{background: 'conic-gradient(' + color + ' ' + value + '%, #24354b 0)'}}>
+                <strong>{value}%</strong>
             </div>}
             <div>
-                <div className="review-label">{score === null ? 'Partial review' : 'Job match'}</div>
-                <h3>{[vacancy?.role, vacancy?.company].filter(Boolean).join(' · ') || 'Target position'}</h3>
+                <div className="review-label">{estimated ? 'Evidence estimate' : score === null ? 'Partial review' : 'Job match'}</div>
+                <h3>{[vacancy?.role, vacancy?.company].filter(Boolean).join(' · ') || 'Job requirements'}</h3>
                 {details.length > 0 && <small>{details.join(' · ')}</small>}
-                {score === null ? <p>{scan.note || 'A complete score is unavailable.'}{retryWhen(scan.retry_at)}</p>
-                    : <p>{scan.earned} of {scan.possible} weighted points</p>}
+                {value !== null && <p>{scan.earned} of {scan.possible} weighted points</p>}
+                {score === null && <p>{scan.note || 'A complete score is unavailable.'}{retryWhen(scan.retry_at)}</p>}
             </div>
         </div>
         {breakdown && <div className="scan-breakdown">
@@ -159,9 +175,10 @@ function MatchOverview({scan}: {scan: Scan}) {
                 </div>;
             })}
         </div>}
-        <p className="review-note scan-explain">{score === null
-            ? 'Only the evidence we could check is shown. This review has no overall score.'
-            : 'This estimates evidence in your resume. Each employer uses different screening criteria. Writing quality is scored separately.'}</p>
+        <p className="review-note scan-explain">{estimated
+            ? 'Incomplete scan. This estimate covers only the criteria identified below. Check the posting for anything missing.'
+            : score === null ? 'There is too little verified evidence for an overall estimate.'
+            : 'This measures the evidence found in your resume. Each employer uses different screening criteria.'}</p>
     </section>;
 }
 
@@ -174,7 +191,7 @@ function EvidenceTable({scan}: {scan: Scan}) {
         matched: r => r.status === 'matched', unclear: r => r.status === 'unclear',
     };
     const visible = scan.requirements.filter(row => checks[filter](row) &&
-        [row.label, row.jd_quote, row.evidence?.text].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+        [row.label, row.jd_quote, row.evidence?.text, row.evidence?.technologies].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
         .sort((a, b) => (b.weight - b.points) - (a.weight - a.points) || b.weight - a.weight);
     const labels = {all: 'All', required: 'Required gaps', missing: 'Missing', partial: 'Partial', matched: 'Supported', unclear: 'Review'};
     const basis = {knowledge: 'Knowledge', work: 'Applied experience', credential: 'Credential', duration: 'Duration'};
@@ -199,7 +216,7 @@ function EvidenceTable({scan}: {scan: Scan}) {
                 <div className="scan-proof">
                     <div><div className="review-label">Job posting</div><p>{row.jd_quote}</p></div>
                     <div><div className="review-label">Your resume</div>
-                        {row.evidence ? <><small>{row.evidence.context}</small><p>{row.evidence.text}</p></>
+                        {row.evidence ? <><small>{sourceLabel(row.evidence)}</small><p>{row.evidence.text}</p></>
                             : <p>{row.basis === 'duration' ? scan.seniority_alignment.resume_yoe : 'No supporting quote available.'}</p>}
                     </div>
                 </div>
@@ -246,9 +263,9 @@ function ReportView({report, open}: {report: Report; open: (path: string) => voi
         {scan && <EvidenceTable scan={scan}/>}
         <section className="panel glass-panel review-section">
             <div className="review-head"><h3>Writing and structure</h3>
-                {scan && <span>{health.overall_score === null ? 'Unscored' : 'Writing · ' + health.overall_score + ' / 100'}</span>}
+                {scan && <span>{c.bullets} bullets reviewed</span>}
             </div>
-            {scan && <p>{health.executive_summary}</p>}
+            {scan && <p>{writingSummary(health)}</p>}
             {scan?.parsing_checks?.length ? <div className="scan-readability">
                 {scan.parsing_checks.map(check => <div key={check.label}>
                     <strong>{check.label}</strong>
