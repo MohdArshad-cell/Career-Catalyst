@@ -16,7 +16,7 @@ from .tailor import telemetry
 from .tailor.ingest import PARSER_VERSION
 from .tailor.jobs import digest
 
-VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v5"}
+VERSIONS = {"ai_evaluate": "match-v2", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v5"}
 
 
 def normalized(text):

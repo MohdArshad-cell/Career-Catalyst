@@ -70,3 +70,78 @@
     .review-bar progress { grid-row: 2; grid-column: 1 / -1; }
     .review-submit .massive-btn { width: 100%; }
 }
+
+/* Job evidence and score summary. Keep the resume-only review independent. */
+.scan-overview {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 1.4rem 2rem; align-items: center;
+    background: radial-gradient(ellipse at left top, #113044 0%, transparent 64%), #0d1829 !important;
+}
+.scan-score, .scan-split, .scan-filters, .scan-counts { display: flex; align-items: center; gap: 1rem; }
+.scan-score h3 { font-size: 1.35rem; line-height: 1.35; margin: .4rem 0; }
+.scan-score p { margin-top: .45rem; }
+.scan-dial {
+    display: grid; place-items: center; width: 7.75rem; aspect-ratio: 1;
+    border-radius: 50%; flex: none; box-shadow: 0 0 25px #22d3ee10;
+}
+.scan-dial strong {
+    width: calc(100% - 16px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
+    background: #0b1c2d; font-size: 1.95rem; color: #f0fdff; font-variant-numeric: tabular-nums;
+}
+.scan-breakdown { display: grid; gap: 1.1rem; min-width: 0; }
+.scan-split { justify-content: space-between; flex-wrap: wrap; gap: .25rem; }
+.scan-segments { display: flex; margin: .45rem 0; border-radius: 5px; height: .55rem; overflow: hidden; }
+.scan-segments .matched { background: #5eead4; }
+.scan-segments .partial { background: #fcd34d; }
+.scan-segments .missing { background: #fda4af; }
+.scan-counts { font-size: .83rem; flex-wrap: wrap; gap: .25rem 1rem; }
+.scan-counts .matched, .scan-advice { color: #99f6e4; }
+.scan-counts .partial { color: #fde68a; }
+.scan-counts .missing { color: #fda4af; }
+.review-output .scan-explain {
+    grid-column: 1 / -1; border-top: 1px solid #283e56; padding-top: .9rem; font-size: .88rem; color: #a8bdd4;
+}
+.scan-filters { flex-wrap: wrap; gap: .5rem; margin: .35rem 0; }
+.scan-filters button, .scan-search {
+    background: #0b1423; border: 1px solid #30445d; color: #d4e4f6;
+    font: inherit; font-size: .88rem; line-height: 1.35; padding: .6rem .85rem;
+}
+.scan-filters button { border-radius: 30px; cursor: pointer; }
+.scan-filters button span { margin-left: .2rem; font-variant-numeric: tabular-nums; }
+.scan-filters button[aria-pressed="true"], .scan-filters button:hover {
+    background: #103345; color: #a5f3fc; border-color: #22d3ee;
+}
+.scan-search { width: min(100%, 17rem); border-radius: 10px; }
+.scan-search::placeholder { color: #91a6c2; }
+.scan-search:focus-visible, .scan-filters button:focus-visible, .scan-row summary:focus-visible {
+    outline: 2px solid #67e8f9; outline-offset: 3px;
+}
+.scan-row summary > strong { min-width: 4.2rem; text-align: right; font-variant-numeric: tabular-nums; }
+.scan-proof { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.scan-proof > div { background: #091422; padding: 1rem; border: 1px solid #283e56; border-radius: 10px; }
+.scan-proof .review-label { margin-bottom: .45rem; }
+.scan-proof small { margin-bottom: .3rem; }
+.scan-row .scan-advice { color: #99f6e4; }
+.resume-review .scan-actions { justify-content: flex-start; gap: .75rem; }
+.scan-actions button, .scan-links button {
+    width: auto; min-height: 44px; padding: .7rem 1rem; border-radius: 10px; display: inline-flex;
+    gap: .6rem; justify-content: center; align-items: center; font-size: .92rem;
+}
+.scan-actions .btn-premium { margin-left: auto; }
+#scan-evidence { scroll-margin-top: 96px; }
+.scan-readability { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.scan-readability > div { border: 1px solid #2b405b; border-radius: 12px; padding: .9rem; background: #0a1525; }
+.scan-readability span { display: block; margin: .25rem 0; }
+@media (max-width: 850px) {
+    .scan-overview, .scan-proof { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+    .scan-score { gap: .8rem; }
+    .scan-score h3 { font-size: 1.05rem; }
+    .scan-dial { width: 5rem; }
+    .scan-dial strong { font-size: 1.25rem; width: calc(100% - 11px); }
+    .scan-actions button, .scan-links button, .scan-search { width: 100%; }
+    .scan-filters button { padding: .5rem .7rem; }
+    .scan-row summary > strong { margin-left: auto; }
+    .review-output, .review-row, .review-section { min-width: 0; }
+}

@@ -45,7 +45,7 @@ const testimonials = [
 
 const features = [
     { icon: "🎯", title: "AI Resume Tailor", desc: "Micro-tailor your resume for any specific Job Description in under 12 seconds. Outputs a pixel-perfect ATS-friendly LaTeX PDF.", tag: "3 Tokens" },
-    { icon: "🔥", title: "Brutal ATS Scanner", desc: "Find out exactly why you're getting rejected. Zero sugarcoating. Get a harsh score and fix weak bullets instantly.", tag: "2 Tokens" },
+    { icon: "🔥", title: "ATS Scanner", desc: "Compare your resume with a job posting, inspect each match and prioritize the gaps.", tag: "2 Tokens" },
     { icon: "✉️", title: "Cover Letter Generator", desc: "Hook recruiters instantly with a hyper-personalized cover letter mapped perfectly to the job description.", tag: "1 Token" },
     { icon: "🎤", title: "Mock Interview AI", desc: "Practice with AI-generated questions tailored to your target role. Get feedback on your answers in real time.", tag: "3 Tokens" },
     { icon: "💼", title: "LinkedIn Optimizer", desc: "Re-write your headline, About section, and experience to rank higher in LinkedIn Recruiter search algorithms.", tag: "2 Tokens" },

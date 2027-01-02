@@ -18,11 +18,13 @@ interface SavedResume {
     tailor_source_version?: number;
 }
 interface Source { id?: string; text: string; context?: string }
-interface Action { title: string; advice: string; source?: Source; jd?: string; rewrite?: string }
+interface Action { priority?: string; title: string; advice: string; source?: Source; jd?: string; rewrite?: string }
 interface Requirement {
     label: string;
     priority: string;
     status: 'matched' | 'partial' | 'missing' | 'unclear';
+    basis?: 'work' | 'knowledge' | 'credential' | 'duration';
+    advice?: string;
     weight: number;
     points: number;
     jd_quote: string;
@@ -40,7 +42,12 @@ interface Health {
     sections: string[];
     suggestions: {weak_point: string; context: string; critique: string; rewrite_suggestion: string}[];
 }
+interface Coverage { total: number; matched: number; partial: number; missing: number; earned: number; possible: number }
 interface Scan {
+    breakdown?: {required: Coverage; preferred: Coverage};
+    vacancy?: {role?: string; company?: string; workplace_type?: string; location?: string; experience?: string};
+    unreviewed?: string[];
+    parsing_checks?: {label: string; found: boolean; detail: string}[];
     status?: string;
     retry_at?: number;
     note?: string;
@@ -74,7 +81,7 @@ function ActionCard({action, index}: {action: Action; index: number}) {
         }
     }
     return <article className="review-action">
-        <div className="review-label">Suggestion {index + 1}</div>
+        <div className="review-label">{action.priority || 'Suggestion'} · {index + 1}</div>
         <h4>{action.title}</h4>
         {action.jd && <p><strong>Job posting</strong> · {action.jd}</p>}
         {action.source?.context && <small>{action.source.context}</small>}
@@ -90,25 +97,120 @@ function ActionCard({action, index}: {action: Action; index: number}) {
 
 const states = {matched: 'Supported', partial: 'Partial evidence', missing: 'No evidence found', unclear: 'Needs review'};
 
-function EvidenceTable({scan}: {scan: Scan}) {
-    const [gaps, setGaps] = useState(false);
-    const visible = scan.requirements.filter(row => !gaps || row.status !== 'matched');
-    return <section className="panel glass-panel review-section">
-        <div className="review-head"><h3>Job requirements</h3>
-            <label><input type="checkbox" checked={gaps} onChange={e => setGaps(e.target.checked)}/> Show gaps only</label>
+function downloadReport(scan: Scan) {
+    const lines = [
+        [scan.vacancy?.role, scan.vacancy?.company].filter(Boolean).join(' · ') || 'ATS Scanner',
+        scan.score === null ? 'Partial review' : 'Job match ' + scan.score + '% · ' + scan.rubric,
+        scan.note || '', 'Required criteria carry 3 points and preferences 1. Partial evidence earns half.',
+        'This is an estimate of documented evidence only.', '',
+        ...scan.requirements.flatMap(row => [
+            row.label + ' · ' + row.priority + ' · ' + states[row.status],
+            'Posting — ' + row.jd_quote,
+            row.evidence ? (row.evidence.context || 'Resume') + ' — ' + row.evidence.text : '',
+            row.reason, row.advice || '', '',
+        ]),
+        ...(scan.unreviewed || []).map(line => 'Check manually — ' + line), '',
+        'Writing and structure', scan.quality.executive_summary, ...scan.quality.red_flags,
+        ...scan.quality.missing_critical_sections,
+        ...(scan.parsing_checks || []).map(check => check.label + ' — ' + check.detail),
+        ...scan.quality.suggestions.map(s => s.weak_point + '\n' + s.critique),
+    ];
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([lines.join('\n')], {type: 'text/plain;charset=utf-8'}));
+    link.download = 'ATS-review.txt';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function MatchOverview({scan}: {scan: Scan}) {
+    const {vacancy, breakdown, score} = scan;
+    const details = [vacancy?.location, vacancy?.workplace_type, vacancy?.experience].filter(Boolean);
+    return <section className="panel glass-panel scan-overview">
+        <div className="scan-score">
+            {score !== null && <div className="scan-dial" style={{background: 'conic-gradient(#5eead4 ' + score + '%, #24354b 0)'}}>
+                <strong>{score}%</strong>
+            </div>}
+            <div>
+                <div className="review-label">{score === null ? 'Partial review' : 'Job match'}</div>
+                <h3>{[vacancy?.role, vacancy?.company].filter(Boolean).join(' · ') || 'Target position'}</h3>
+                {details.length > 0 && <small>{details.join(' · ')}</small>}
+                {score === null ? <p>{scan.note || 'A complete score is unavailable.'}{retryWhen(scan.retry_at)}</p>
+                    : <p>{scan.earned} of {scan.possible} weighted points</p>}
+            </div>
         </div>
-        <p>Required items carry 3 points, preferences 1. Partial evidence earns half. Alternatives count once. Unclear items are excluded.</p>
-        {!visible.length && <p>{gaps ? 'No gaps identified.' : 'Add specific responsibilities or qualifications to the job description.'}</p>}
-        {visible.map((row, i) => <details className="review-row" key={row.jd_quote + row.label + i}>
-            <summary><ChevronDown size={17}/><span><strong>{row.label}</strong><small>{row.priority}</small></span>
+        {breakdown && <div className="scan-breakdown">
+            {(['required', 'preferred'] as const).map(key => {
+                const group = breakdown[key];
+                return <div key={key}>
+                    <div className="scan-split"><strong>{key === 'required' ? 'Required' : 'Preferred'}</strong>
+                        <small>{group.total ? group.matched + ' of ' + group.total + ' supported' : 'No scored criteria'}</small>
+                    </div>
+                    {group.total > 0 && <>
+                        <div className="scan-segments" aria-hidden="true">
+                            {(['matched', 'partial', 'missing'] as const).map(status =>
+                                <i className={status} key={status} style={{flexGrow: group[status]}}/>)}
+                        </div>
+                        <div className="scan-counts">
+                            <span className="matched">{group.matched} supported</span>
+                            <span className="partial">{group.partial} partial</span>
+                            <span className="missing">{group.missing} missing</span>
+                        </div>
+                    </>}
+                </div>;
+            })}
+        </div>}
+        <p className="review-note scan-explain">{score === null
+            ? 'Only the evidence we could check is shown. This review has no overall score.'
+            : 'This estimates evidence in your resume. Each employer uses different screening criteria. Writing quality is scored separately.'}</p>
+    </section>;
+}
+
+function EvidenceTable({scan}: {scan: Scan}) {
+    const [filter, setFilter] = useState('all');
+    const [query, setQuery] = useState('');
+    const checks: Record<string, (row: Requirement) => boolean> = {
+        all: () => true, required: r => r.priority === 'required' && ['partial', 'missing'].includes(r.status),
+        missing: r => r.status === 'missing', partial: r => r.status === 'partial',
+        matched: r => r.status === 'matched', unclear: r => r.status === 'unclear',
+    };
+    const visible = scan.requirements.filter(row => checks[filter](row) &&
+        [row.label, row.jd_quote, row.evidence?.text].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+        .sort((a, b) => (b.weight - b.points) - (a.weight - a.points) || b.weight - a.weight);
+    const labels = {all: 'All', required: 'Required gaps', missing: 'Missing', partial: 'Partial', matched: 'Supported', unclear: 'Review'};
+    const basis = {knowledge: 'Knowledge', work: 'Applied experience', credential: 'Credential', duration: 'Duration'};
+    return <section className="panel glass-panel review-section" id="scan-evidence">
+        <div className="review-head"><h3>Requirement evidence</h3>
+            {!!scan.requirements.length && <input className="scan-search" type="search" aria-label="Search requirements and evidence"
+                placeholder="Search skills or evidence" value={query} onChange={e => setQuery(e.target.value)}/>}
+        </div>
+        <p>Required criteria carry 3 points and preferences carry 1. Partial evidence earns half. Alternatives count once. Unclear criteria are excluded.</p>
+        {scan.requirements.length > 0 && <div className="scan-filters" role="group" aria-label="Filter requirements">
+            {Object.entries(labels).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key}
+                onClick={() => setFilter(key)}>{label} <span>{scan.requirements.filter(checks[key]).length}</span></button>)}
+        </div>}
+        {!visible.length && <p>{scan.requirements.length ? 'No requirements match these filters.' : 'No specific criteria could be checked.'}</p>}
+        {visible.map(row => <details className="review-row scan-row" key={row.jd_quote + row.label}>
+            <summary><ChevronDown size={17}/><span><strong>{row.label}</strong>
+                <small>{row.priority}{row.basis && ' · ' + basis[row.basis]}</small></span>
                 <span className={'review-status ' + row.status}>{states[row.status]}</span>
                 <strong>{row.weight ? row.points + ' / ' + row.weight : '—'}</strong>
             </summary>
-            <div><p><strong>Job posting</strong> · {row.jd_quote}</p>
-                {row.evidence && <><p><strong>{row.evidence.context}</strong></p>
-                    <blockquote>{row.evidence.text}</blockquote></>}
-                <p>{row.reason}</p></div>
+            <div>
+                <div className="scan-proof">
+                    <div><div className="review-label">Job posting</div><p>{row.jd_quote}</p></div>
+                    <div><div className="review-label">Your resume</div>
+                        {row.evidence ? <><small>{row.evidence.context}</small><p>{row.evidence.text}</p></>
+                            : <p>{row.basis === 'duration' ? scan.seniority_alignment.resume_yoe : 'No supporting quote available.'}</p>}
+                    </div>
+                </div>
+                <p>{row.reason}</p>
+                {row.advice && <p className="scan-advice">{row.advice}</p>}
+            </div>
         </details>)}
+        {!!scan.unreviewed?.length && <details className="review-row">
+            <summary><ChevronDown size={17}/>Check manually ({scan.unreviewed.length})</summary>
+            <Notes items={scan.unreviewed}/>
+        </details>}
     </section>;
 }
 
@@ -118,34 +220,44 @@ function ReportView({report, open}: {report: Report; open: (path: string) => voi
     const steps = scan ? scan.actions : health.suggestions.map(s => ({
         title: s.context, source: {text: s.weak_point}, advice: s.critique, rewrite: s.rewrite_suggestion
     }));
-    const alerts = [...(scan?.red_flags || health.red_flags), ...health.missing_critical_sections];
+    const alerts = [...health.red_flags, ...health.missing_critical_sections];
     return <div className="review-output">
         <div className="review-head">
             <h2>{scan ? 'Your job match' : 'Your resume review'}</h2>
             <span>{cached ? 'Saved result · ' : ''}{charged ? charged + ' credits used' : 'No credits charged'}</span>
         </div>
-        <section className="review-metrics">
-            {scan && <div className="panel glass-panel">
-                <div className="review-label">{scan.rubric}</div>
-                <strong>{scan.status === 'local' ? 'Local review' : scan.score === null ? 'Insufficient evidence' : scan.score + '%'}</strong>
-                <p>{scan.status === 'local' ? (scan.note || 'Gemini could not extract the job requirements.') + ' Only resume quality is available.' + retryWhen(scan.retry_at) :
-                    scan.score === null ? 'Include clearer job requirements to get a score.' :
-                    scan.earned + ' of ' + scan.possible + ' weighted points. This measures documented evidence only.'}</p>
-            </div>}
+        {scan ? <MatchOverview scan={scan}/> : <section className="review-metrics">
             <div className="panel glass-panel">
                 <div className="review-label">{health.rubric}</div>
                 <strong>{health.overall_score === null ? 'Unscored' : health.overall_score + ' / 100'}</strong>
                 <p>{health.executive_summary}</p>
             </div>
-        </section>
-        {scan && <p className="review-note">This estimate cannot predict hiring decisions. Compare scores only within the same rubric version.</p>}
+        </section>}
+        {scan && <div className="review-head scan-actions">
+            <button className="btn-outline" onClick={() => downloadReport(scan)}>Save report (.txt)</button>
+            <button className="btn-outline" onClick={() => document.getElementById('scan-evidence')?.scrollIntoView({block: 'start'})}>
+                View evidence <ChevronDown size={16}/>
+            </button>
+            <button className="btn-premium" onClick={() => open('/ai-tailor')}>Tailor this resume <ArrowRight size={16}/></button>
+        </div>}
         {steps.length > 0 && <section><h3>Where to start</h3>
             <div className="review-actions">{steps.map((a, i) => <ActionCard action={a} key={i} index={i}/>)}</div></section>}
         {alerts.length > 0 && <div className="review-alert"><strong>Check before applying</strong><Notes items={alerts}/></div>}
-        {scan && scan.status !== 'local' && <EvidenceTable scan={scan}/>}
+        {scan && <EvidenceTable scan={scan}/>}
         <section className="panel glass-panel review-section">
-            <h3>Writing and structure</h3>
-            <p>Detected sections · {health.sections.join(', ') || 'Unclear'}</p>
+            <div className="review-head"><h3>Writing and structure</h3>
+                {scan && <span>{health.overall_score === null ? 'Unscored' : 'Writing · ' + health.overall_score + ' / 100'}</span>}
+            </div>
+            {scan && <p>{health.executive_summary}</p>}
+            {scan?.parsing_checks?.length ? <div className="scan-readability">
+                {scan.parsing_checks.map(check => <div key={check.label}>
+                    <strong>{check.label}</strong>
+                    <span className={'review-status ' + (check.found ? 'matched' : 'partial')}>
+                        {check.found ? 'Detected' : 'Check text'}
+                    </span>
+                    <small>{check.detail}</small>
+                </div>)}
+            </div> : <p>Detected sections · {health.sections.join(', ') || 'Unclear'}</p>}
             {c.bullets > 0 && <>
                 {([['Under 39 words', c.concise], ['Direct openings', c.direct], ['Distinct wording', c.distinct]] as const)
                     .map(([label, n]) => <div className="review-bar" key={label}>
@@ -177,10 +289,10 @@ function ReportView({report, open}: {report: Report; open: (path: string) => voi
             </>}
             <p className="review-note">Checks use extracted text. Font, margins and page geometry are outside this report.</p>
         </section>
-        <div className="review-head">
+        <div className={scan ? "review-head scan-links" : "review-head"}>
             <button className="btn-outline" onClick={() => open(scan ? '/ats-xray' : '/ats-evaluator')}>{scan ? 'Free X-Ray' : 'Compare a job'} <ArrowRight size={16}/></button>
             <button className="btn-outline" onClick={() => open('/cover-letter')}>Open Cover Letter <ArrowRight size={16}/></button>
-            <button className="btn-premium" onClick={() => open('/ai-tailor')}>Open Resume Tailor <ArrowRight size={16}/></button>
+            {!scan && <button className="btn-premium" onClick={() => open('/ai-tailor')}>Open Resume Tailor <ArrowRight size={16}/></button>}
         </div>
     </div>;
 }
@@ -200,6 +312,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
     const [pages, setPages] = useState<number>();
     const [confirmed, setConfirmed] = useState(false);
     const edited = useRef(false);
+    const jobEdited = useRef(false);
     const lock = useRef(false);
     const output = useRef<HTMLDivElement>(null);
     const chosen = vault.find(r => r.id === selected);
@@ -209,7 +322,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
             const { data: { session } } = await supabase.auth.getSession();
             if (!active || !session) return;
             const pending = takeReview(session.user.id, scanner ? '/ats-evaluator' : '/ats-xray');
-            if (pending && !edited.current) {
+            if (pending && !edited.current && !jobEdited.current) {
                 edited.current = true;
                 setResume(pending.resume);
                 setJob(pending.job);
@@ -291,7 +404,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
         <div className={'review-inputs' + (scanner ? '' : ' review-single')}>
             <section className="panel glass-panel">
                 <div className="review-head"><label htmlFor="review-resume"><FileText size={20}/> Your resume</label>
-                    <PdfUploadButton structured disabled={busy}
+                    <PdfUploadButton structured extended={scanner} disabled={busy}
                         onTextExtracted={(text, notes, count) => source(text, '', notes, count)}/></div>
                 {vault.length > 0 && <select className="premium-select" aria-label="Resume Vault" value={selected}
                     onChange={e => source(vault.find(r => r.id === e.target.value)?.resume_text || '', e.target.value)} disabled={busy}>
@@ -301,7 +414,8 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
                 <textarea id="review-resume" className="premium-textarea" placeholder="Paste text, drop TXT or JSON, or import a PDF."
                     value={resume} onDragOver={e => e.preventDefault()} onDrop={drop}
                     onChange={e => source(e.target.value, '', warnings, pages)} disabled={busy}/>
-                <small>{pages ? pages + ' PDF page(s) · Check extracted reading order and links.' :
+                {scanner && <small>Import PDF, DOCX, TXT, JSON or LaTeX · Up to 10 MB</small>}
+                <small>{pages ? pages + ' page(s) · Check extracted reading order and links.' :
                     'Text only · File layout and embedded link checks are unavailable.'}</small>
                 {chosen && <small>Changes here do not modify your saved resume.</small>}
                 {!!warnings.length && <div className="review-alert"><Notes items={warnings}/>
@@ -311,9 +425,9 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
             </section>
             {scanner && <section className="panel glass-panel">
                 <div className="review-head"><label htmlFor="review-job"><Target size={20}/> Job description</label></div>
-                <textarea id="review-job" className="premium-textarea" placeholder="Include the role, responsibilities, requirements and preferences."
-                    value={job} onChange={e => {setJob(e.target.value); setReport(undefined); setError('');}} disabled={busy}/>
-                <small>Gemini extracts requirements from the job description. Resume matching runs on our server.</small>
+                <textarea id="review-job" className="premium-textarea" placeholder="Paste the complete posting, including required and preferred qualifications."
+                    value={job} onChange={e => {jobEdited.current = true; setJob(e.target.value); setReport(undefined); setError('');}} disabled={busy}/>
+                <small>Only redacted job criteria go to Gemini. Your resume is compared on our server.</small>
             </section>}
         </div>
         <div className="review-submit">
@@ -321,7 +435,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
                 (scanner && !job.trim()) || (!!warnings.length && !confirmed)}>
                 {busy ? 'Reviewing…' : scanner ? 'Scan resume · 2 credits' : 'Run free X-Ray'}
             </button>
-            {scanner && <small>Reopen the same report within one hour for free.</small>}
+            {scanner && <small>No charge for an incomplete scan. Reopen the same scored report within one hour for free.</small>}
             {error && <div role="alert" className="error-status">{error}</div>}
         </div>
         <div ref={output} className="review-anchor" aria-live="polite">{report && <ReportView report={report} open={path => {

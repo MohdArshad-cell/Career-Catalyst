@@ -118,8 +118,8 @@ const AiToolsPage = () => {
                             <div className="tool-icon-wrapper">
                                 <FaFileLines className="premium-icon" />
                             </div>
-                            <h3>Brutal ATS Scanner</h3>
-                            <p>Analyze your resume's compatibility with automated screening software (ATS).</p>
+                            <h3>ATS Scanner</h3>
+                            <p>Compare required and preferred qualifications with what your resume actually shows.</p>
                             <div className="tool-cta">Analyze Now <span className="arrow">→</span></div>
                         </div>
                     </div>
