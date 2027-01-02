@@ -1,5 +1,6 @@
 """Gemini sees the job only. All evidence, scoring and suggested edits stay local."""
 import html
+import json
 import re
 import time
 from typing import Literal
@@ -12,6 +13,7 @@ from .ats_xray_service import quality
 from .tailor.text_profile import EMAIL
 from .review_evidence import read_resume
 from .tailor.job_context import TECH, compact_job, job_brief
+from .scanner_score import overview, unique_criteria, weighted_score
 from .scanner_criteria import EQUIVALENT, INTEREST, QUALIFICATION_LEAD, knowledge_request, local_groups
 from .shared import load_prompt
 from .tailor import telemetry
@@ -39,13 +41,26 @@ def parse_requirements(text, truncated):
     try:
         value = from_json(body)
     except ValueError:
-        value = from_json(body, allow_partial=True)
+        # Recover complete rows on either side of a damaged line. Every row
+        # still passes the same type and verbatim source checks before use.
+        value = []
+        for line in body.splitlines():
+            try:
+                row = json.loads(line.strip().rstrip(","))
+            except (ValueError, RecursionError):
+                continue
+            if (isinstance(row, dict) and "line" in row) or (isinstance(row, list) and len(row) == 4):
+                value.append(row)
+        if not value:
+            value = from_json(body, allow_partial=True)
         partial = True
     rows = value.get("requirements") if isinstance(value, dict) else value
     if not isinstance(rows, list):
         raise ValueError("No requirement list")
     valid = []
     for row in rows[:80]:
+        if isinstance(row, list) and len(row) == 4:
+            row = dict(zip(("line", "terms", "priority", "basis"), row))
         try:
             valid.append(Requirement.model_validate(row))
         except ValidationError:
@@ -75,6 +90,13 @@ GENERIC = {"experience", "skills", "team", "work", "years", "required", "preferr
 WEIGHTS = {"required": 3, "preferred": 1, "unclear": 0}
 
 
+BOILERPLATE = re.compile(
+    r"^(?:we (?:offer|provide|are an equal|are a leading)|our (?:benefits|perks|mission|company|values)|"
+    r"equal opportunity|competitive (?:salary|compensation)|health insurance|paid time off|apply (?:now|here|by)|"
+    r"submit your|to apply|send your|recruitment agency|all qualified applicants|applicants will receive|"
+    r"privacy (?:notice|policy)|follow us|visit our|click here|learn more about us|about us)\b", re.I)
+
+
 def posting(text, evidence):
     """Use the Tailor parser, but send only redacted hiring criteria to the provider."""
     if len(text) > 40000:
@@ -84,6 +106,17 @@ def posting(text, evidence):
     lines, sections, seen = [], [], set()
     for section in ("required", "duties", "preferred", "technologies", "attributes", "context"):
         for line in brief.get(section, []):
+            if BOILERPLATE.match(line):
+                continue
+            if REQUIRED.search(line) and PREFERRED.search(line):
+                clauses = re.split(r"\s*(?:;|,\s*(?:but\s+)?|\s+but\s+)\s*", line, flags=re.I)
+                if all(bool(REQUIRED.search(c)) != bool(PREFERRED.search(c)) for c in clauses):
+                    for clause in clauses:
+                        if clause.casefold() not in seen:
+                            lines.append(clause)
+                            sections.append("preferred" if PREFERRED.search(clause) else "required")
+                            seen.add(clause.casefold())
+                    continue
             key = line.casefold()
             if key not in seen and re.search(r"\w", line.replace("[private]", "")):
                 lines.append(line)
@@ -172,6 +205,8 @@ def verified_candidates(lines, candidates, sections=None, *, partial=False):
         if INTEREST.search(line) or section == "attributes" and not REQUIRED.search(line):
             priority = "unclear"
         key = tuple(sorted(set(map(canonical, labels))))
+        if basis == "duration" and DURATION.search(line):
+            key = (*key, DURATION.search(line)[0].casefold())
         row = dict(label=" or ".join(labels), terms=labels, priority=priority, basis=basis,
                    jd_quote=line, weight=WEIGHTS[priority], section=section)
         prior = verified.get(key)
@@ -218,7 +253,8 @@ def verified_candidates(lines, candidates, sections=None, *, partial=False):
     for i, (line, section) in enumerate(zip(lines, sections)):
         if i in covered:
             # Truncation can occur halfway through a list on a single line.
-            if partial and i not in direct and not (DURATION.search(line) or INTEREST.search(line)):
+            if (partial or ("," in line and QUALIFICATION_LEAD.match(line))) and i not in direct and not (
+                    DURATION.search(line) or INTEREST.search(line)):
                 cited = [canonical(term) for row in verified.values() if row["jd_quote"] == line
                          for term in row["terms"]]
                 priority = priority_for(section, line, "unclear")
@@ -227,6 +263,7 @@ def verified_candidates(lines, candidates, sections=None, *, partial=False):
                         if not any(has_term(canonical(t), c) or has_term(c, canonical(t))
                                    for t in labels for c in cited):
                             add(i, labels, priority, basis)
+                            recovered += 1
             continue
         priority = priority_for(section, line, "unclear")
         if priority == "unclear":
@@ -270,9 +307,21 @@ def match_example(name, basis, need, passage):
             explanation = ("Listed in education or certifications." if basis == "credential" else
                            "Shown in a work or project example." if passage.work else
                            "Listed in the resume. The posting asks for knowledge.")
-        elif name == "version control" and basis == "knowledge" and any(
+        elif name == "version control" and (basis == "knowledge" or (
+                passage.work and words & {"commit", "committed", "merged", "branch", "reviewed", "managed", "maintained"})) and any(
                 has_term(tool, text) for tool in EXAMPLES_FOR[name]):
             explanation = "The resume names a version control system."
+        elif need in ({"database", "optimized"}, {"database", "optimized", "query"},
+                      {"database", "optimized", "performance"}) and passage.work and "optimized" in words and (
+                words & {"query", "indexes", "index", "indexing"}
+                and any(has_term(db, text) for db in (*DATABASES, "sql", "mongodb"))):
+            explanation = "The example describes optimizing database queries or indexes."
+        elif name == "customer support" and passage.work and "resolved" in words and (
+                "customer" in words and words & {"issue", "complaints", "complaint", "inquiries", "ticket"}):
+            explanation = "This work example shows customer requests or complaints being resolved."
+        elif name == "distributed systems" and passage.work and "microservices" in words and (
+                words & {"kafka", "rabbitmq", "messaging", "asynchronous"}):
+            explanation = "The example documents microservices alongside messaging or asynchronous processing."
         elif name == "software development" and passage.work and "built" in words and (
                 words & {"api", "software", "microservice", "application", "backend", "frontend"}):
             explanation = "This example describes building software."
@@ -296,6 +345,10 @@ def match_example(name, basis, need, passage):
                     best = 2, "The tool appears, but the requested version is not confirmed.", text
                 elif any(has_term(alt, text) for alt in EXAMPLES_FOR.get(name, ())):
                     best = 2, "Related evidence found. It does not establish the full requirement.", text
+                elif (basis == "work" and not passage.work and need & VERBS
+                      and need - VERBS and (need - VERBS) <= words
+                      and not (need - VERBS) <= {"team", "data", "project", "system"}):
+                    best = 2, "The topic is listed, but no work example establishes the requested task.", text
                 elif passage.work:
                     objects = need - VERBS
                     if objects and objects <= words and need & VERBS and not objects <= {"team", "project", "data", "system"}:
@@ -324,6 +377,8 @@ def assess(item, evidence, rows):
             if not GENERAL_TENURE.match(quote[amount.end():]) or re.search(
                     r"\b(?:with|using|for|of|in)\s*$", quote[:amount.start()], re.I):
                 return "unclear", None, "Overall employment dates cannot establish time spent on this specific work."
+            if not evidence.months and "experience" not in evidence.sections and not evidence.uncertain:
+                return "missing", None, "No work history was found to support the minimum duration. Projects do not establish employment."
             if not evidence.months:
                 return "unclear", None, "Include month and year for each role to compare employment length."
             result = "matched" if evidence.months >= minimum else "partial"
@@ -377,16 +432,36 @@ def assess(item, evidence, rows):
 def next_step(item):
     label = item["label"]
     if item["basis"] == "duration":
+        if item["status"] == "missing":
+            return "List any relevant internships or employment with accurate dates. Keep independent projects in their own section."
         return "Show the dates of relevant roles using month and year. Count overlapping periods once."
     if item["basis"] == "credential":
         return "List the exact qualification, field of study and institution if applicable. Keep coursework separate from a completed degree."
-    if canonical(label) == "version control":
+    name = canonical(label)
+    if name in {"docker", "kubernetes", "containerization"}:
+        return f"If you used {label}, name the service you packaged or deployed and whether it ran locally, in testing or in production."
+    if name in {"power bi", "tableau", "excel", "data visualization"}:
+        return f"If applicable, name the report or dashboard you created with {label}, its audience and the decision it informed."
+    if name in {"customer support", "customer service", "issue resolution", "support tickets"}:
+        return "Describe a customer issue you resolved, how you investigated it and the outcome. Include volume only if you have records."
+    if name in {"database optimization", "query optimization", "sql query optimization"}:
+        return "If you tuned a query or index, name the database, the bottleneck and any measured change in latency."
+    if name in {"lead a team", "leadership", "people management"}:
+        return "Give a decision or responsibility you personally owned. Keep participation distinct from managing a team."
+    if name in {"distributed systems", "microservices"}:
+        return "If applicable, describe which services communicated, the protocol or queue used and how you handled failures."
+    if name in {"api development", "rest api", "rest api development"}:
+        return "Identify one endpoint you implemented, the workflow it supported and any verified change in performance or reliability."
+    if name == "version control":
         return "If relevant, name the tool you used and describe a branch, merge or code review you contributed to."
-    if canonical(label) == "testing":
+    if name == "testing":
         return "If you wrote or ran tests, specify what you checked, the test type and any issue you caught."
-    if canonical(label) == "cross-functional teams":
+    if name == "cross-functional teams":
         return "Name the groups you worked with, your part in a shared decision and what the team delivered."
     if item["status"] == "partial":
+        source = item["evidence"]
+        if source and source.get("technologies") and has_term(name, canonical(source["technologies"])):
+            return f"The project lists {label}. If you used it for this task, specify which part depended on it."
         if "version" in item["reason"]:
             return f"Check the version you used. Include {label} beside the project only if that version is accurate."
         if "production" in item["reason"]:
@@ -397,7 +472,7 @@ def next_step(item):
     if item["basis"] == "work":
         return "If you have done this work, name the task, your contribution and the result in the most relevant role."
     if item["priority"] == "preferred":
-        return "This is a preference. Prioritize required qualifications and include this only if you have relevant experience."
+        return f"Optional for this role. If you have used {label}, link it to a specific deliverable in the relevant role or project."
     return f"If you have used {label}, include a specific example in a project, course or job. Otherwise leave it out."
 
 
@@ -407,22 +482,20 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
     sections = sections or ["context"] * len(lines)
     items, invalid, covered, recovered = verified_candidates(lines, candidates, sections, partial=preview)
     preview = preview or bool(recovered)
-    earned = possible = 0
+    items = unique_criteria(items)
     for item in items:
         status, row, reason = assess(item, evidence, normalized)
-        if status == "unclear":
-            item["weight"] = 0
-        points = item["weight"] * {"matched": 1, "partial": .5}.get(status, 0)
-        item.update(status=status, evidence=row, reason=reason, points=points)
+        item.update(status=status, evidence=row, reason=reason)
         if status in {"partial", "missing"}:
             item["advice"] = next_step(item)
-        earned += points
-        possible += item["weight"]
         telemetry.count("requirement_" + status)
+    cards, value = weighted_score(items, evidence, health)
+    possible = 100 if cards else 0
+    earned = round(sum(c["earned"] for c in cards), 1)
     # Do not charge for an incomplete extraction or an offline preview.
     unreviewed = [line for i, line in enumerate(lines) if i not in covered
                   and priority_for(sections[i], line, "unclear") != "unclear"]
-    score = round(100 * earned / possible) if possible and not (invalid or preview or unreviewed) else None
+    score = value if not (invalid or preview or unreviewed) else None
     note = ""
     if unreviewed or invalid:
         note = "Some criteria could not be verified. Review the available evidence below or paste one requirement per line."
@@ -433,18 +506,18 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
     breakdown = {}
     for priority in ("required", "preferred"):
         group = [r for r in items if r["priority"] == priority and r["weight"]]
-        breakdown[priority] = dict(total=len(group), earned=sum(r["points"] for r in group),
-                                   possible=sum(r["weight"] for r in group),
+        breakdown[priority] = dict(total=len(group), earned=round(sum(r["points"] for r in group), 2),
+                                   possible=round(sum(r["weight"] for r in group), 2),
                                    matched=sum(r["status"] == "matched" for r in group),
                                    partial=sum(r["status"] == "partial" for r in group),
                                    missing=sum(r["status"] == "missing" for r in group))
     # An estimate is distinct from a verified score. Only the latter can trigger a debit.
     scorable = sum(bool(item["weight"]) for item in items)
-    estimate = (round(100 * earned / possible) if score is None and possible and scorable >= 3
+    estimate = (value if score is None and possible and scorable >= 3
                 and len({r["jd_quote"] for r in items if r["weight"]}) >= 2 and not unreviewed else None)
     if score is None:
         telemetry.count("unscored")
-    gaps = sorted((r for r in items if r["status"] in {"missing", "partial"}), key=lambda r: (r["points"] - r["weight"], r["label"].casefold()))
+    gaps = sorted((r for r in items if r["status"] in {"missing", "partial"}), key=lambda r: (r["priority"] != "required", r["points"] - r["weight"], r["label"].casefold()))
     missing = [r["label"] for r in gaps if r["status"] == "missing"]
     # Lead with a fix grounded in an existing entry when several must-haves need work.
     partial = next((r for r in gaps if r["status"] == "partial" and r["priority"] == "required"), None)
@@ -453,18 +526,37 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
         gaps.insert(0, partial)
     questions = []
     actions = []
-    seen_lines = set()
-    for gap in gaps:
-        if gap["jd_quote"] not in seen_lines:
-            seen_lines.add(gap["jd_quote"])
-            if len(questions) < 3 and gap["basis"] in {"knowledge", "work"}:
-                topic = gap["label"]
-                question = (f"What was your contribution to a task involving {topic}?"
-                            if gap["basis"] == "work" else
-                            f"How would you apply {topic} in this role?")
-                questions.append(dict(question=question, reasoning=gap["reason"]))
-            actions.append(dict(title=gap["label"], jd=gap["jd_quote"], source=gap["evidence"],
-                                priority=gap["priority"], advice=gap["advice"], reason=gap["reason"]))
+    # Lead with different job lines at each priority before offering a second
+    # suggestion from one line. Required gaps always precede preferences.
+    seen = set()
+    ranked = []
+    for index, gap in enumerate(gaps):
+        ranked.append((gap["priority"] != "required", gap["jd_quote"] in seen, index, gap))
+        seen.add(gap["jd_quote"])
+    for _, _, _, gap in sorted(ranked)[:5]:
+        if len(questions) < 3 and gap["basis"] in {"knowledge", "work"}:
+            topic = gap["label"]
+            question = (f"What was your contribution to a task involving {topic}?"
+                        if gap["basis"] == "work" else
+                        f"How would you apply {topic} in this role?")
+            questions.append(dict(question=question, reasoning=gap["reason"]))
+        actions.append(dict(title=gap["label"], jd=gap["jd_quote"], source=gap["evidence"],
+                            priority=gap["priority"], advice=gap["advice"], reason=gap["reason"]))
+    # A project stack can be quoted alongside the bullet without claiming that
+    # every tool was used for this particular task.
+    for action in actions:
+        entry = action.get("source")
+        if not entry:
+            continue
+        name = canonical(action["title"])
+        project = next((r for r in evidence.bullets if r.get("technologies")
+                        and has_term(name, canonical(r["technologies"]))
+                        and (r == entry or entry["kind"] != "bullet")), None)
+        if not project:
+            continue
+        action.update(source=project, reason="The project lists the technology. Confirm how it contributed to the task.",
+                      advice="Keep the project tools alongside the task. Only describe direct use you can confirm.",
+                      rewrite=project["text"].rstrip(".") + ". Project stack: " + project["technologies"].rstrip(".") + ".")
     for fix in health["suggestions"]:
         match = next((r for r in items if r["evidence"] and
                       r["evidence"]["id"] == fix["source_id"]), None)
@@ -485,12 +577,13 @@ def build_report(evidence, lines, candidates, sections=None, vacancy=None, *, pr
         dict(label="Education", found="education" in evidence.sections,
              detail="Education heading recognized." if "education" in evidence.sections else "Check the Education heading if a degree is requested."),
     ]
-    return dict(score=score, estimate=estimate, rubric="Job match v3", earned=earned, possible=possible, requirements=items,
+    return dict(score=score, estimate=estimate, rubric="Job match v4", earned=earned, possible=possible, requirements=items,
                 vacancy=vacancy or {}, parsing_checks=checks, breakdown=breakdown, unreviewed=unreviewed, note=note,
-                quality=health, actions=actions[:3], missing_keywords=missing,
+                dimensions=cards, overview=overview(items, gaps, evidence, score is None, unreviewed),
+                quality=health, actions=actions[:5], missing_keywords=missing,
                 dimension_scores=dict(keyword_match=score, **health["dimensions"]),
                 red_flags=[f"Required evidence missing · {x['label']}" for x in gaps
-                           if x["weight"] == 3 and x["status"] == "missing"] + health["red_flags"],
+                           if x["priority"] == "required" and x["status"] == "missing"] + health["red_flags"],
                 keyword_context_warnings=[f"{x['label']} · {x['reason']}" for x in gaps if x["status"] == "partial"],
                 interview_danger_zones=questions,
                 constructive_roasts=[dict(weak_bullet=f["weak_point"], critique=f["critique"],

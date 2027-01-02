@@ -21,17 +21,26 @@ TOPIC = re.compile(
     r"distributed systems?|microservices?|backend services?|software development|version control|"
     r"unit test(?:s|ing)?|integration test(?:s|ing)?|testing|debugging|troubleshooting|"
     r"object[- ]oriented programming|design patterns|data structures|algorithms|"
+    r"(?:database|query) optimi[sz]ation|data cleaning|financial modeling|sales forecasting|customer retention|"
     r"relational databases?|database design|data (?:analysis|visualization|pipelines?|modeling)|"
     r"machine learning|deep learning|natural language processing|artificial intelligence|"
     r"agile|scrum|project management|stakeholder management|requirements gathering|process improvement|"
     r"financial (?:reporting|analysis)|budgeting|forecasting|account reconciliation|"
     r"customer (?:support|service|onboarding)|technical support|issue resolution|ticket resolution|"
-    r"cross[- ]functional teams?|collaboration|leadership|mentoring|patient care|clinical research|"
+    r"API development|team leadership|source control|cross[- ]functional teams?|collaboration|leadership|mentoring|patient care|clinical research|"
     r"computer[- ]aided design|finite element analysis|quality assurance|experimental design|"
     r"statistical analysis|market research|digital marketing|supply chain management|"
     r"Amazon Web Services|Google Cloud|Microsoft Azure|Power BI|React\.js|Vue\.js|GitHub|"
     r"TypeScript|JavaScript|HTML|CSS|Linux|Jira|Selenium|Postman|Testcontainers|Maven|Gradle|"
     r"Hibernate|JPA|Jenkins|GitLab|TensorFlow|scikit-learn|Matplotlib|Simulink|R programming)\b", re.I)
+# Preserve short, identifiable actions in local recovery. A tool name alone
+# would incorrectly give full credit for a task the candidate never performed.
+TASK = re.compile(
+    r"\b(?:(?:build|create|design|develop|implement|maintain)(?:ing)? "
+    r"(?:(?:REST(?:ful)? )?(?:APIs?|endpoints?)|(?:Power BI |Tableau )?dashboards?|data pipelines?|microservices?)|"
+    r"optimi[sz](?:e|ing) (?:SQL queries|database queries|database performance)|"
+    r"(?:resolve|resolving|handle|handling) (?:customer (?:issues|complaints|inquiries)|support tickets)|"
+    r"(?:write|writing) (?:unit|integration) tests|(?:manage|managing|lead|leading) (?:a )?team)\b", re.I)
 CHOICE = re.compile(r"\s*(?:or|/)\s*", re.I)
 
 
@@ -44,7 +53,7 @@ def local_groups(line):
     if KNOWLEDGE.search(line):
         line = re.split(r"\s+for (?:building|creating|developing)\b", line, maxsplit=1, flags=re.I)[0]
         line = re.sub(r"\bor (?:other|related|similar) (?:java )?frameworks?\b", "", line, flags=re.I)
-    spans = sorted((m.start(), -m.end(), m[0]) for pattern in (TOPIC, TECH, TOOLS)
+    spans = sorted((m.start(), -m.end(), m[0]) for pattern in (TASK, TOPIC, TECH, TOOLS)
                    for m in pattern.finditer(line))
     groups = []
     end = -1
@@ -55,7 +64,7 @@ def local_groups(line):
         if groups and CHOICE.fullmatch(gap):
             groups[-1][0].append(term)
         else:
-            groups.append(([term], "knowledge"))
+            groups.append(([term], "work" if TASK.fullmatch(term) else "knowledge"))
         end = -stop
     return groups
 

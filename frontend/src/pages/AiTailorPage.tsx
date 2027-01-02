@@ -19,12 +19,47 @@ const templates = {
 const lengths = { preserve: 'Preserve length', one_page: 'One page', two_page: 'Two pages', extended_cv: 'Extended CV' };
 type Result = {
     resume_id?: string;
+    letter_source?: string;
     job_context?: JobContext;
     job_id: string; latex_code: string; pdf_base64: string; warnings?: string[];
     charged_credits: number; profile_version?: number;
     mode?: string; cached?: boolean;
     accepted_edits?: number; skill_edits?: number; summary_accepted?: boolean;
 };
+
+interface Comparison {
+    before: number;
+    after: number | null;
+    estimated: boolean;
+    count: number;
+    changes: {label: string; before: string; after: string; reason: string}[];
+    original_dimensions: {label: string; key: string; score: number}[];
+    dimensions: {label: string; key: string; score: number}[];
+}
+
+function MatchChange({comparison}: {comparison: Comparison}) {
+    const {before, after, estimated, count, changes, original_dimensions, dimensions} = comparison;
+    const delta = after === null ? null : after - before;
+    const labels: Record<string, string> = {matched: 'Supported', missing: 'Missing', partial: 'Partial', unclear: 'Review'};
+    return <div className="match-change glass-panel" aria-live="polite">
+        <div>
+            <strong>{estimated ? 'Estimated match' : 'Job match'} · {count} criteria</strong>
+            <small>Same posting and weights · No comparison credits used</small>
+        </div>
+        <div className="match-scores">
+            <span>Original <b>{before}%</b></span>
+            <span>Tailored <b>{after === null ? 'Review' : after + '%'}</b></span>
+            {delta !== null && <strong>{delta > 0 ? '+' : ''}{delta} pts</strong>}
+        </div>
+        {after === null && <p>A previously scored requirement could no longer be assessed. Check the extracted text before comparing.</p>}
+        <details>
+            <summary>See category scores and evidence changes ({changes.length})</summary>
+            {dimensions.map(d => <p key={d.key}>{d.label} · {original_dimensions.find(o => o.key === d.key)?.score}% → {d.score}%</p>)}
+            {changes.map((item, index) => <p key={index}><strong>{item.label}</strong> · {labels[item.before]} → {labels[item.after]}<br/>{item.reason}</p>)}
+            {!changes.length && <p>Evidence coverage stayed the same. Clearer writing can still improve the resume.</p>}
+        </details>
+    </div>;
+}
 
 function retryTime(value?: string) {
     const now = Date.now();
@@ -68,6 +103,8 @@ export default function AiTailorPage() {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [result, setResult] = useState<Result>();
+    const [baseline, setBaseline] = useState<{ticket: string; resume: string; job: string}>();
+    const [comparison, setComparison] = useState<Comparison>();
     const [retryJob, setRetryJob] = useState('');
     const [limit, setLimit] = useState<{ until: number; message: string; daily: boolean }>();
     const [seconds, setSeconds] = useState(0);
@@ -99,6 +136,9 @@ export default function AiTailorPage() {
             if (!session || !active) return;
             const pending = takeReview(session.user.id, '/ai-tailor');
             if (pending) {
+                if (pending.comparisonTicket) {
+                    setBaseline({ticket: pending.comparisonTicket, resume: pending.resume, job: pending.job});
+                }
                 setText(pending.resume);
                 setJd(pending.job);
                 setPages(pending.pages);
@@ -118,6 +158,7 @@ export default function AiTailorPage() {
     function reset() {
         cover.reset();
         setResult(undefined);
+        setComparison(undefined);
         setRetryJob('');
         setLatex('');
         setEdited(false);
@@ -193,6 +234,7 @@ export default function AiTailorPage() {
             setLayout(nextLayout);
             setRetryJob('');
             setResult(data);
+            if (edited) setComparison(undefined);
             setLatex(data.latex_code);
             if (edited) {
                 cover.reset();
@@ -210,7 +252,28 @@ export default function AiTailorPage() {
             setResult({ ...result, pdf_base64: data.pdf_base64, latex_code: latex, warnings: [] });
             cover.reset();
             setEdited(true);
+            setComparison(undefined);
             setPreviewRevision(version => version + 1);
+        });
+    }
+
+    function compareMatch() {
+        if (!result || !baseline || dirty) return;
+        run('Comparing the same job requirements…', async headers => {
+            let current = edited ? undefined : result.letter_source;
+            if (!current) {
+                const form = new FormData();
+                form.append('file', decode(result.pdf_base64, 'application/pdf'), 'Tailored_Resume.pdf');
+                const imported = await axios.post(api + '/api/tailor/import', form, {headers, timeout: 35000});
+                if (!imported.data.source || imported.data.warnings?.length) {
+                    setError('The preview could not be read reliably. Review the PDF before comparing.');
+                    return;
+                }
+                current = typeof imported.data.source === 'string' ? imported.data.source : JSON.stringify(imported.data.source);
+            }
+            const response = await axios.post<Comparison>(api + '/api/ai/evaluate/compare',
+                {ticket: baseline.ticket, resume_text: current}, {headers, timeout: 25000});
+            setComparison(response.data);
         });
     }
 
@@ -338,6 +401,16 @@ export default function AiTailorPage() {
                             {result.summary_accepted ? ' · Summary updated' : ''}{result.skill_edits ? ' · Skills updated' : ''} · {result.charged_credits} credits used.
                             Review facts and figures before downloading.</p>}
                     {result.warnings?.map(message => <p className="tailor-warning" key={message}>{message}</p>)}
+                    {baseline && !selected && baseline.resume === text && baseline.job === jd &&
+                        (comparison && !dirty ? <MatchChange comparison={comparison}/> :
+                            <div className="match-change glass-panel">
+                                <div><strong>Before and after tailoring</strong>
+                                    <small>{dirty ? 'Regenerate the PDF to compare your latest edits.' :
+                                        'Compare the same job requirements without another Gemini call.'}</small></div>
+                                <button type="button" className="btn-outline" disabled={dirty} onClick={compareMatch}>
+                                    Compare ATS match · Free
+                                </button>
+                            </div>)}
                     <div className="letter-submit">
                         <div>
                             <strong><Mail size={18}/>Matching cover letter</strong>

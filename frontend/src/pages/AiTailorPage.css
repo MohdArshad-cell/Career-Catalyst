@@ -202,3 +202,16 @@
     .tailor-heading { flex-wrap: wrap; }
     .tailor .tailor-editor-actions .btn-outline { width: 100%; }
 }
+
+
+.tailor .match-change {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 1.1rem 1.3rem; margin: 1rem 0; flex-wrap: wrap; color: #e6f3fb;
+    background: #0d192a; border: 1px solid #254156; border-radius: 14px;
+}
+.match-change small { display: block; margin-top: .35rem; color: #b4c6db; }
+.match-change .match-scores { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2rem; }
+.match-scores b { display: block; font-size: 1.45rem; }
+.match-change details { width: 100%; border-top: 1px solid #253b51; padding-top: .9rem; }
+.match-change summary { cursor: pointer; color: #89e9f6; }
+.match-change details p { margin: .7rem 0; color: #c2d3e5; overflow-wrap: anywhere; }

@@ -44,6 +44,9 @@ interface Health {
 }
 interface Coverage { total: number; matched: number; partial: number; missing: number; earned: number; possible: number }
 interface Scan {
+    overview?: {confidence: string; reasons: string[]; assessment: string};
+    dimensions?: {key: string; label: string; weight: number; earned: number; score: number; count: number}[];
+    comparison_ticket?: string;
     breakdown?: {required: Coverage; preferred: Coverage};
     vacancy?: {role?: string; company?: string; workplace_type?: string; location?: string; experience?: string};
     unreviewed?: string[];
@@ -114,7 +117,11 @@ function downloadReport(scan: Scan) {
         [scan.vacancy?.role, scan.vacancy?.company].filter(Boolean).join(' · ') || 'ATS Scanner',
         scan.score !== null ? 'Job match ' + scan.score + '% · ' + scan.rubric
             : scan.estimate != null ? 'Evidence estimate ' + scan.estimate + '% · Incomplete scan' : 'Partial review',
-        scan.note || '', 'Required criteria carry 3 points and preferences 1. Partial evidence earns half.',
+        scan.note || '', scan.overview?.assessment || '',
+        ...(scan.overview ? ['Review confidence · ' + scan.overview.confidence, ...scan.overview.reasons] : []),
+        ...(scan.dimensions || []).map(d => d.label + ' · ' + d.score + '% · Weight ' + d.weight + '%'),
+        'Partial evidence earns half. Unclear criteria are excluded.', '',
+        ...scan.actions.flatMap(a => [a.title, a.advice, a.rewrite || '', '']),
         'This is an estimate of documented evidence only.', '',
         ...scan.requirements.flatMap(row => [
             row.label + ' · ' + row.priority + ' · ' + states[row.status],
@@ -150,7 +157,8 @@ function MatchOverview({scan}: {scan: Scan}) {
                 <div className="review-label">{estimated ? 'Evidence estimate' : score === null ? 'Partial review' : 'Job match'}</div>
                 <h3>{[vacancy?.role, vacancy?.company].filter(Boolean).join(' · ') || 'Job requirements'}</h3>
                 {details.length > 0 && <small>{details.join(' · ')}</small>}
-                {value !== null && <p>{scan.earned} of {scan.possible} weighted points</p>}
+                {value !== null && <p>{scan.overview ? 'Review confidence · ' + scan.overview.confidence
+                    : scan.earned + ' of ' + scan.possible + ' weighted points'}</p>}
                 {score === null && <p>{scan.note || 'A complete score is unavailable.'}{retryWhen(scan.retry_at)}</p>}
             </div>
         </div>
@@ -182,6 +190,32 @@ function MatchOverview({scan}: {scan: Scan}) {
     </section>;
 }
 
+function ScoreDetails({scan}: {scan: Scan}) {
+    if (!scan.overview) return null;
+    return <section className="panel glass-panel review-section scan-insights">
+        <div>
+            <div className="review-label">Recruiter perspective</div>
+            <h3>What stands out</h3>
+            <p>{scan.overview.assessment}</p>
+            <details className="review-row">
+                <summary><ChevronDown size={16}/>Why confidence is {scan.overview.confidence.toLowerCase()}</summary>
+                <p>Confidence describes how much of the posting and resume could be checked. It does not predict interview chances.</p>
+                {scan.overview.reasons.length ? <Notes items={scan.overview.reasons}/> :
+                    <p>Multiple job requirements and resume bullets were readable, with no unresolved checks.</p>}
+            </details>
+        </div>
+        {!!scan.dimensions?.length && <div>
+            <div className="scan-split"><h3>Score breakdown</h3><small>Coverage</small></div>
+            {scan.dimensions.map(d => <div className="scan-dimension" key={d.key}>
+                <div className="scan-split"><span>{d.label} <small>· {d.weight}% weight</small></span>
+                    <strong>{d.score}%</strong></div>
+                <progress aria-label={d.label} value={d.score} max={100}/>
+            </div>)}
+            <small>Job criteria share 90 points. We redistribute the weight of absent categories. The final 10 points reflect section clarity, bullet length, openings and distinct wording.</small>
+        </div>}
+    </section>;
+}
+
 function EvidenceTable({scan}: {scan: Scan}) {
     const [filter, setFilter] = useState('all');
     const [query, setQuery] = useState('');
@@ -200,7 +234,7 @@ function EvidenceTable({scan}: {scan: Scan}) {
             {!!scan.requirements.length && <input className="scan-search" type="search" aria-label="Search requirements and evidence"
                 placeholder="Search skills or evidence" value={query} onChange={e => setQuery(e.target.value)}/>}
         </div>
-        <p>Required criteria carry 3 points and preferences carry 1. Partial evidence earns half. Alternatives count once. Unclear criteria are excluded.</p>
+        <p>Criteria share each category’s weight equally. Partial evidence earns half. Alternatives count once. Unclear criteria are excluded.</p>
         {scan.requirements.length > 0 && <div className="scan-filters" role="group" aria-label="Filter requirements">
             {Object.entries(labels).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key}
                 onClick={() => setFilter(key)}>{label} <span>{scan.requirements.filter(checks[key]).length}</span></button>)}
@@ -210,7 +244,7 @@ function EvidenceTable({scan}: {scan: Scan}) {
             <summary><ChevronDown size={17}/><span><strong>{row.label}</strong>
                 <small>{row.priority}{row.basis && ' · ' + basis[row.basis]}</small></span>
                 <span className={'review-status ' + row.status}>{states[row.status]}</span>
-                <strong>{row.weight ? row.points + ' / ' + row.weight : '—'}</strong>
+                <strong>{row.weight ? Number(row.points.toFixed(2)) + ' / ' + Number(row.weight.toFixed(2)) : '—'}</strong>
             </summary>
             <div>
                 <div className="scan-proof">
@@ -257,7 +291,9 @@ function ReportView({report, open}: {report: Report; open: (path: string) => voi
             </button>
             <button className="btn-premium" onClick={() => open('/ai-tailor')}>Tailor this resume <ArrowRight size={16}/></button>
         </div>}
-        {steps.length > 0 && <section><h3>Where to start</h3>
+        {scan?.comparison_ticket && <small>Choose Tailor this resume to compare the result against these same criteria for free within one hour. Standard tailoring credits apply.</small>}
+        {scan && <ScoreDetails scan={scan}/>}
+        {steps.length > 0 && <section><h3>{scan ? 'Priority improvements' : 'Where to start'}</h3>
             <div className="review-actions">{steps.map((a, i) => <ActionCard action={a} key={i} index={i}/>)}</div></section>}
         {alerts.length > 0 && <div className="review-alert"><strong>Check before applying</strong><Notes items={alerts}/></div>}
         {scan && <EvidenceTable scan={scan}/>}
@@ -456,7 +492,7 @@ export default function ResumeReview({mode}: {mode: 'scanner' | 'xray'}) {
             {error && <div role="alert" className="error-status">{error}</div>}
         </div>
         <div ref={output} className="review-anchor" aria-live="polite">{report && <ReportView report={report} open={path => {
-            sendReview(report.owner, path, resume, job, pages);
+            sendReview(report.owner, path, resume, job, pages, path === '/ai-tailor' ? report.scan?.comparison_ticket : undefined);
             navigate(path + (path !== '/ai-tailor' && params.get('preview') === '1' ? '?preview=1' : ''));
         }}/>}</div>
     </div></div>;

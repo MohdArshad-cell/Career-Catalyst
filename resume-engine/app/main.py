@@ -33,6 +33,7 @@ from app.services.tailor import telemetry
 from app.generator import PreviewError
 from app.services.review_results import run_report, tool_submission
 from app.services.evaluate_service import execute_evaluate_chain
+from app.services.scanner_compare import ComparisonRequest, attach_comparison, compare
 from app.services.ats_xray_service import execute_ats_xray_chain
 from app.services.cover_letter_service import generate_letter
 from app.services import letter_editor
@@ -530,9 +531,21 @@ def review(operation, wrapper, request, auth, key, generate):
 @app.post("/api/ai/evaluate")
 def evaluate(request: EvaluateRequest, user_auth: dict = Depends(verify_user_only),
              idempotency_key: Optional[str] = Header(None, max_length=200)):
-    return review("ai_evaluate", "evaluation_result", request, user_auth, idempotency_key,
-                  lambda: execute_evaluate_chain(request.resume_text, request.job_description,
-                                                 owner=user_auth["user_id"]))
+    owner = user_auth["user_id"]
+    response = review("ai_evaluate", "evaluation_result", request, user_auth, idempotency_key,
+                      lambda: execute_evaluate_chain(request.resume_text, request.job_description, owner=owner))
+    attach_comparison(response["evaluation_result"], owner)
+    return response
+
+
+@app.post("/api/ai/evaluate/compare")
+def compare_tailored(request: ComparisonRequest, user_auth: dict = Depends(verify_user_only)):
+    if os.getenv("REVIEW_SCANNER_ENABLED", "true").lower() != "true":
+        raise HTTPException(503, "This review is temporarily paused.")
+    owner = user_auth["user_id"]
+    check_user_rate_limit(owner, "ats_compare")
+    with telemetry.baseline("ats_compare"):
+        return compare(request, owner)
 
 
 @app.post("/api/ai/ats-xray")

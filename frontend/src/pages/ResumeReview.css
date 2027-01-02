@@ -145,3 +145,19 @@
     .scan-row summary > strong { margin-left: auto; }
     .review-output, .review-row, .review-section { min-width: 0; }
 }
+
+
+.scan-insights { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem; }
+.scan-insights > div { min-width: 0; }
+.scan-insights .review-label { margin-bottom: .6rem; }
+.scan-insights h3 { margin-bottom: .65rem; }
+.scan-insights .review-row { margin-top: 1rem; }
+.scan-dimension { margin: .6rem 0 .8rem; font-size: .94rem; }
+.scan-dimension strong { color: #99f6e4; }
+.scan-dimension progress { width: 100%; height: .42rem; display: block; accent-color: #5eead4; margin: .45rem 0; }
+.scan-dimension progress::-webkit-progress-bar { background: #24354b; border-radius: .5rem; }
+.scan-dimension progress::-webkit-progress-value { background: #5eead4; border-radius: .5rem; }
+.scan-dimension progress { appearance: none; border: 0; background: #24354b; border-radius: .5rem; }
+@media (max-width: 780px) {
+    .scan-insights { grid-template-columns: 1fr; gap: 1.2rem; }
+}

@@ -5,6 +5,7 @@ interface Transfer {
     resume: string;
     job: string;
     pages?: number;
+    comparisonTicket?: string;
     target: string;
     until: number;
 }
@@ -22,9 +23,9 @@ supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT' || (transfer && session?.user.id !== transfer.owner)) clear();
 });
 
-export function sendReview(owner: string, target: string, resume: string, job: string, pages?: number) {
+export function sendReview(owner: string, target: string, resume: string, job: string, pages?: number, comparisonTicket?: string) {
     clear();
-    transfer = {owner, target, resume, job, pages, until: Date.now() + 120000};
+    transfer = {owner, target, resume, job, pages, comparisonTicket, until: Date.now() + 120000};
     expiry = setTimeout(clear, 120000);
 }
 

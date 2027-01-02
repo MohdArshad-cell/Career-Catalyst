@@ -10,7 +10,7 @@ from .tailor.validation import FORMS, NEGATION, normalize_aliases, supported_ski
 EXAMPLES_FOR = {
     **EXAMPLES,
     "unit test": ("junit", "pytest", "nunit", "jest"),
-    "version control": ("git", "mercurial", "subversion"),
+    "version control": ("git", "github", "gitlab", "mercurial", "subversion", "svn"),
     "containerization": ("docker", "podman"),
     "cloud platform": ("aws", "azure", "gcp"),
     "spring framework": ("spring boot", "spring mvc"),
@@ -20,7 +20,10 @@ EXAMPLES_FOR = {
     "testing": ("unit test", "junit", "pytest", "mockito", "selenium", "testcontainers"),
     "backend services": ("rest api", "microservices", "backend engineer"),
     "microservices": ("microservice", "microservice architecture"),
-    "distributed systems": ("distributed architecture", "distributed architectures"),
+    "distributed systems": ("distributed architecture", "distributed architectures", "microservices", "event-driven architecture"),
+    "data analysis": ("exploratory data analysis", "pandas", "pivot tables"),
+    "database optimization": ("index tuning", "query tuning", "query optimization"),
+    "customer support": ("support tickets", "customer inquiries", "customer complaints"),
     "debugging": ("troubleshoot", "diagnosed", "debugged"),
     "cross-functional teams": ("cross-functional", "product managers", "design team"),
 }
@@ -78,7 +81,12 @@ def canonical(value):
     text = re.sub(r"\bpowerbi\b", "power bi", text)
     text = re.sub(r"\b(?:continuous delivery|continuous deployment)\b", "cd", text)
     text = re.sub(r"\bci\s*(?:/|and)\s*cd\b", "ci/cd", text)
-    text = re.sub(r"\brest web services?\b", "rest api", text)
+    text = re.sub(r"\brest (?:web services?|endpoints?)\b", "rest api", text)
+    text = re.sub(r"\b(?:version control systems?|source control|source code management)\b", "version control", text)
+    text = re.sub(r"\b(?:continuous integration and continuous delivery|ci[- ]cd)\b", "ci/cd", text)
+    text = re.sub(r"\b(?:optimisation|tuning)\b", "optimization", text)
+    text = re.sub(r"\bdistributed architectures?\b", "distributed systems", text)
+    text = re.sub(r"\b(?:team leadership|leadership of a team)\b", "lead a team", text)
     text = re.sub(r"\brelational databases\b", "relational database", text)
     text = re.sub(r"\b(?:bachelor(?:['’]?s)?(?: degree)?|b\.?sc|b\.?tech|b\.?s)\b", "bachelor", text)
     text = re.sub(r"\b(?:master(?:['’]?s)?(?: degree)?|m\.?sc|m\.?tech)\b", "master", text)
