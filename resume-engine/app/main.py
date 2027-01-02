@@ -34,7 +34,7 @@ from app.generator import PreviewError
 from app.services.review_results import run_report, tool_submission
 from app.services.evaluate_service import execute_evaluate_chain
 from app.services.ats_xray_service import execute_ats_xray_chain
-from app.services.cover_letter_service import execute_cover_letter_chain
+from app.services.cover_letter_service import generate_letter
 from app.services import letter_editor
 from app.services.letter_export import LetterRevision, attach_ticket, export_metrics, revise
 from app.services.interview_service import execute_interview_chain
@@ -550,8 +550,7 @@ def coverletter(request: CoverLetterRequest, user_auth: dict = Depends(verify_us
         return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,
                       lambda: letter_editor.compose(request, user_auth["user_id"]))
     return review("ai_coverletter", "cover_letter", request, user_auth, idempotency_key,
-                  lambda: execute_cover_letter_chain(request.resume_text, request.job_description,
-                                                     owner=user_auth["user_id"]))
+                  lambda: generate_letter(request, user_auth["user_id"]))
 
 
 @app.get("/api/ai/coverletter/capabilities")

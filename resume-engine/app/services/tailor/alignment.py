@@ -2,13 +2,12 @@
 from collections import Counter
 import re
 
+from .job_context import job_brief
 from .validation import (FORMS, NEGATION, OWNERSHIP, TEAM, edit_reason, metrics, normalize_aliases,
                          terms, versions)
 
 WEAK = re.compile(r"^(?:[-*•▪]\s*)?(?:i\s+)?(?:was\s+)?(?:responsible for|worked on|tasked with|"
                   r"in charge of|duties included|involved in)\b", re.I)
-JOBS = re.compile(r"\b(?:must|required|mandatory|essential|minimum|responsibilities|you will)\b", re.I)
-PREFERRED = re.compile(r"\b(?:preferred|optional|bonus|nice to have|plus)\b", re.I)
 STOP = set("job candidate role work team working years year experience ability strong knowledge skills "
            "required requirements responsibilities must preferred degree looking will you our".split())
 
@@ -36,53 +35,20 @@ def related_examples(job):
             for example in examples}
 
 
-DUTIES = re.compile(r"\b(?:responsibilities|duties|what you.ll do|you will|day.to.day)\b", re.I)
-TITLE = re.compile(r"^(?:(?:job title|position|role)\s*[:-]\s*)?([^:!?]{3,80})$", re.I)
-
-
-def job_brief(job):
-    """Partition the JD once, keeping alternatives and contextual language intact."""
-    sections = {}
-    section = "context"
-    for line in job.splitlines():
-        if not sections and (match := TITLE.fullmatch(line)) and not (
-                JOBS.search(line) or PREFERRED.search(line) or DUTIES.search(line)
-                or re.search(r",|\bor\b|[.?!]$", line, re.I)):
-            sections["role"] = match[1]
-            continue
-        if PREFERRED.search(line):
-            section = "preferred"
-        elif DUTIES.search(line):
-            section = "duties"
-        elif JOBS.search(line) or re.search(r"\b(?:qualifications|requirements)\b", line, re.I):
-            section = "required"
-        elif line.endswith(":"):
-            section = "context"
-        sections.setdefault(section, []).append(line)
-    return sections
-
-
 def job_weights(job, brief=None):
     """Prioritize recurring requirements. Keep employer wishes out of the evidence."""
     weights = Counter()
-    weight = 2
-    role = (brief or job_brief(job)).get("role")
-    for line in job.splitlines():
-        if not line.strip():
-            continue
-        if PREFERRED.search(line):
-            weight = 1
-        elif JOBS.search(line) or DUTIES.search(line):
-            weight = 3
-        elif line.endswith(":"):
-            weight = 2
+    brief = job_brief(job) if brief is None else brief
+    weighted = [(brief.get("role", ""), 8)]
+    for section, weight in (("required", 3), ("duties", 3), ("context", 2), ("preferred", 1)):
+        weighted.extend((line, weight) for line in brief.get(section, ()))
+    for line, weight in weighted:
         for word in terms(line):
             # Match JD imperatives to demonstrated actions for ranking only.
             word = FORMS.get(word + "ed", FORMS.get(word + "d", word))
             if word not in STOP and not word.isdigit():
                 # A recurring preference cannot outweigh a title or a requirement.
-                strength = 8 if role and line.endswith(role) else weight
-                weights[word] = max(weights[word], strength)
+                weights[word] = max(weights[word], weight)
         for tool, version in versions(normalize_aliases(line)):
             weights[f"{tool} {version}"] = max(weights[f"{tool} {version}"], weight + 2)
     for example in sorted(related_examples(job)):

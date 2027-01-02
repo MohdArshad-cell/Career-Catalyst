@@ -13,16 +13,6 @@ import './LetterWorkspace.css';
 
 const api = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
 
-function jobDetails(job: string) {
-    const role = job.match(/^\s*(?:job title|position|role|title)\s*[:-]\s*([^\n]{2,100})$/im)?.[1];
-    const company = job.match(/^\s*(?:company|employer|organisation|organization)\s*[:-]\s*([^\n]{2,100})$/im)?.[1];
-    const first = job.trim().split('\n')[0].trim();
-    const pair = first.match(/^([^:|]{2,65})\s+(?:at|@|\|)\s+([^:|]{2,65})$/i);
-    const title = /(?:engineer|analyst|intern|manager|developer|designer|specialist|associate|nurse|assistant|technician|officer|consultant|coordinator|director|accountant|lead)$/i;
-    return {role: (role || (pair && title.test(pair[1]) ? pair[1] : title.test(first) && first.length < 65 ? first : '')).trim(),
-        company: (company || (pair && title.test(pair[1]) ? pair[2] : '')).trim()};
-}
-
 export default function CoverLetterGeneratorPage() {
     const [params] = useSearchParams();
     const [mode, setMode] = useState('loading');
@@ -30,8 +20,8 @@ export default function CoverLetterGeneratorPage() {
     const [selectedId, setSelectedId] = useState<string>();
     const [resume, setResume] = useState('');
     const [job, setJob] = useState('');
-    const [role, setRole] = useState<string>();
-    const [company, setCompany] = useState<string>();
+    const [role, setRole] = useState('');
+    const [company, setCompany] = useState('');
     const [recipient, setRecipient] = useState('');
     const [warnings, setWarnings] = useState<string[]>([]);
     const [confirmed, setConfirmed] = useState(false);
@@ -42,7 +32,6 @@ export default function CoverLetterGeneratorPage() {
     const {resumes, status} = useResumeVault();
     const selected = selectedId === undefined ? resumes[0] : resumes.find(r => r.id === selectedId);
     const resumeText = selected?.resume_text ?? resume;
-    const detected = jobDetails(job);
     const {letter, loading, error, setError, generate, revision, setDirty} = useCoverLetter();
 
     useEffect(() => {
@@ -84,8 +73,7 @@ export default function CoverLetterGeneratorPage() {
     }
 
     function submit(sample = false) {
-        const details = editor ? {editor: true, role: (role ?? detected.role).trim(),
-            company: (company ?? detected.company).trim(), recipient: recipient.trim()} : {};
+        const details = {editor, role: role.trim(), company: company.trim(), recipient: recipient.trim()};
         generate({
             resume_text: resumeText, job_description: job, ...details,
             source_revision: selected ? selected.id + '/' + (selected.tailor_source_version ?? '') : undefined
@@ -145,27 +133,25 @@ export default function CoverLetterGeneratorPage() {
                                 onChange={e => {
                                     touched.current = true;
                                     setJob(e.target.value);
-                                    setRole(undefined);
-                                    setCompany(undefined);
-                                    setRecipient('');
                                     setError('');
                                 }}/>
                         </section>
                     </div>
-                    {editor && <section className="letter-card letter-settings">
+                    <section className="letter-card letter-settings">
                         <div className="letter-heading">
                             <h2>Application details</h2>
-                            <button type="button" className="letter-btn" onClick={() => submit(true)}>Try a fictional sample · Free</button>
+                            {editor && <button type="button" className="letter-btn" onClick={() => submit(true)}>Try a fictional sample · Free</button>}
                         </div>
+                        <small>Leave the role and company blank to use the job description. Anything you enter here takes priority.</small>
                         <div className="letter-fields">
-                            <label className="letter-field">Role<input value={role ?? detected.role} maxLength={110}
+                            <label className="letter-field">Role<input value={role} maxLength={110}
                                 placeholder="From job description" onChange={e => setRole(e.target.value)}/></label>
-                            <label className="letter-field">Company<input value={company ?? detected.company} maxLength={110}
-                                placeholder="Optional" onChange={e => setCompany(e.target.value)}/></label>
+                            <label className="letter-field">Company<input value={company} maxLength={110}
+                                placeholder="From job description" onChange={e => setCompany(e.target.value)}/></label>
                             <label className="letter-field">Recipient<input value={recipient} maxLength={90}
                                 placeholder="Hiring Manager" onChange={e => setRecipient(e.target.value)}/></label>
                         </div>
-                    </section>}
+                    </section>
                     <div className="letter-submit">
                         <div><strong>Personalized for this role</strong>
                             <small>Gemini receives redacted examples and job details. Reopen the same letter within one hour for free.</small>

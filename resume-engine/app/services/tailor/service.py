@@ -201,7 +201,7 @@ def _run(request, database, owner, idempotency_key=None):
     if replay:
         job = rpc(database, "find_tailor_job", p_owner=owner, p_content_key=content_key)
         # Existing tabs can still export their saved document after a prompt update.
-        for version in ("recruiter-14", "recruiter-13"):
+        for version in ("recruiter-15", "recruiter-14", "recruiter-13"):
             if not request.job_id or (job and str(request.job_id) == job["job_id"]):
                 break
             previous_key, _ = job_keys(owner, request, digest(profile["source"]),
@@ -291,6 +291,7 @@ def _run(request, database, owner, idempotency_key=None):
         result = {**rendered, "accepted_edits": approved.get("accepted_edits", 0),
                   "summary_accepted": approved.get("summary_accepted", False), "skill_edits": approved.get("skill_edits", 0),
                   "mode": approved.get("mode", "ai"), "job_id": job_id,
+                  "job_context": approved.get("job_context", {}),
                   "resume_id": profile.get("resume_id"), "profile_version": profile.get("revision")}
         if charge:
             # This RPC checks PDF integrity and performs the debit atomically.

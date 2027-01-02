@@ -16,7 +16,7 @@ from .tailor import telemetry
 from .tailor.ingest import PARSER_VERSION
 from .tailor.jobs import digest
 
-VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v3"}
+VERSIONS = {"ai_evaluate": "match-v1", "ai_ats_xray": "health-v1", "ai_coverletter": "letter-v4"}
 
 
 def normalized(text):
@@ -28,8 +28,8 @@ def report_key(owner, operation, request):
                    normalized(request.resume_text), normalized(getattr(request, "job_description", "")),
                    request.source_revision, CACHE_FAMILY if operation != "ai_ats_xray" else "local",
                    date.today().isoformat() if operation == "ai_coverletter" else None]
-    if getattr(request, "editor", False):
-        fields.extend(["editor-v1", request.company, request.role, request.recipient])
+    if operation == "ai_coverletter":
+        fields.extend([request.editor, request.company.strip(), request.role.strip(), request.recipient.strip()])
     return digest(fields)
 
 

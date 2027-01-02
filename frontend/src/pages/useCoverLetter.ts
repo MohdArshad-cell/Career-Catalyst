@@ -6,7 +6,17 @@ import type {Letter} from './LetterWorkspace';
 
 const api = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8000';
 
+export interface JobContext {
+    role?: string;
+    company?: string;
+    workplace_type?: string;
+    location?: string;
+    experience?: string;
+    seniority?: string;
+}
+
 interface Inputs {
+    jobContext?: JobContext;
     resume_text?: string;
     previewPdf?: string;
     job_description: string;
@@ -43,7 +53,13 @@ export function useCoverLetter() {
                 return;
             }
             const headers = {Authorization: 'Bearer ' + session.access_token};
-            const {previewPdf, ...payload} = inputs;
+            const {previewPdf, jobContext, ...payload} = inputs;
+            // Carry the exact vacancy identity alongside the full JD. The backend
+            // extracts the remaining sections locally, including on older previews.
+            if (jobContext) {
+                payload.role = payload.role?.trim() || jobContext.role;
+                payload.company = payload.company?.trim() || jobContext.company;
+            }
             // Use only the PDF currently displayed when a structured source is unavailable.
             if (!sample && !payload.resume_text && previewPdf) {
                 const form = new FormData();

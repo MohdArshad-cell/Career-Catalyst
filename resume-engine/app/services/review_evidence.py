@@ -36,7 +36,7 @@ class Evidence:
         return PERSONAL.sub("[private]", STREET.sub("[private]", value))
 
 
-def read_resume(text):
+def read_resume(text, *, letter_context=False):
     try:
         data = import_text(text)
     except (ValueError, RecursionError):
@@ -87,6 +87,8 @@ def read_resume(text):
             kind = "bullet"
         if section == "skills":
             kind = "skill"
+        if letter_context and section == "achievements":
+            kind = "custom"
         if structured and section in {"experience", "projects"} and kind == "unclassified":
             continue
         value = BULLET.sub("", line, count=1) if kind == "bullet" else line
@@ -95,14 +97,20 @@ def read_resume(text):
         if not value.strip():
             continue
         context = section.replace("_", " ").title()
+        details = {}
         path = (fact.resume_path or "").strip("/").split("/")
         if len(path) >= 2 and path[0] in {"experience", "projects"} and path[1].isdigit():
             entry = doc[path[0]][int(path[1])]
             context = " · ".join(str(entry[k]) for k in ("role", "company", "name", "startDate", "endDate")
                                  if entry.get(k)) or context
+            if letter_context and kind == "bullet":
+                # The display context can contain employment dates and company names.
+                # Only expose the role or the associated project's name and stack.
+                details = ({"project": entry.get("name"), "technologies": entry.get("tech_stack")}
+                           if section == "projects" else {"role": entry.get("role")})
         evidence.sections.add(section)
         evidence.rows.append(dict(id=fact.id, section=section, kind=kind, context=context, text=value,
-                                  entry=fact.parent_id if kind == "bullet" else None))
+                                  entry=fact.parent_id if kind == "bullet" else None, **details))
     body = " ".join(row["text"] for row in evidence.rows)
     if (len(re.findall(r"[^\W\d_]{2,}", body)) < 4 or len(set(body.casefold().split())) < 4
             or text.count("\ufffd") > max(2, len(text) // 100)

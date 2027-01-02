@@ -6,7 +6,7 @@ import { takeReview } from './reviewContext';
 import { useResumeVault } from './useResumeVault';
 import ApplicationQuestions, { ApplicationDraft } from './ApplicationQuestions';
 import LetterWorkspace from './LetterWorkspace';
-import {useCoverLetter} from './useCoverLetter';
+import {JobContext, useCoverLetter} from './useCoverLetter';
 import './ToolPages.css';
 import './AiTailorPage.css';
 
@@ -18,6 +18,7 @@ const templates = {
 const lengths = { preserve: 'Preserve length', one_page: 'One page', two_page: 'Two pages', extended_cv: 'Extended CV' };
 type Result = {
     letter_source?: string;
+    job_context?: JobContext;
     job_id: string; latex_code: string; pdf_base64: string; warnings?: string[];
     charged_credits: number; profile_version?: number;
     mode?: string; cached?: boolean;
@@ -242,6 +243,7 @@ export default function AiTailorPage() {
         });
     }
 
+    const vacancy = [result?.job_context?.role, result?.job_context?.company].filter(Boolean).join(' · ');
     const savedName = saved.find(item => item.id === selected)?.resume_name;
     return <div className="page-container">
         <div ref={workspace} className={`tool-page-container tailor${result ? ' tailor-review' : ''}`}>
@@ -338,6 +340,7 @@ export default function AiTailorPage() {
                     <div className="letter-submit">
                         <div>
                             <strong><Mail size={18}/>Matching cover letter</strong>
+                            {vacancy && <small>{vacancy}</small>}
                             <small>{dirty ? 'Regenerate the resume PDF to use your latest edits.' : cover.letter
                                 ? 'Your letter is available below the resume preview.'
                                 : 'Use this resume and job description. Gemini receives redacted examples and job details.'}</small>
@@ -345,7 +348,8 @@ export default function AiTailorPage() {
                         <a className="letter-link" href="#application-questions">Application questions ↓</a>
                         {cover.letter ? <a className="letter-btn letter-primary" href="#cover-letter-result">View cover letter ↓</a> :
                             <button type="button" className="letter-btn letter-primary" disabled={dirty || cover.loading}
-                                onClick={() => cover.generate({resume_text: result.letter_source, previewPdf: result.pdf_base64, job_description: jd})}>
+                                onClick={() => cover.generate({resume_text: result.letter_source, previewPdf: result.pdf_base64,
+                                    job_description: jd, jobContext: result.job_context})}>
                                 {cover.loading ? <><LoaderCircle size={17} className="letter-spinner"/>Preparing letter…</> :
                                     <><Sparkles size={17}/>Generate cover letter · 1 credit</>}
                             </button>}
